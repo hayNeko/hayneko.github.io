@@ -1,8 +1,7 @@
 /* ============================================================================
-   dock.css — 顶部索引条 + 目录页 + 弹出索引卡
-   · 索引条固定在页面最上方, 是唯一的导航入口(原来那条"刊头"已经删掉)
-   · 点左端头像或右端箭头 → 收起成一个头像; 再点展开
-   · 点"目录"按钮 → 整屏目录页
+   dock.css — 顶部杂志索引坞 + 整屏目录页(带初音图版联动预览) + 弹出索引卡(含四色油墨选单)
+   · 严格 Zero Layout Shift: 悬停绝不改动 padding / width / border-width
+   · 所有提示框 (Tooltip) 严格水平正向 (0deg) 且向下弹出 (top: calc(100% + 9px)), 绝不倾斜或裁切
    ========================================================================== */
 
 .dock {
@@ -10,140 +9,202 @@
 	top: 0;
 	left: 0;
 	right: 0;
-	bottom: auto;
+	height: var(--dock-h);
 	z-index: var(--z-dock);
 	display: flex;
 	align-items: center;
 	gap: 0;
-	height: var(--dock-h);
-	padding: 0 var(--gut);
-	background: var(--paper-0);
-	border: 0;
+	padding: 0 clamp(14px, 2.6vw, 44px);
+	background: var(--paper-glass);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
 	border-bottom: 1px solid var(--line-strong);
-	border-radius: 0;
-	box-shadow: none;
 }
-.dock::before { content: none; }
+
+/* 顶栏左下角四色叠印装饰细条 */
 .dock::after {
 	content: "";
 	position: absolute;
-	left: var(--gut);
-	right: var(--gut);
-	bottom: -1px;
-	height: 1px;
-	background: var(--line-faint);
+	left: clamp(14px, 2.6vw, 44px);
+	bottom: -2px;
+	width: 156px;
+	height: 2px;
+	background: linear-gradient(
+		90deg,
+		var(--bordeaux) 0 34%,
+		var(--miku-vivid) 34% 68%,
+		var(--prussian) 68% 88%,
+		var(--ochre) 88% 100%
+	);
 	pointer-events: none;
 }
 
-/* ------------------------------------------------------------- 头像 / 开关 */
-/* 头像就是这一栏的报名处: 方形, 与索引条的硬边一致, 点它收起 / 展开 */
+/* ------------------------------------------------------------- 左侧初音方形头像开关 */
 .dock__avatar {
+	position: relative;
 	flex: 0 0 auto;
 	width: var(--dock-h);
 	height: var(--dock-h);
-	margin-right: 10px;
-	padding: 6px;
+	margin-right: 8px;
+	padding: 8px;
 	border: 0;
 	border-right: 1px solid var(--line);
-	border-radius: 0;
-	overflow: hidden;
 	cursor: pointer;
 	background: none;
-	transition: background var(--dur-2) ease;
+	transition: background-color var(--dur-fast) ease;
 }
 .dock__avatar img {
 	width: 100%;
 	height: 100%;
 	aspect-ratio: 1 / 1;
 	object-fit: cover;
-	object-position: 50% 18%;
 	display: block;
-	border-radius: 0;
-	filter: saturate(0.85);
+	border: 1px solid var(--line-strong);
+	filter: saturate(0.92);
 	-webkit-user-drag: none;
 	user-select: none;
+	transition: border-color var(--dur-fast) ease, filter var(--dur-fast) ease;
 }
 .dock__avatar:hover { background: var(--tint-hover); }
-.dock__avatar:hover img { filter: saturate(1); }
+.dock__avatar:hover img { filter: saturate(1.05); border-color: var(--accent); }
 
+/* ------------------------------------------------------------- 导航轨 + Smear 底部指示线 */
 .dock__rail {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 0;
 	flex: 1 1 auto;
 	min-width: 0;
 	height: 100%;
-	overflow: hidden;
-	transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
+	transition: opacity var(--dur-3) var(--ease-launch), transform var(--dur-3) var(--ease-launch);
 	transform-origin: left center;
 }
-.dock.is-collapsed .dock__rail {
+.dock.is-collapsed .dock__rail,
+.dock.is-collapsed .dock__status {
 	opacity: 0;
-	transform: translateX(-14px) scaleX(0.94);
+	transform: translateX(-14px) scaleX(0.95);
 	pointer-events: none;
 }
-.dock.is-collapsed .dock__status { opacity: 0; pointer-events: none; }
+
+.dock__active-bar {
+	position: absolute;
+	bottom: 0;
+	left: 8px;
+	width: 30px;
+	height: 2.5px;
+	background: var(--accent);
+	pointer-events: none;
+	z-index: 2;
+}
 
 .dock__item {
 	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 46px;
+	width: 44px;
 	height: 100%;
-	border-radius: 0;
 	color: var(--fg-faint);
 	cursor: pointer;
 	background: none;
 	border: 0;
-	transition: color var(--dur-2) ease, background var(--dur-2) ease;
+	transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
 .dock__item:hover,
-.dock__item:focus-visible { color: var(--fg); background: var(--tint-hover); }
-.dock__item:active { background: var(--fg); color: var(--paper-0); }
-.dock__item.is-active { color: var(--accent); }
-.dock__item.is-active::after {
-	content: "";
-	position: absolute;
-	left: 8px;
-	right: 8px;
-	bottom: 0;
-	height: 2px;
-	background: var(--accent);
+.dock__item:focus-visible {
+	color: var(--ink-0);
+	background: var(--tint-hover);
+}
+.dock__item:active {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.dock__item.is-active {
+	color: var(--accent);
 }
 .dock__item[disabled] { opacity: 0.35; pointer-events: none; }
 
-.dock__item::before {
+/* 端正水平、严格向下展开的顶栏提示框 (绝无旋转倾斜、绝不超出顶边或右边!) */
+.dock__item[data-tip]::before,
+.dock__avatar[data-tip]::before {
 	content: attr(data-tip);
 	position: absolute;
-	top: calc(100% + 8px);
+	top: calc(100% + 9px);
+	bottom: auto;
 	left: 50%;
 	padding: 5px 10px;
 	font-family: var(--font-mono);
-	font-size: 11px;
-	letter-spacing: 0.16em;
+	font-size: 10.5px;
+	font-style: normal;
+	font-weight: 400;
+	line-height: 1.25;
+	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	white-space: nowrap;
 	color: var(--paper-0);
-	background: var(--fg);
-	border: 0;
-	border-radius: 0;
+	background: var(--ink-0);
+	border: 1px solid var(--line-strong);
 	opacity: 0;
-	transform: translate(-50%, -5px);
-	transition: opacity var(--dur-2) ease, transform var(--dur-3) var(--ease-smear);
+	transform: translate3d(-50%, -5px, 0) rotate(0deg);
+	transition: opacity 150ms ease, transform 280ms var(--ease-launch);
 	pointer-events: none;
-	z-index: 1;
+	z-index: var(--z-popover);
 }
-.dock__item:hover::before,
-.dock__item:focus-visible::before { opacity: 1; transform: translate(-50%, 0); }
+.dock__avatar[data-tip]::before {
+	left: 8px;
+	transform: translate3d(0, -5px, 0) rotate(0deg);
+}
+.dock__avatar[data-tip]:hover::before,
+.dock__avatar[data-tip]:focus-visible::before {
+	opacity: 1;
+	transform: translate3d(0, 0, 0) rotate(0deg);
+}
+/* 靠右的工具图标提示框向右对齐防越界 */
+#dock-theme[data-tip]::before,
+#dock-language[data-tip]::before {
+	left: auto;
+	right: 0;
+	transform: translate3d(0, -5px, 0) rotate(0deg);
+}
+.dock__item[data-tip]:hover::before,
+.dock__item[data-tip]:focus-visible::before {
+	opacity: 1;
+	transform: translate3d(-50%, 0, 0) rotate(0deg);
+}
+#dock-theme[data-tip]:hover::before,
+#dock-theme[data-tip]:focus-visible::before,
+#dock-language[data-tip]:hover::before,
+#dock-language[data-tip]:focus-visible::before {
+	opacity: 1;
+	transform: translate3d(0, 0, 0) rotate(0deg);
+}
 
-.dock__icon { width: 20px; height: 20px; display: block; }
+.dock__icon { width: 19px; height: 19px; display: block; position: relative; }
 .dock__icon svg { width: 100%; height: 100%; display: block; }
+
+/* 色调切换按钮图标: 端正的方形杂志色票框 + 当前油墨实心色芯 (零旋转!) */
+.dock-ink-swatch {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border: 1px solid var(--line-strong);
+	background: var(--paper-0);
+	padding: 2px;
+}
+.dock-ink-swatch > i {
+	display: block;
+	width: 100%;
+	height: 100%;
+	background: var(--accent);
+	transition: background-color var(--dur-fast) ease;
+}
 
 .dock__sep {
 	width: 1px;
 	height: 20px;
-	margin: 0 8px;
+	margin: 0 7px;
 	background: var(--line);
 	flex: 0 0 auto;
 }
@@ -152,15 +213,14 @@
 .dock__status {
 	padding: 0 12px 0 0;
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: 10.5px;
 	letter-spacing: 0.2em;
 	text-transform: uppercase;
 	color: var(--fg-ghost);
 	white-space: nowrap;
 	user-select: none;
-	transition: opacity var(--dur-2) ease;
 }
-.dock__status b { color: var(--fg-dim); font-weight: 400; }
+.dock__status b { color: var(--miku); font-weight: 400; }
 
 .dock__toggle {
 	flex: 0 0 auto;
@@ -176,23 +236,21 @@
 	border: 0;
 	border-left: 1px solid var(--line);
 	cursor: pointer;
-	transition: background var(--dur-2) ease, color var(--dur-2) ease;
+	transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.dock__toggle:hover { background: var(--tint-hover); color: var(--fg); }
+.dock__toggle:hover { background: var(--tint-hover); color: var(--ink-0); }
 .dock__toggle i {
 	display: block;
-	height: 1px;
+	height: 1.2px;
 	width: 16px;
 	background: currentColor;
-	transition: transform var(--dur-3) var(--ease-smear);
+	transition: transform var(--dur-3) var(--ease-launch);
 }
 .dock__toggle i:nth-child(2) { width: 10px; }
-.dock.is-collapsed .dock__toggle i:nth-child(1) { transform: translateY(3px) scaleX(1.5); }
-.dock.is-collapsed .dock__toggle i:nth-child(2) { transform: translateY(-3px) scaleX(2.4); }
+.dock.is-collapsed .dock__toggle i:nth-child(1) { transform: translateY(3px) scaleX(1.35); }
+.dock.is-collapsed .dock__toggle i:nth-child(2) { transform: translateY(-3px) scaleX(2.1); }
 
-/* ------------------------------------------------------------- 收起态信息 */
-/* 收起后索引条只剩头像 + 这一组信息 + 开关。
-   宽度不够时按"路径 → 星期"的顺序让位, 时间最后才走。 */
+/* ------------------------------------------------------------- 收起态极简信息 */
 .dock__now {
 	display: none;
 	align-items: baseline;
@@ -201,35 +259,21 @@
 	min-width: 0;
 	padding-left: 14px;
 	font-family: var(--font-mono);
-	font-size: 13px;
+	font-size: 12.5px;
 	letter-spacing: 0.12em;
 	color: var(--fg-dim);
 	white-space: nowrap;
 	overflow: hidden;
 }
 .dock.is-collapsed .dock__now { display: flex; }
-.dock__now-time { color: var(--fg); font-variant-numeric: tabular-nums; }
-.dock__now-day { color: var(--fg-faint); }
-.dock__now-path { color: var(--fg-ghost); letter-spacing: 0.08em; }
-.dock__now-sep { color: var(--line-strong); }
-
-@media (max-width: 720px) {
-	.dock__now { padding-left: 10px; gap: 8px; font-size: 12.5px; }
-	.dock__now-path,
-	.dock__now-sep--path { display: none; }
-}
-@media (max-width: 460px) {
-	.dock__now-day,
-	.dock__now .dock__now-sep { display: none; }
-}
-
-.dock.is-collapsed { border-bottom-color: var(--line-faint); }
-.dock.is-collapsed::after { left: 0; right: 0; }
+.dock__now-time { color: var(--ink-0); font-variant-numeric: tabular-nums; }
+.dock__now-day  { color: var(--fg-faint); }
+.dock__now-path { color: var(--miku); letter-spacing: 0.08em; }
+.dock__now-sep  { color: var(--line-strong); }
 
 /* ============================================================================
-   目录页(整屏)
+   整屏杂志目录页 (#dock-index — 右侧联动初音图版预览, 零 Layout Shift)
    ========================================================================== */
-
 .dock-index {
 	position: fixed;
 	inset: 0;
@@ -238,22 +282,26 @@
 	background: var(--paper-0);
 	opacity: 0;
 	visibility: hidden;
-	transform: translateY(-12px);
-	transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out),
-		visibility 0s linear var(--dur-3);
+	transform: translateY(-14px);
+	transition:
+		opacity var(--dur-mid) ease,
+		transform var(--dur-launch) var(--ease-launch),
+		visibility 0s linear var(--dur-launch);
 }
 .dock-index.is-open {
 	opacity: 1;
 	visibility: visible;
 	transform: none;
-	transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-4) var(--ease-smear),
+	transition:
+		opacity var(--dur-mid) ease,
+		transform var(--dur-launch) var(--ease-launch),
 		visibility 0s;
 }
 
 .dock-index__inner {
 	max-width: var(--maxw);
 	margin: 0 auto;
-	padding: calc(var(--dock-h) + clamp(26px, 6vw, 64px)) var(--gut) clamp(34px, 6vw, 70px);
+	padding: calc(var(--dock-h) + clamp(26px, 5vw, 56px)) var(--gut) clamp(34px, 5vw, 64px);
 }
 
 .dock-index__head {
@@ -266,9 +314,8 @@
 }
 .dock-index__flag {
 	font-family: var(--font-serif);
-	font-size: 21px;
-	letter-spacing: 0.04em;
-	color: var(--fg);
+	font-size: 23px;
+	color: var(--ink-0);
 }
 .dock-index__issue,
 .dock-index__hint {
@@ -280,149 +327,233 @@
 }
 .dock-index__rule { flex: 1 1 auto; height: 1px; background: var(--line); min-width: 20px; }
 
-.dock-index__list {
+.dock-index__spread {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	column-gap: clamp(24px, 4vw, 64px);
+	grid-template-columns: minmax(0, 1.45fr) minmax(250px, 0.85fr);
+	gap: clamp(24px, 4vw, 56px);
+	margin-top: 18px;
+	align-items: start;
 }
+
+.dock-index__list {
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--line-strong);
+}
+
+/* 零 Layout Shift 目录行: padding 恒定, 仅标题做合成层 translate3d! */
 .dock-index__item {
 	position: relative;
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-columns: 42px minmax(0, 1fr) auto;
 	align-items: baseline;
-	gap: 18px;
-	padding: 16px 0;
+	gap: 16px;
+	padding: 16px 10px;
 	border-bottom: 1px solid var(--line);
 	color: var(--fg-dim);
-	transition: color var(--dur-2) ease, background var(--dur-2) ease;
+	transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
-.dock-index__item:nth-child(-n+2) { border-top: 1px solid var(--line); }
 .dock-index__item:hover,
-.dock-index__item:focus-visible { color: var(--fg); background: var(--tint-hover); }
+.dock-index__item:focus-visible {
+	color: var(--ink-0);
+	background: var(--tint-hover);
+}
 .dock-index__item.is-active::before {
 	content: "";
 	position: absolute;
-	left: -12px;
+	left: 0;
 	top: 14px;
 	bottom: 14px;
-	width: 2px;
+	width: 3px;
 	background: var(--accent);
 }
 .dock-index__no {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	letter-spacing: 0.12em;
+	letter-spacing: 0.14em;
 	color: var(--fg-ghost);
 }
 .dock-index__item:hover .dock-index__no,
 .dock-index__item.is-active .dock-index__no { color: var(--accent); }
-.dock-index__body { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; min-width: 0; }
-.dock-index__label { font-family: var(--font-serif); font-size: 24px; letter-spacing: -0.01em; }
+
+.dock-index__body {
+	display: flex;
+	align-items: baseline;
+	gap: 14px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.dock-index__label {
+	font-family: var(--font-serif);
+	font-size: 24px;
+	letter-spacing: -0.015em;
+	color: var(--ink-0);
+	transition: transform 340ms var(--ease-launch), color var(--dur-fast) ease;
+}
+.dock-index__item:hover .dock-index__label {
+	transform: translate3d(6px, 0, 0);
+	color: var(--accent);
+}
 .dock-index__desc {
 	font-family: var(--font-mono);
 	font-size: 11px;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
 	color: var(--fg-ghost);
+	margin-left: 6px;
 }
 .dock-index__key {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	color: var(--fg-ghost);
+	color: var(--accent);
 	opacity: 0;
 	transform: translateX(-6px);
-	transition: opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-out);
+	transition: opacity var(--dur-fast) ease, transform 280ms var(--ease-launch);
 }
 .dock-index__item:hover .dock-index__key { opacity: 1; transform: none; }
+
+.dock-index__plate {
+	padding: 14px;
+	background: var(--paper-1);
+	border: 1px solid var(--line-strong);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.dock-index__plate-media {
+	aspect-ratio: 16 / 10;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	background: var(--paper-2);
+}
+.dock-index__plate-media img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 520ms var(--ease-launch);
+}
+.dock-index__plate-cap {
+	display: flex;
+	justify-content: space-between;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--fg-faint);
+}
 
 .dock-index__foot {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 10px 16px;
+	gap: 12px 18px;
 	margin-top: 26px;
 	padding-top: 16px;
 	border-top: 1px solid var(--line-strong);
 	font-family: var(--font-mono);
 	font-size: 11px;
-	letter-spacing: 0.18em;
+	letter-spacing: 0.16em;
 	text-transform: uppercase;
 	color: var(--fg-ghost);
 }
 .dock-index__spacer { flex: 1 1 auto; }
-.dock-index__close {
-	padding: 6px 12px;
-	font-family: var(--font-mono);
-	font-size: 11px;
-	letter-spacing: 0.16em;
-	text-transform: uppercase;
-	color: var(--fg-dim);
-	background: none;
-	border: 1px solid var(--line-strong);
-	cursor: pointer;
-	transition: color var(--dur-2) ease, background var(--dur-2) ease;
-}
-.dock-index__close:hover { color: var(--paper-0); background: var(--fg); }
-html.is-index-open { overflow: hidden; }
 
-.dock-index__label-sm {
+/* 目录页底部端正的四色矩形色票切换器 (无任何 45° 旋转!) */
+.accent-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.accent-switch button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 10px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ink-1);
+	background: var(--paper-1);
+	border: 1px solid var(--line);
+	transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.accent-switch button::before {
+	content: "";
+	width: 10px;
+	height: 10px;
+	flex: 0 0 auto;
+}
+.accent-switch button[data-accent="bordeaux"]::before { background: var(--bordeaux); }
+.accent-switch button[data-accent="miku"]::before     { background: var(--miku-vivid); }
+.accent-switch button[data-accent="prussian"]::before { background: var(--prussian); }
+.accent-switch button[data-accent="ochre"]::before    { background: var(--ochre); }
+.accent-switch button:hover { border-color: var(--ink-0); }
+.accent-switch button.is-active {
+	border-color: var(--ink-0);
+	background: var(--ink-0);
+	color: var(--paper-0);
+}
+
+.lang-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.lang-switch button {
+	padding: 4px 8px;
 	font-family: var(--font-mono);
 	font-size: 11px;
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
-	color: var(--fg-ghost);
+	border: 1px solid var(--line);
+	color: var(--fg-dim);
 }
-.dock-index__lang { display: inline-flex; align-items: center; gap: 10px; }
+.lang-switch button.is-active {
+	background: var(--ink-0);
+	color: var(--paper-0);
+	border-color: var(--ink-0);
+}
+
+.dock-index__close,
 .dock-index__act {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	padding: 6px 10px;
+	padding: 6px 12px;
 	font-family: var(--font-mono);
 	font-size: 11px;
-	letter-spacing: 0.16em;
+	letter-spacing: 0.15em;
 	text-transform: uppercase;
-	color: var(--fg-dim);
-	background: none;
-	border: 1px solid var(--line);
-	cursor: pointer;
-	transition: color var(--dur-2) ease, background var(--dur-2) ease;
+	color: var(--ink-1);
+	border: 1px solid var(--line-strong);
+	transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
 }
-.dock-index__act:hover { color: var(--fg); background: var(--tint-hover); }
+.dock-index__close:hover,
+.dock-index__act:hover { color: var(--paper-0); background: var(--ink-0); }
 .dock-index__act .dock__icon { width: 15px; height: 15px; }
-@media (max-width: 720px) {
-	.dock-index__foot { gap: 10px; }
-	.dock-index__lang { width: 100%; justify-content: space-between; }
-}
+html.is-index-open { overflow: hidden; }
 
+/* ------------------------------------------------------------- 粒子与弹出索引卡 */
+.dock-particle { position: fixed; z-index: var(--z-particle); pointer-events: none; }
 
-/* ------------------------------------------------------------- 粒子 */
-.dock-particle { position: fixed; z-index: var(--z-particle); border-radius: 50%; pointer-events: none; }
-
-/* ------------------------------------------------------------- 弹出索引卡 */
 .dock-menu {
 	position: fixed;
 	left: 50%;
 	top: calc(var(--dock-h) + 10px);
-	bottom: auto;
 	z-index: var(--z-dock-menu);
 	width: var(--dock-menu-w);
-	max-height: min(66vh, 540px);
+	max-height: min(68vh, 540px);
 	overflow-y: auto;
-	padding: 0;
 	background: var(--paper-0);
-	border: 1px solid var(--line-strong);
-	border-radius: 0;
-	box-shadow: none;
-
+	border: 1px solid var(--ink-0);
+	box-shadow: 10px 10px 0 rgba(18, 16, 14, 0.10);
 	opacity: 0;
 	visibility: hidden;
 	transform: translate(-50%, -10px);
 	transform-origin: top center;
 	pointer-events: none;
 	transition:
-		opacity var(--nav-dur) var(--nav-ease),
-		transform var(--nav-dur) var(--nav-ease),
+		opacity 200ms ease,
+		transform var(--nav-dur) var(--ease-launch),
 		visibility 0s linear var(--nav-dur);
 }
 .dock-menu.is-open {
@@ -431,8 +562,8 @@ html.is-index-open { overflow: hidden; }
 	transform: translate(-50%, 0);
 	pointer-events: auto;
 	transition:
-		opacity var(--nav-dur) var(--nav-ease),
-		transform var(--nav-dur) var(--nav-ease),
+		opacity 200ms ease,
+		transform var(--nav-dur) var(--ease-launch),
 		visibility 0s;
 }
 
@@ -440,19 +571,19 @@ html.is-index-open { overflow: hidden; }
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
-	padding: 13px 16px;
+	padding: 12px 16px;
 	border-bottom: 1px solid var(--line-strong);
+	background: var(--paper-2);
 	font-family: var(--font-mono);
-	font-size: 12px;
-	letter-spacing: 0.24em;
+	font-size: 11.5px;
+	letter-spacing: 0.22em;
 	text-transform: uppercase;
-	color: var(--fg);
+	color: var(--ink-0);
 }
-.dock-menu__head::before { content: none; }
 .dock-menu__head span { flex: 1 1 auto; }
-.dock-menu__head code { font-size: 11px; color: var(--fg-ghost); letter-spacing: 0.1em; }
+.dock-menu__head code { font-size: 11px; color: var(--fg-ghost); }
 
-.dock-menu__list { display: flex; flex-direction: column; gap: 0; }
+.dock-menu__list { display: flex; flex-direction: column; }
 
 .dock-menu__item {
 	display: flex;
@@ -462,33 +593,32 @@ html.is-index-open { overflow: hidden; }
 	padding: 12px 16px;
 	text-align: left;
 	color: var(--fg-dim);
-	background: none;
-	border: 0;
 	border-bottom: 1px solid var(--line);
-	border-radius: 0;
 	cursor: pointer;
-
 	opacity: 0;
-	transform: translateY(-8px);
+	transform: translateY(-6px);
 	transition:
-		opacity var(--nav-dur) var(--nav-ease),
-		transform var(--nav-dur) var(--nav-ease),
-		background var(--dur-2) ease,
-		color var(--dur-2) ease;
+		opacity 320ms var(--ease-launch),
+		transform 360ms var(--ease-launch),
+		background-color var(--dur-fast) ease,
+		color var(--dur-fast) ease;
 }
 .dock-menu.is-open .dock-menu__item {
 	opacity: 1;
 	transform: none;
-	transition-delay: calc(var(--i, 0) * 22ms), calc(var(--i, 0) * 22ms), 0s, 0s;
+	transition-delay: calc(var(--i, 0) * 20ms), calc(var(--i, 0) * 20ms), 0s, 0s;
 }
 .dock-menu__item:hover,
-.dock-menu__item:focus-visible { color: var(--fg); background: var(--tint-hover); }
+.dock-menu__item:focus-visible {
+	color: var(--ink-0);
+	background: var(--tint-hover);
+}
 .dock-menu__item .dock__icon { width: 16px; height: 16px; flex: 0 0 auto; color: var(--accent); }
 .dock-menu__item b {
 	font-family: var(--font-serif);
 	font-weight: 400;
 	font-size: 17px;
-	color: var(--fg);
+	color: var(--ink-0);
 }
 .dock-menu__item small {
 	display: block;
@@ -499,6 +629,18 @@ html.is-index-open { overflow: hidden; }
 	color: var(--fg-ghost);
 }
 
+/* 油墨色票菜单内的矩形色块标记 */
+.ink-chip {
+	width: 18px;
+	height: 18px;
+	flex: 0 0 auto;
+	border: 1px solid var(--line-strong);
+}
+.ink-chip--bordeaux { background: var(--bordeaux); }
+.ink-chip--miku     { background: var(--miku-vivid); }
+.ink-chip--prussian { background: var(--prussian); }
+.ink-chip--ochre    { background: var(--ochre); }
+
 .dock-menu__text { flex: 1 1 auto; min-width: 0; }
 .dock-menu__arrow { color: var(--fg-ghost); font-family: var(--font-mono); font-size: 12px; }
 .dock-menu__item:hover .dock-menu__arrow { color: var(--accent); }
@@ -508,34 +650,21 @@ html.is-index-open { overflow: hidden; }
 	color: var(--accent);
 	opacity: 0;
 	transform: translateX(-4px);
-	transition: opacity var(--dur-2) ease, transform var(--dur-3) var(--ease-smear);
+	transition: opacity var(--dur-fast) ease, transform 280ms var(--ease-launch);
 }
 .dock-menu__item .check svg { width: 14px; height: 14px; }
 .dock-menu__item.is-active .check { opacity: 1; transform: none; }
 .dock-menu__item.is-active { background: var(--accent-soft); }
 
 .dock-menu__group {
-	margin: 0;
-	padding: 14px 16px 6px;
+	padding: 13px 16px 6px;
 	font-family: var(--font-mono);
 	font-size: 11px;
-	letter-spacing: 0.22em;
+	letter-spacing: 0.2em;
 	text-transform: uppercase;
 	color: var(--fg-ghost);
 	border-bottom: 1px solid var(--line);
 }
-.dock-menu__group:first-child { margin-top: 0; }
-.dock-menu__group b { margin-left: 6px; font-weight: 400; color: var(--fg-faint); }
-
-.dock-menu__note {
-	margin: 0;
-	padding: 11px 16px;
-	font-size: 13.5px;
-	color: var(--fg-faint);
-	border-top: 1px dashed var(--line);
-	border-radius: 0;
-}
-
 .dock-menu__search { display: flex; gap: 8px; padding: 14px 16px 12px; }
 .dock-menu__search .input { flex: 1 1 auto; }
 .dock-menu__empty {
@@ -543,10 +672,10 @@ html.is-index-open { overflow: hidden; }
 	text-align: center;
 	font-family: var(--font-mono);
 	font-size: 12px;
-	letter-spacing: 0.08em;
 	color: var(--fg-ghost);
 }
 #dock-menu-search { width: min(640px, 94vw); }
+#dock-menu-ink    { width: min(440px, 92vw); }
 .dock-menu__count {
 	padding: 0 16px 10px;
 	font-family: var(--font-mono);
@@ -554,38 +683,32 @@ html.is-index-open { overflow: hidden; }
 	letter-spacing: 0.12em;
 	color: var(--fg-ghost);
 }
-.dock-menu__list + .dock-menu__group { margin-top: 0; }
 
 /* ------------------------------------------------------------- 响应式 */
 @media (max-width: 1100px) {
 	.dock__status { display: none; }
 }
 @media (max-width: 900px) {
-	.dock__item { width: 42px; }
-	.dock-index__list { grid-template-columns: 1fr; }
-	.dock-index__label { font-size: 21px; }
-	.dock-index__desc { display: none; }
+	.dock__item { width: 40px; }
+	.dock-index__spread { grid-template-columns: 1fr; }
+	.dock-index__plate { display: none; }
 }
-/* 手机: 索引条上只留"栏目 + 目录"。搜索 / 联络 / 版次这三个
-   在窄屏挤不下, 而且不是手机上要做的事 —— 它们仍然在宽屏索引条与终端里。
-   剩下的六个键按可用宽度均分, 单键不小于 42px(拇指够得着)。 */
 @media (max-width: 720px) {
 	:root {
 		--dock-h: 52px;
 		--dock-menu-w: 96vw;
 	}
 	.dock { padding: 0 8px; }
-	.dock::after { left: 8px; right: 8px; }
-	.dock__avatar { padding: 4px; margin-right: 4px; }
+	.dock::after { left: 8px; }
+	.dock__avatar { padding: 6px; margin-right: 4px; }
 	.dock__toggle { width: 34px; }
 	#dock-search,
 	#dock-contact,
+	#dock-ink,
 	#dock-theme,
 	#dock-language { display: none; }
 	.dock__sep { margin: 0 4px; }
-	.dock__item { width: min(52px, calc((100vw - 92px) / 7)); }
-	.dock__icon { width: 19px; height: 19px; }
-	.dock-menu__item { padding: 13px 14px; }
-	.dock-menu__search .input { font-size: 16px; }
-	.dock__item::before { display: none; }
+	.dock__item { width: min(50px, calc((100vw - 92px) / 7)); }
+	.dock__item[data-tip]::before,
+	.dock__avatar[data-tip]::before { display: none; }
 }

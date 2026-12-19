@@ -17,7 +17,7 @@
 
   var ROOT = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {});
   var RAM_MB = 32;
-  var SPEED_DEFAULT = 20000;
+  var SPEED_DEFAULT = 1200000;   /* CPU cycles per second, the unit the run loop paces in */
   var SPEED_MIN = 1;
   var SPEED_MAX = 2000000;
   var CONSOLE_MAX = 500;
@@ -27,11 +27,12 @@
   var SCREEN_W = 640;
   var SCREEN_H = 400;
   var GUEST_BUDGET = 3000000;
-  var RUN_BURST = 60000;
+  var RUN_BURST = 60000;         /* CPU cycles of boot warm-up before the first paced frame */
   var POST_BUDGET = 3000000;
   var POST_CHUNK = 25000;
-  var FRAME_BURST_CAP = 400000;  /* hard cap per frame so the page stays responsive */
-  var WAKE_BURST = 512;          /* instructions retired when input wakes a halted CPU */
+  var FRAME_STEP_CAP = 400000;   /* hard cap on steps per frame: a wedged guest cannot freeze the tab */
+  var FRAME_DT_MAX = 50;         /* ms one frame may claim, so a backgrounded tab cannot burst on return */
+  var FRAME_DT_DEFAULT = 1000 / 60;
   var MEM_COLS = 16;
   var DIS_ROW_H = 19;       /* .ds > li line-height in i486.css */
   var MEM_ROW_H = 18;       /* .mem li line-height */
@@ -46,7 +47,7 @@
   var DISK_SECTORS = 0xFFFF;
 
   var NODE_NAMES = [
-    'root', 'power', 'reset', 'boot', 'run', 'pause', 'step', 'over', 'out', 'speed',
+    'root', 'power', 'reset', 'boot', 'setup', 'run', 'pause', 'step', 'over', 'out', 'speed',
     'clear-bp', 'status', 'eip', 'project', 'project-new', 'project-save', 'project-del',
     'download-asm', 'download-bin', 'import', 'import-file', 'sample', 'sample-load',
     'disk-download', 'disk-import', 'disk-file', 'disk-format',
@@ -57,7 +58,8 @@
     'screen', 'screen-mode', 'screen-cursor', 'screen-clear', 'kb-capture', 'kb-hint',
     'regs', 'flags', 'state', 'stack', 'mem-base', 'mem-follow', 'mem',
     'files', 'file-add', 'file-del',
-    'term', 'term-input', 'term-suggest'
+    'term', 'term-input', 'term-suggest',
+    'k32-boot', 'k32-target', 'k32-log', 'k32-tasks', 'k32-stats'
   ];
 
   /* set-1 make codes. Codes above 0x7F carry the 0xE0 escape, which the 8042
@@ -128,9 +130,7 @@
     stopped: false,
     raf: 0,
     speed: SPEED_DEFAULT,
-    acc: 0,
-    frameClock: 0,
-    keyWake: 0,
+    frameAt: 0,
     capture: false,
     editor: null,
     asm: null,
@@ -166,8 +166,8 @@
     memBase: 0,
     memFollowAddr: -1,
     memReg: 'esp',
-    ipsBase: null,
-    ips: 0,
+    cpsBase: null,
+    cps: 0,
     lastPaint: 0,
     status: 'READY',
     bpCount: 0,
@@ -175,6 +175,11 @@
     postDone: false,
     assemblePending: false,
     currentProject: '',
+    k32Lines: [],
+    k32Active: false,
+    k32Up: false,
+    k32Warned: false,
+    k32Timer: 0,
     inited: false
   };
 
@@ -543,9 +548,44 @@
     S.bpSkip = 0;
     S.assemblePending = false;
     log('boot — BIOS POST, then INT 19h reads sector 0 of disk 0x80', 'ok');
-    burst(RUN_BURST);
+    burstCycles(RUN_BURST);
     syncPanels(true);
     startRun();
+  }
+
+  /* SETUP has to be reachable whatever the speed: the DEL window is only as long
+     as POST makes it, so the page latches the key for the BIOS instead of racing
+     the user's fingers. */
+  function doSetup() {
+    var machine = ensureMachine();
+    if (!machine) {
+      log('setup: ' + (S.coreError || 'I486.Machine is missing'), 'error');
+      return { ok: false, reason: S.coreError || 'I486.Machine is missing' };
+    }
+    if (typeof machine.bootMenuKey !== 'function' || typeof machine.boot !== 'function') {
+      log('setup: this BIOS build has no boot-menu key latch', 'error');
+      return { ok: false, reason: 'bootMenuKey is not available' };
+    }
+    stopRun();
+    if (!S.powered) {
+      if (!powerOn(true)) return { ok: false, reason: 'power on failed' };
+      machine = S.machine;
+    }
+    try {
+      machine.bootMenuKey('del');
+      machine.boot({ target: 'auto' });
+      machineGo();
+    } catch (err) {
+      log('setup failed: ' + errText(err), 'error');
+      return { ok: false, reason: errText(err) };
+    }
+    S.program = null;
+    S.bpSkip = 0;
+    S.assemblePending = false;
+    log('setup: DEL latched, rebooting into CMOS SETUP', 'ok');
+    syncPanels(true);
+    startRun();
+    return { ok: true };
   }
 
   function burst(n) {
@@ -558,6 +598,32 @@
       log('run failed: ' + (err && err.message ? err.message : String(err)), 'error');
     }
     return done;
+  }
+
+  /* A boot warm-up in CPU cycles. An instruction burst here would be hundreds of
+     times longer in emulated time whenever POST is waiting in HLT, and the DEL
+     window would be over before the first frame was ever painted. */
+  function burstCycles(budget) {
+    var machine = S.machine;
+    if (!machine) return 0;
+    var spent = 0, steps = 0, before, cost;
+    try {
+      spent = withGo(function () {
+        var acc = 0;
+        while (acc < budget && steps < FRAME_STEP_CAP) {
+          if (machine.cpu.tripleFault) break;
+          before = machine.cycleCount >>> 0;
+          cost = machine.step() | 0;
+          if (cost <= 0) cost = (machine.cycleCount >>> 0) - before;
+          acc += cost > 0 ? cost : 1;
+          steps++;
+        }
+        return acc;
+      });
+    } catch (err) {
+      log('run failed: ' + (err && err.message ? err.message : String(err)), 'error');
+    }
+    return spent;
   }
 
   /* RUN after ASSEMBLE: put the buffer into memory (POST first, so the IVT
@@ -642,12 +708,9 @@
     }
     if (S.assemblePending) runPending(machine);
     machineGo();
-    S.acc = 0;
-    S.frameClock = 0;
-    /* The user asked to continue: a halted CPU gets one bounded wake burst. */
-    S.keyWake = WAKE_BURST;
     S.running = true;
-    S.ipsBase = { t: Date.now(), n: machine.instructions };
+    S.frameAt = 0;
+    S.cpsBase = { t: Date.now(), n: machine.cpu.cycles };
     setStatus('RUNNING', 'running');
     if (D.pause) D.pause.disabled = false;
     if (D.run) D.run.disabled = true;
@@ -689,33 +752,15 @@
     return clamp(S.speed | 0, SPEED_MIN, SPEED_MAX);
   }
 
-  /* The speed field means instructions per SECOND: every frame earns
-     speed * dt instructions and the remainder carries into the next frame, so
-     the long-run rate is the number in the field whatever the frame rate is. */
+  /* The budget is CPU cycles for the wall time this frame actually covered, so
+     the rate in the field is what the machine gets on a 60 Hz display and on a
+     120 Hz one alike. Cycles, not instructions: Machine.step folds 256 idle
+     cycles into every HLT, so an instruction budget would run each BIOS wait
+     window 256 times too fast and the user could never reach SETUP. */
   function paceBudget(dtMs) {
-    var speed = speedTarget();
-    var acc = (S.acc || 0) + speed * (dtMs / 1000);
-    var cap = 3 * speed / 60 + 5000;
-    if (acc > cap) acc = cap;
-    var n = Math.floor(acc);
-    if (n > FRAME_BURST_CAP) n = FRAME_BURST_CAP;
-    S.acc = acc - n;
-    return n;
-  }
-
-  /* A halted CPU retires nothing until something can wake it: queued keyboard
-     bytes earn one bounded burst, a timer IRQ never does (an idle guest at the
-     prompt must stay at zero instructions per second). */
-  function wakeBudget(machine) {
-    var kb = machine && machine.keyboard;
-    var queued = 0;
-    if (S.keyWake) {
-      S.keyWake = 0;
-      queued = 1;
-    } else if (kb && typeof kb.pending === 'function') {
-      try { queued = kb.pending() | 0; } catch (err) { queued = 0; }
-    }
-    return queued > 0 ? WAKE_BURST : 0;
+    var budget = Math.floor(speedTarget() * dtMs / 1000);
+    if (budget < 1) budget = 1;
+    return budget > FRAME_STEP_CAP ? FRAME_STEP_CAP : budget;
   }
 
   function frame() {
@@ -723,21 +768,13 @@
     if (!S.running) return;
     var machine = S.machine;
     var cpu = machine ? machine.cpu : null;
-    var halted = !!(cpu && cpu.halted === true);
+    if (!cpu) { stopRun(); return; }
     var now = nowMs();
-    var dt = S.frameClock ? clamp(now - S.frameClock, 0, 250) : 16.7;
-    S.frameClock = now;
-    var budget;
-    if (halted) budget = wakeBudget(machine);
-    else { S.keyWake = 0; budget = paceBudget(dt); }
+    var dt = S.frameAt ? Math.min(FRAME_DT_MAX, now - S.frameAt) : FRAME_DT_DEFAULT;
+    S.frameAt = now;
     var result;
-    if (budget <= 0) {
-      syncPanels(false);
-      schedule();
-      return;
-    }
     try {
-      result = advance(budget, halted);
+      result = advance(paceBudget(dt));
       syncPanels(false);
     } catch (err) {
       stopRun();
@@ -763,7 +800,7 @@
         S.haltNotice = true;
         setStatus('HALTED', 'halted');
         log('CPU is halted (HLT) with interrupts ' + (interruptsOn(cpu) ? 'on' : 'off') +
-          ': idle, nothing is retired — a keystroke wakes it with ' + WAKE_BURST + ' instructions', 'dim');
+          ': the loop keeps spending its cycle budget so the PIT still ticks', 'dim');
         buildDisasm(false);
         syncPanels(true);
       }
@@ -774,35 +811,35 @@
     schedule();
   }
 
-  /* One execution slice. With breakpoints armed we step instruction by
-     instruction so a breakpoint is reached before it executes; without any we
-     let machine.run() do the tight loop. */
-  function advance(limit, hop) {
+  /* One frame of execution, spent against a CPU-cycle budget. Machine.step()
+     reports what the step cost, idle cycles included, and that is the number the
+     PIT is advanced by — so it is the number to pace with. */
+  function advance(budget) {
     var machine = S.machine;
-    var i;
-    if (!machine) return 'halt';
-    if (!S.bpCount) {
-      machine.run(limit);
-      if (machine.cpu.tripleFault) return 'fault';
-      if (machine.cpu.halted) return 'halt';
-      return 'ran';
-    }
-    for (i = 0; i < limit; i++) {
-      var linear = (((machine.cpu.cs.base >>> 0) + (machine.cpu.eip >>> 0)) >>> 0);
-      var flat = machine.cpu.eip >>> 0;
-      /* A breakpoint you are standing on must not block the next instruction:
-         both Continue and a manual Step execute it and clear the skip. */
-      if (S.bpSkip && (S.bpSkip === linear || S.bpSkip === flat)) {
-        S.bpSkip = 0;
-      } else if (S.bpAddrMap[linear] || S.bpAddrMap[flat]) {
-        S.bpSkip = linear;
-        return 'bp';
+    var cpu = machine ? machine.cpu : null;
+    if (!machine || !cpu) return 'halt';
+    var used = 0, steps = 0, before, spent, linear, flat;
+    while (used < budget && steps < FRAME_STEP_CAP) {
+      if (!S.running || S.stopped) break;
+      if (cpu.tripleFault) return 'fault';
+      if (S.bpCount) {
+        linear = (((cpu.cs.base >>> 0) + (cpu.eip >>> 0)) >>> 0);
+        flat = cpu.eip >>> 0;
+        /* A breakpoint you are standing on must not block the next instruction:
+           both Continue and a manual Step execute it and clear the skip. */
+        if (S.bpSkip && (S.bpSkip === linear || S.bpSkip === flat)) S.bpSkip = 0;
+        else if (S.bpAddrMap[linear] || S.bpAddrMap[flat]) { S.bpSkip = linear; return 'bp'; }
       }
-      if (machine.cpu.tripleFault) return 'fault';
-      if (machine.cpu.halted && !hop) return 'halt';
-      machine.step();
+      before = machine.cycleCount >>> 0;
+      spent = machine.step() | 0;
+      /* cycleCount counts the idle cycles an HLT folds in; cpu.cycles does not,
+         so it must not be the budget unit here. */
+      if (spent <= 0) spent = (machine.cycleCount >>> 0) - before;
+      used += spent > 0 ? spent : 1;
+      steps++;
     }
-    return machine.cpu.halted ? 'halt' : 'ran';
+    if (cpu.tripleFault) return 'fault';
+    return cpu.halted ? 'halt' : 'ran';
   }
 
   function cpuBits() {
@@ -1296,17 +1333,20 @@
     return 'real16';
   }
 
-  function measureIps() {
+  /* Cycles per second, measured over real time — the same unit the speed field
+     is in, so the readout answers "is the machine keeping up". */
+  function measureCps() {
     var machine = S.machine;
     if (!machine) return 0;
     var now = Date.now();
-    if (!S.ipsBase) S.ipsBase = { t: now, n: machine.instructions };
-    var dt = now - S.ipsBase.t;
-    if (dt < 400) return S.ips;
-    var dn = machine.instructions - S.ipsBase.n;
-    S.ips = Math.round(dn * 1000 / dt);
-    S.ipsBase = { t: now, n: machine.instructions };
-    return S.ips;
+    var cycles = machine.cpu.cycles;
+    if (!S.cpsBase) S.cpsBase = { t: now, n: cycles };
+    var dt = now - S.cpsBase.t;
+    if (dt < 400) return S.cps;
+    var dn = cycles - S.cpsBase.n;
+    S.cps = dn > 0 ? Math.round(dn * 1000 / dt) : 0;
+    S.cpsBase = { t: now, n: cycles };
+    return S.cps;
   }
 
   function updateStatePanels(machine) {
@@ -1333,7 +1373,7 @@
     putState(map, 'gdt', hex(gdtr.base, 4) + ':' + hex(gdtr.limit, 4));
     putState(map, 'idt', hex(idtr.base, 4) + ':' + hex(idtr.limit, 4));
     putState(map, 'cycles', group(cpu.cycles >>> 0));
-    putState(map, 'ips', group(measureIps()));
+    putState(map, 'cps', group(measureCps()));
     putState(map, 'halted', cpu.halted ? 'yes' : 'no');
   }
 
@@ -1708,16 +1748,29 @@
     }
     if (D['kb-hint']) {
       setText(D['kb-hint'], S.capture
-        ? 'capture on · keydown → port 0x60 · Esc is forwarded'
+        ? 'capture on · keys → port 0x60 · Ctrl+Shift+Esc releases'
         : 'scancode set 1 → port 0x60 · IRQ1');
     }
     log('keyboard capture ' + (S.capture ? 'on' : 'off'), 'dim');
   }
 
+  /* The one chord the guest never sees: it is how the user gets the keyboard
+     back without reaching for the checkbox. */
+  function isCaptureRelease(event) {
+    return event.ctrlKey === true && event.shiftKey === true && event.altKey !== true &&
+      (event.code === 'Escape' || event.key === 'Escape');
+  }
+
+  function releaseCapture() {
+    if (!S.capture) return;
+    S.capture = false;
+    if (D['kb-capture']) D['kb-capture'].checked = false;
+    applyCapture();
+  }
+
   function sendKey(code, down) {
     var machine = S.machine;
     if (!machine || !S.powered) return;
-    S.keyWake = WAKE_BURST;
     var extended = code > 0xFF;
     var base = code & 0x7F;
     if (extended && machine.keyboard && typeof machine.keyboard.queue === 'function') {
@@ -1735,6 +1788,12 @@
 
   function onKeyDown(event) {
     if (!S.capture) return;
+    if (isCaptureRelease(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      releaseCapture();
+      return;
+    }
     if (isTextEntry(event.target)) return;
     var code = SCAN[event.code];
     if (code === undefined) {
@@ -1746,6 +1805,11 @@
     }
     if (code === undefined) return;
     event.preventDefault();
+    /* This runs in the capture phase at the document, so stopping here keeps
+       the key away from every page handler below it — the IDE shortcuts
+       included. Without it the machine would pause on the same F10 the BIOS
+       is waiting for. */
+    event.stopPropagation();
     if (event.repeat) return;
     sendKey(code, true);
   }
@@ -1756,6 +1820,7 @@
     var code = SCAN[event.code];
     if (code === undefined) return;
     event.preventDefault();
+    event.stopPropagation();
     sendKey(code, false);
   }
 
@@ -3427,7 +3492,7 @@
     termLine('  cat <file> | type     print a text file');
     termLine('  save <name>           store the project in localStorage');
     termLine('  load <name>           load a project into the editor');
-    termLine('  speed <n>             instructions per animation frame');
+    termLine('  speed <n>             CPU cycles per second (1..2000000)');
     termLine('  cls | clear           clear this log');
     termLine('  echo <text>           print the text');
   }
@@ -3457,12 +3522,12 @@
   function cmdSpeed(args) {
     var n = parseNum(args[0]);
     if (n !== n || !n) {
-      termLine('speed is ' + group(S.speed) + ' instructions per frame');
+      termLine('speed is ' + group(S.speed) + ' CPU cycles per second');
       return;
     }
     S.speed = clamp(n, SPEED_MIN, SPEED_MAX);
     if (D.speed) D.speed.value = String(S.speed);
-    termLine('speed = ' + group(S.speed) + ' instructions per frame');
+    termLine('speed = ' + group(S.speed) + ' CPU cycles per second');
   }
 
   function cmdLs() {
@@ -3543,7 +3608,7 @@
     if (!machine) { termLine('run: core not loaded'); return; }
     if (!args[0]) {
       startRun();
-      termLine('running at ' + group(S.speed) + ' instructions per frame');
+      termLine('running at ' + group(S.speed) + ' CPU cycles per second');
       return;
     }
     var n = parseNum(args[0]);
@@ -3716,6 +3781,363 @@
     }
   }
 
+  /* ------------------------------------------------- 32-bit console (k32) --
+     HYN32 boots alongside HY486 behind the BIOS boot menu. The panel drives
+     I486.HYN32 when that module came with the page and degrades to a log line
+     when it did not: nothing below may throw into the workbench. */
+
+  var K32_TICK_MS = 500;
+  var K32_LOG_MAX = 120;
+  var K32_PLACEHOLDER = 'ticks — · syscalls — · ipc — · switches — · faults —';
+  var K32_STATES = ['free', 'ready', 'running', 'blocked', 'zombie'];
+  /* CMOS 0x40 is the boot target: 0 auto (menu), 1 HY486, 2 HYN32. */
+  var K32_TARGETS = { auto: 0, hy486: 1, hyn32: 2 };
+  /* 'HYNS' as the four bytes of the state block read back little-endian. */
+  var K32_MAGIC = 0x534E5948;
+
+  function hyn32() {
+    var api = ns();
+    return api && api.HYN32 ? api.HYN32 : null;
+  }
+
+  function k32Target() {
+    var value = D['k32-target'] ? String(D['k32-target'].value || '') : 'auto';
+    return hasOwn(K32_TARGETS, value) ? value : 'auto';
+  }
+
+  function k32LogText() {
+    var pre = D['k32-log'];
+    if (pre && typeof pre.textContent === 'string') return pre.textContent;
+    return S.k32Lines.join('\n');
+  }
+
+  function k32LogLine(text) {
+    S.k32Lines.push(String(text == null ? '' : text));
+    while (S.k32Lines.length > K32_LOG_MAX) S.k32Lines.shift();
+    var pre = D['k32-log'];
+    if (pre) {
+      setText(pre, S.k32Lines.join('\n'));
+      pre.scrollTop = pre.scrollHeight;
+    }
+  }
+
+  /* A task name is the kernel's 12-byte field: a string, or the raw bytes. */
+  function k32Name(value) {
+    var s = '', i, b;
+    if (typeof value === 'string') {
+      s = value;
+    } else if (value && typeof value.length === 'number') {
+      for (i = 0; i < value.length; i++) {
+        b = value[i] & 0xFF;
+        if (b === 0) break;
+        s += String.fromCharCode(b);
+      }
+    } else {
+      return '—';
+    }
+    s = s.replace(/\0/g, '').trim();
+    if (!s.length) return '—';
+    for (var j = 0; j < s.length; j++) {
+      var code = s.charCodeAt(j);
+      /* A control byte means these bytes are not a name at all, so printing them
+         would put garbage on the panel instead of admitting the slot is junk. */
+      if (code < 0x20 || code === 0x7F) return '—';
+    }
+    return s;
+  }
+
+  function k32StateName(state) {
+    if (typeof state === 'string') {
+      var word = state.trim().toLowerCase();
+      return word.length ? word : '?';
+    }
+    var n = state | 0;
+    return n >= 0 && n < K32_STATES.length ? K32_STATES[n] : '?';
+  }
+
+  function k32TaskRow(task) {
+    if (!task || typeof task !== 'object') return null;
+    var messages = task.messages !== undefined ? task.messages
+      : (task.msg !== undefined ? task.msg : task.msgCount);
+    return {
+      pid: String(task.pid === undefined ? 0 : task.pid >>> 0),
+      name: k32Name(task.name === undefined ? task.taskName : task.name),
+      state: k32StateName(task.state),
+      cpl: task.cpl === undefined ? '?' : String(task.cpl | 0),
+      msg: String(messages === undefined ? 0 : messages >>> 0)
+    };
+  }
+
+  function k32Counter(source, key) {
+    if (!source || typeof source !== 'object') return 0;
+    var v = source[key];
+    return typeof v === 'number' ? v >>> 0 : 0;
+  }
+
+  function k32StatsLine(info) {
+    var counters = info && info.counters ? info.counters : (info || {});
+    var ticks = info && info.ticks !== undefined ? info.ticks : counters.ticks;
+    var syscalls = k32Counter(counters, 'syscallCount') || k32Counter(counters, 'syscalls');
+    return 'ticks ' + group(ticks >>> 0) +
+      ' · syscalls ' + group(syscalls) +
+      ' · ipc ' + group(k32Counter(counters, 'ipcSend')) + '/' + group(k32Counter(counters, 'ipcRecv')) +
+      ' · switches ' + group(k32Counter(counters, 'switches')) +
+      ' · faults ' + group(k32Counter(counters, 'pageFaults'));
+  }
+
+  /* The kernel state block is the frozen ABI; this view is what the panel and
+     I486App.k32Info() expose, in the same shape whether the kernel is up. */
+  function k32Normalize(info) {
+    var out = {
+      ok: false,
+      magic: '',
+      ticks: 0,
+      tasks: [],
+      counters: { tasks: 0, pid: 0, syscalls: 0, ipcSend: 0, ipcRecv: 0, switches: 0, pageFaults: 0, freeFrames: 0 },
+      stats: K32_PLACEHOLDER,
+      reason: ''
+    };
+    if (!info || typeof info !== 'object') {
+      out.reason = 'HYN32.info returned nothing';
+      return out;
+    }
+    var magic = info.magic;
+    var known = magic === 'HYNS' || magic === K32_MAGIC;
+    var counters = info.counters && typeof info.counters === 'object' ? info.counters : info;
+    var i, row;
+    if (info.tasks && typeof info.tasks.length === 'number') {
+      for (i = 0; i < info.tasks.length; i++) {
+        row = k32TaskRow(info.tasks[i]);
+        /* A free slot is not a task, and a state outside 0..4 means the slot was
+           never written by this kernel — a state block that is briefly wrong must
+           not turn into rows of noise on the panel. */
+        if (!row || row.pid === '0' || row.state === 'free' || row.state === '?') continue;
+        out.tasks.push(row);
+      }
+    }
+    out.ok = info.ok === true || known;
+    out.magic = known ? 'HYNS' : String(magic === undefined ? '' : magic);
+    out.ticks = (info.ticks !== undefined ? info.ticks : counters.ticks) >>> 0;
+    out.counters = {
+      tasks: k32Counter(counters, 'taskCount') || out.tasks.length,
+      pid: k32Counter(counters, 'currentPid'),
+      syscalls: k32Counter(counters, 'syscallCount') || k32Counter(counters, 'syscalls'),
+      ipcSend: k32Counter(counters, 'ipcSend'),
+      ipcRecv: k32Counter(counters, 'ipcRecv'),
+      switches: k32Counter(counters, 'switches'),
+      pageFaults: k32Counter(counters, 'pageFaults'),
+      freeFrames: k32Counter(counters, 'freeFrames')
+    };
+    out.stats = k32StatsLine({ ticks: out.ticks, counters: {
+      syscalls: out.counters.syscalls, ipcSend: out.counters.ipcSend, ipcRecv: out.counters.ipcRecv,
+      switches: out.counters.switches, pageFaults: out.counters.pageFaults } });
+    out.reason = out.ok ? '' : 'kernel state block at 0x00008E00 is empty';
+    return out;
+  }
+
+  function k32Unavailable(reason) {
+    var out = k32Normalize(null);
+    out.reason = reason;
+    return out;
+  }
+
+  function k32Info(machine) {
+    var K = hyn32();
+    var m = machine || S.machine;
+    if (!K || typeof K.info !== 'function') return k32Unavailable('HYN32 not loaded');
+    if (!m) return k32Unavailable('no machine');
+    try {
+      return k32Normalize(K.info(m));
+    } catch (err) {
+      return k32Unavailable('HYN32.info failed — ' + errText(err));
+    }
+  }
+
+  function k32Cell(tr, text) {
+    var td = doc.createElement('td');
+    td.textContent = String(text);
+    tr.appendChild(td);
+  }
+
+  function k32RenderTasks(rows, emptyText) {
+    var table = D['k32-tasks'];
+    if (!table || !doc || typeof doc.createElement !== 'function') return;
+    var body = table.tBodies && table.tBodies.length ? table.tBodies[0] : null;
+    if (!body) return;
+    body.textContent = '';
+    var i, tr;
+    if (!rows || !rows.length) {
+      tr = doc.createElement('tr');
+      tr.className = 'is-empty';
+      var td = doc.createElement('td');
+      td.colSpan = 5;
+      td.textContent = String(emptyText || 'no tasks');
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    for (i = 0; i < rows.length; i++) {
+      tr = doc.createElement('tr');
+      if (rows[i].state === 'running') tr.className = 'is-running';
+      k32Cell(tr, rows[i].pid);
+      k32Cell(tr, rows[i].name);
+      k32Cell(tr, rows[i].state);
+      k32Cell(tr, rows[i].cpl);
+      k32Cell(tr, rows[i].msg);
+      body.appendChild(tr);
+    }
+  }
+
+  function k32Paint() {
+    var info = k32Info();
+    var stats = info.ok ? info.stats : K32_PLACEHOLDER;
+    k32RenderTasks(info.ok ? info.tasks : null, info.ok ? 'no tasks' : 'no kernel');
+    setText(D['k32-stats'], stats);
+    /* the counter line ellipsises in the narrow column; the tooltip keeps it
+       readable without widening the panel */
+    if (D['k32-stats'] && typeof D['k32-stats'].setAttribute === 'function') {
+      D['k32-stats'].setAttribute('title', stats);
+    }
+    return info;
+  }
+
+  function k32Tick() {
+    if (!S.k32Active) return;
+    try {
+      var info = k32Paint();
+      if (info.ok) {
+        S.k32Warned = false;
+        if (!S.k32Up) {
+          S.k32Up = true;
+          k32LogLine('kernel up — ' + info.tasks.length + ' tasks, pid ' + info.counters.pid + ', ' + info.stats);
+        }
+      } else if (!S.k32Warned) {
+        S.k32Warned = true;
+        k32LogLine(info.reason);
+      }
+    } catch (err) {
+      if (!S.k32Warned) {
+        S.k32Warned = true;
+        k32LogLine('poll failed — ' + errText(err));
+      }
+    }
+  }
+
+  function k32InstallError(install) {
+    if (!install) return 'HYN32.install returned nothing';
+    if (install.error) return String(install.error);
+    if (install.errors && install.errors.length) {
+      var first = install.errors[0];
+      return String(first && first.message ? first.message : first);
+    }
+    return 'HYN32.install failed';
+  }
+
+  function k32InstallNote(stats) {
+    if (!stats || typeof stats !== 'object') return '';
+    var keys = ['servers', 'programs', 'files', 'kernelBytes', 'imageBytes'], out = [], i, v;
+    for (i = 0; i < keys.length; i++) {
+      v = stats[keys[i]];
+      if (typeof v === 'number') out.push(keys[i] + ' ' + v);
+      else if (v && typeof v.length === 'number') out.push(keys[i] + ' ' + v.length);
+    }
+    return out.length ? ' (' + out.join(' · ') + ')' : '';
+  }
+
+  function boot32() {
+    var K = hyn32();
+    var target = k32Target();
+    k32LogLine('boot → ' + target);
+    if (!K) {
+      k32LogLine('HYN32 not loaded — lib/hyn32.js is missing, the BIOS stays on HY486');
+      return { ok: false, error: 'HYN32 not loaded' };
+    }
+    var machine = ensureMachine();
+    if (!machine) {
+      k32LogLine('no machine — I486.Machine is missing');
+      return { ok: false, error: 'no machine' };
+    }
+    var failure = '';
+    try {
+      stopRun();
+      if (!S.powered && !powerOn(true)) failure = 'power on failed';
+      if (!failure) {
+        var image = null;
+        if (typeof K.install === 'function') {
+          /* install() is the first half of HYN32.boot(): it is the only path
+             that hands back the image and the build stats for the log. */
+          var install = K.install(machine, { target: 'hyn32' });
+          if (!install || install.ok !== true) {
+            failure = k32InstallError(install);
+          } else {
+            image = install.image || null;
+            k32LogLine('install — image ' + (image ? fmtSize(image.length) : '?') + k32InstallNote(install.stats));
+            machine.boot({ target: 'hyn32' });
+          }
+        } else if (typeof K.boot === 'function') {
+          K.boot(machine, { target: 'hyn32' });
+        } else {
+          failure = 'HYN32.boot is missing';
+        }
+        if (!failure) {
+          if (image) S.diskImage = asBytes(image);
+          else if (machine.ata && machine.ata.image) S.diskImage = asBytes(machine.ata.image);
+          refreshFiles();
+          S.k32Active = true;
+          S.k32Up = false;
+          S.k32Warned = false;
+          machineGo();
+          burstCycles(RUN_BURST);
+          startRun();
+          k32LogLine('reset — POST, boot menu, HYFS loader, ring 0 at 0x00100000');
+          k32Paint();
+          return { ok: true };
+        }
+      }
+    } catch (err) {
+      failure = errText(err);
+    }
+    k32LogLine('boot failed — ' + failure);
+    return { ok: false, error: failure };
+  }
+
+  function k32ApplyTarget() {
+    var value = k32Target();
+    var machine = ensureMachine();
+    if (!machine) {
+      k32LogLine('target ' + value + ' — no machine');
+      return value;
+    }
+    if (typeof machine.setBootTarget !== 'function') {
+      k32LogLine('target ' + value + ' — this BIOS build has no boot menu yet');
+      return value;
+    }
+    try {
+      machine.setBootTarget(value);
+      k32LogLine('target ' + value + ' — CMOS 0x40=' + K32_TARGETS[value]);
+    } catch (err) {
+      k32LogLine('target ' + value + ' failed — ' + errText(err));
+    }
+    return value;
+  }
+
+  function wireK32() {
+    on('k32-boot', function () { boot32(); });
+    if (D['k32-target']) {
+      D['k32-target'].addEventListener('change', function () {
+        try { k32ApplyTarget(); } catch (err) { log('k32 target: ' + errText(err), 'error'); }
+      });
+    }
+    S.k32Lines = [];
+    k32LogLine(hyn32()
+      ? 'HYN32 loaded — Boot HYN32 installs the disk image and reboots into the boot menu'
+      : 'HYN32 not loaded — lib/hyn32.js is missing, the panel stays idle');
+    k32Paint();
+    if (typeof ROOT.setInterval === 'function') {
+      S.k32Timer = ROOT.setInterval(k32Tick, K32_TICK_MS);
+    }
+  }
+
   /* ------------------------------------------------------ I486App + wiring -- */
 
   function numArray(bytes) {
@@ -3726,6 +4148,7 @@
   }
 
   function buildApp() {
+    if (app) return app;
     var api = {
       ready: false,
       version: '1.0',
@@ -3871,6 +4294,23 @@
           }
         } catch (err) { /* the hook never throws */ }
         return api.follow();
+      },
+      setup: function () {
+        try {
+          if (typeof document === 'undefined') return { ok: false, reason: 'no DOM' };
+          return doSetup();
+        } catch (err) {
+          return { ok: false, reason: errText(err) };
+        }
+      },
+      boot32: function () {
+        try { return boot32(); } catch (err) { return { ok: false, error: errText(err) }; }
+      },
+      k32Info: function () {
+        try { return k32Info(); } catch (err) { return k32Unavailable('k32Info failed — ' + errText(err)); }
+      },
+      k32Log: function () {
+        try { return k32LogText(); } catch (err) { return ''; }
       }
     };
     app = api;
@@ -3923,6 +4363,7 @@
     on('power', function () { if (S.powered) powerOff(); else powerOn(false); });
     on('reset', doReset);
     on('boot', doBoot);
+    on('setup', doSetup);
     on('run', startRun);
     on('pause', function () { pauseRun(); });
     on('step', function () { stepIn(1); });
@@ -4241,6 +4682,10 @@
 
   function wireShortcuts() {
     doc.addEventListener('keydown', function (event) {
+      /* Capture on: every key outside a text field belongs to the guest, so the
+         shortcut layer stays out of it (the capture-phase handler already stops
+         propagation; this is the belt for keys it does not map). */
+      if (S.capture && !isTextEntry(event.target)) return;
       var key = event.key;
       var target = event.target;
       var sc, panel, h;
@@ -4384,6 +4829,7 @@
       wireFiles();
       wireProjects();
       wireAssets();
+      wireK32();
       bindTerminal();
       bindKeyboard();
       wireShortcuts();
@@ -4422,5 +4868,22 @@
     }
   }
 
-  return { UI: { init: init, app: function () { return app; } } };
+  /* Node has no DOM. buildApp() only builds closures, so app() can still hand
+     back the automation object there and the smoke test can read its shape;
+     init() reuses that same object when the page finally mounts. */
+  function appApi() {
+    if (app) return app;
+    try { buildApp(); } catch (err) { app = null; }
+    return app;
+  }
+
+  return {
+    UI: {
+      init: init,
+      app: function () { return appApi(); },
+      k32TaskRow: k32TaskRow,
+      k32StatsLine: k32StatsLine,
+      k32StateName: k32StateName
+    }
+  };
 });

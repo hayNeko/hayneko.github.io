@@ -1,5 +1,5 @@
 /**
- * app.js — Hayneko 站引导
+ * app.js — Ichinose Miku 站引导
  * 启动屏 / 强调色 / 语言 / Toast / 快捷键 / 标签页标题提示 / 挂载 dock
  */
 (function (global) {
@@ -8,7 +8,7 @@
 	var doc = global.document;
 	/* 键名带版次号: 改版后旧的强调色偏好不该继续生效 */
 	var ACCENT_KEY = 'hayneko.accent.v6';
-	var ACCENTS = ['bordeaux', 'racing', 'prussian'];
+	var ACCENTS = ['bordeaux', 'miku', 'prussian', 'ochre', 'racing'];
 
 	/* ------------------------------------------------------------ Toast */
 
@@ -61,6 +61,10 @@
 	/* ------------------------------------------------------------ 强调色 */
 
 	function applyAccent(name) {
+		if (name === 'racing' || name === 'green') name = 'miku';
+		if (name === 'red') name = 'bordeaux';
+		if (name === 'blue') name = 'prussian';
+		if (name === 'yellow') name = 'ochre';
 		if (ACCENTS.indexOf(name) === -1) name = 'bordeaux';
 		doc.documentElement.setAttribute('data-accent', name);
 		Array.prototype.forEach.call(doc.querySelectorAll('.accent-switch button'), function (btn) {
@@ -113,7 +117,7 @@
 	/* ------------------------------------------------------------ 标签页标题 */
 
 	function initTitle() {
-		var base = doc.title || 'Hayneko';
+		var base = doc.title || 'Ichinose Miku';
 		var away = '';
 
 		function refresh() {
@@ -183,7 +187,7 @@
 		var bar = boot.querySelector('.boot__bar i');
 		var log = boot.querySelector('.boot__log');
 		var lines = [
-			['go', 'hayneko — issue no. 01'],
+			['go', 'ichinose miku — issue no. 01'],
 			['ok', 'typeset  serif / mincho ...... done'],
 			['ok', 'grid     12 columns ......... set'],
 			['ok', 'ink      bordeaux #7d2532 .... inked'],

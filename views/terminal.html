@@ -1,25 +1,38 @@
-<!-- views/terminal.html -->
+<!-- views/terminal.html — 杂志重构版终端外壳 + 复古初音图版 -->
 <header class="page-head">
 	<div class="folio">
 		<span class="folio__no">02</span>
 		<span i18n-key="nav.item.terminal.label">Terminal</span>
 		<span class="folio__rule" aria-hidden="true"></span>
-		<span>hayneko-sh 1.0</span>
+		<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+		<span>itnsmk-sh 1.0</span>
 	</div>
 	<h1 class="page-head__title" data-smear="drop" data-fx-split><span data-fx-text i18n-key="terminal.heading">Terminal</span></h1>
 	<p class="page-head__sub" data-smear i18n-key="terminal.subtitle" i18n-html><code>help</code> lists every command.</p>
 </header>
 
+<figure class="ed-banner" data-smear>
+	<span class="ed-banner__tag">FIG. 07 // RETRO SHELL &amp; DIALOGS</span>
+	<div class="ed-banner__media" data-plate-open="6">
+		<img class="protected-media" src="medias/editorial/plate-07-win95.jpg" alt="Win95 Paint &amp; Glass Archive" draggable="false">
+	</div>
+	<figcaption class="ed-banner__cap">
+		<b>ITNSMK-SH 1.0</b>
+		<span>INTERACTIVE COMMAND INTERPRETER · TAB COMPLETION · LIVE ACCENT CONTROL</span>
+		<span>CLICK TO INSPECT ↗</span>
+	</figcaption>
+</figure>
+
 <section class="section" style="margin-top:0">
 	<div class="term" data-terminal data-smear>
 		<div class="term__bar">
 			<span class="term-window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
-			<span class="term__title">hayneko@blog: ~</span>
+			<span class="term__title">itnsmk@blog: ~</span>
 			<span class="term-window__tag" i18n-key="terminal.term.tag">Interactive</span>
 		</div>
 		<div class="term__body" tabindex="-1"></div>
 		<div class="term__prompt-line">
-			<span class="term__ps1">hayneko@blog:~$</span>
+			<span class="term__ps1">itnsmk@blog:~$</span>
 			<input class="term__input" type="text" spellcheck="false" autocomplete="off"
 				aria-label="terminal input" i18n-attr="aria-label" i18n-key="terminal.term.input">
 		</div>
@@ -42,15 +55,19 @@
 		<button type="button" data-cmd="base 0xff">base</button>
 		<button type="button" data-cmd="hash sha256 abc">hash</button>
 		<button type="button" data-cmd="hex hello">hex</button>
-		<button type="button" data-cmd="color #7d2532">color</button>
+		<button type="button" data-cmd="color #800020">color</button>
 		<button type="button" data-cmd="ts">ts</button>
 		<button type="button" data-cmd="pass 20 -s">pass</button>
-		<button type="button" data-cmd="cron "*/15 9-17 * * 1-5"">cron</button>
+		<button type="button" data-cmd="cron &quot;*/15 9-17 * * 1-5&quot;">cron</button>
 		<button type="button" data-cmd="env">env</button>
 		<button type="button" data-cmd="neofetch">neofetch</button>
 		<button type="button" data-cmd="matrix">matrix</button>
 		<button type="button" data-cmd="theme dark">theme dark</button>
+		<button type="button" data-cmd="theme light">theme light</button>
+		<button type="button" data-cmd="accent miku">accent miku</button>
+		<button type="button" data-cmd="accent bordeaux">accent bordeaux</button>
 		<button type="button" data-cmd="accent prussian">accent prussian</button>
+		<button type="button" data-cmd="accent ochre">accent ochre</button>
 		<button type="button" data-cmd="clear">clear</button>
 	</div>
 </section>

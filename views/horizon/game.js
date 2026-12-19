@@ -1,5 +1,5 @@
 /**
- * views/horizon/game.js — HAYNEKO HORIZON: NAGISA COAST
+ * views/horizon/game.js — ICHINOSE HORIZON: NAGISA COAST
  *
  * Mounts the world, drives the car, paints the HUD, runs the races and never
  * asks the network for anything after the scripts arrive.
@@ -602,7 +602,7 @@
 		this.el.hint.classList.remove('is-off');
 		if (!resumingRace) {
 			this.showMessage(HZI18n.t('hud.freeRoam'), 'NAGISA COAST · GOLDEN HOUR', 2600);
-			this.toast('HAYNEKO FM 88.3 · ' + HZI18n.t('radio.track1'), 'is-radio');
+			this.toast('ICHINOSE FM 88.3 · ' + HZI18n.t('radio.track1'), 'is-radio');
 		}
 		this.audio.playClick();
 	};

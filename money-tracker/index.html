@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>财产簿 · 个人资产记录</title>
+<meta name="description" content="记录每天的收入、支出与余额，用绿涨红跌的图表看清个人资产变化。支持人民币与港币汇率折算，数据只保存在本机。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2313251d'/%3E%3Cpath d='M16 42l11-11 8 7 14-17' fill='none' stroke='%2386e0b0' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script>
+(function () {
+  try {
+    var saved = localStorage.getItem('fortune-ledger-theme');
+    if (saved === 'dark' || (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="财产簿首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 16.5l5.2-5.2 3.6 3.1L20 6.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.2 6.5H20V11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="brand-text"><strong>财产簿</strong><small>PERSONAL LEDGER</small></span>
+    </a>
+    <div class="top-actions">
+      <button type="button" class="rate-pill" id="ratePill" title="查看与更新汇率">
+        <span class="rate-dot" aria-hidden="true"></span>
+        <span id="ratePillText">HK$1 ≈ ¥0.8515</span>
+      </button>
+      <button type="button" class="icon-btn" id="themeBtn" title="切换明暗主题" aria-label="切换明暗主题">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14.2A8 8 0 019.8 4a8 8 0 1010.2 10.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2M12 19.5v2M21.5 12h-2M4.5 12h-2M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4M18.7 18.7l-1.4-1.4M6.7 6.7L5.3 5.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="settingsBtn" title="设置" aria-label="打开设置">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z" stroke="currentColor" stroke-width="1.6"/><path d="M19.4 13.5l1.3 1-.8 1.9-1.6-.2a7.7 7.7 0 01-1.7 1.7l.2 1.6-1.9.8-1-1.3a7.6 7.6 0 01-2.3.3l-.8 1.4h-2l-.8-1.4a7.6 7.6 0 01-2.3-.3l-1 1.3-1.9-.8.2-1.6a7.7 7.7 0 01-1.7-1.7l-1.6.2-.8-1.9 1.3-1a7.7 7.7 0 010-2.4l-1.3-1 .8-1.9 1.6.2a7.7 7.7 0 011.7-1.7l-.2-1.6 1.9-.8 1 1.3a7.6 7.6 0 012.3-.3l.8-1.4h2l.8 1.4c.8 0 1.5.1 2.3.3l1-1.3 1.9.8-.2 1.6c.6.5 1.2 1.1 1.7 1.7l1.6-.2.8 1.9-1.3 1c.1.4.1.8.1 1.2s0 .8-.1 1.2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="storage-warning" id="storageWarning" hidden>
+    <strong>本地存储不可用</strong>，数据不会自动保存。请检查浏览器隐私设置，或及时导出备份。
+  </div>
+
+  <main>
+    <section class="hero-grid" aria-label="资产总览与快速记账">
+      <article class="hero">
+        <div class="hero-deco" aria-hidden="true">
+          <svg viewBox="0 0 360 360" fill="none"><circle cx="180" cy="180" r="120" stroke="currentColor" stroke-opacity=".22"/><circle cx="180" cy="180" r="164" stroke="currentColor" stroke-opacity=".12"/><circle cx="180" cy="180" r="78" stroke="currentColor" stroke-opacity=".28"/><path d="M60 264l72-71 51 43 95-109" stroke="currentColor" stroke-opacity=".28" stroke-width="2"/></svg>
+        </div>
+        <div class="hero-top">
+          <div class="hero-total">
+            <p class="hero-eyebrow"><span class="live-dot" aria-hidden="true"></span>当前净资产 · <span id="heroBaseName">人民币</span></p>
+            <div class="hero-amount-row">
+              <span class="hero-symbol" id="heroSymbol">¥</span>
+              <span class="hero-amount" id="heroAmount">0.00</span>
+            </div>
+            <div class="hero-chips">
+              <span class="delta-chip flat" id="todayChip">今日 ¥0.00</span>
+              <span class="delta-chip flat" id="monthChip">本月 ¥0.00</span>
+            </div>
+          </div>
+          <div class="hero-stamp" id="heroStamp" aria-hidden="true">→</div>
+        </div>
+
+        <div class="balance-grid" id="balanceGrid"></div>
+        <div class="hero-insight" id="heroInsight"></div>
+
+        <div class="hero-foot">
+          <button type="button" class="hero-rate" id="heroRateBtn" title="查看汇率设置">按 1 HKD ≈ 0.8515 CNY 折算</button>
+          <button type="button" class="hero-link" id="heroAddBtn">快速记一笔 <span aria-hidden="true">→</span></button>
+        </div>
+      </article>
+
+      <article class="entry-card" id="entryCard">
+        <div class="entry-head">
+          <div>
+            <p class="kicker">QUICK ENTRY</p>
+            <h2 id="entryTitle">记一笔</h2>
+          </div>
+          <button type="button" class="text-btn" id="cancelEditBtn" hidden>取消编辑</button>
+        </div>
+
+        <form id="entryForm" novalidate>
+          <div class="segmented" id="typeSeg" role="group" aria-label="记录类型">
+            <button type="button" data-type="expense" class="is-active" aria-pressed="true">支出</button>
+            <button type="button" data-type="income" aria-pressed="false">收入</button>
+            <button type="button" data-type="balance" aria-pressed="false">余额</button>
+          </div>
+
+          <div class="amount-row">
+            <div class="currency-toggle" id="currencySeg" role="group" aria-label="币种">
+              <button type="button" data-currency="CNY" class="is-active" aria-pressed="true">¥ 人民币</button>
+              <button type="button" data-currency="HKD" aria-pressed="false">HK$ 港币</button>
+            </div>
+            <label class="amount-box" for="amountInput">
+              <span class="amount-prefix" id="amountPrefix">¥</span>
+              <input id="amountInput" name="amount" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0.00" autocomplete="off" aria-label="人民币金额">
+            </label>
+          </div>
+          <p class="field-hint" id="modeHint">记录一笔花销，净资产会随之减少</p>
+
+          <div class="category-block" id="categoryBlock">
+            <div class="field-label-row">
+              <span class="field-label">分类</span>
+              <span class="field-aside" id="categoryAside">支出分类</span>
+            </div>
+            <div class="category-grid" id="categoryGrid"></div>
+          </div>
+
+          <div class="meta-row">
+            <label class="meta-field" for="dateInput">
+              <span>日期</span>
+              <input type="date" id="dateInput">
+            </label>
+            <label class="meta-field" for="noteInput">
+              <span>备注 <em>可选</em></span>
+              <input type="text" id="noteInput" maxlength="40" placeholder="例如：公司楼下午餐" autocomplete="off">
+            </label>
+          </div>
+
+          <p class="form-error" id="formError" role="alert"></p>
+          <button type="submit" class="primary-btn" id="saveBtn">保存记录</button>
+          <p class="entry-foot">自动保存在本机 · Ctrl / ⌘ + Enter 快速保存</p>
+        </form>
+      </article>
+    </section>
+
+    <section class="chart-grid" aria-label="资产图表">
+      <article class="card chart-card chart-main">
+        <header class="card-head">
+          <div>
+            <h2>资产走势</h2>
+            <p id="trendSub">总资产变化</p>
+          </div>
+          <div class="range-seg" id="rangeSeg" role="group" aria-label="时间范围">
+            <button type="button" data-range="7">7天</button>
+            <button type="button" data-range="30" class="is-active">30天</button>
+            <button type="button" data-range="90">90天</button>
+            <button type="button" data-range="0">全部</button>
+          </div>
+        </header>
+        <div class="chart-host chart-tall" id="trendChart"></div>
+      </article>
+
+      <article class="card chart-card">
+        <header class="card-head">
+          <div>
+            <h2>每日变化</h2>
+            <p>绿涨红跌 · 每根柱子是一天</p>
+          </div>
+          <span class="legend"><i class="dot up"></i>增加<i class="dot down"></i>减少</span>
+        </header>
+        <div class="chart-host chart-short" id="deltaChart"></div>
+      </article>
+
+      <article class="card chart-card">
+        <header class="card-head">
+          <div>
+            <h2>本月支出</h2>
+            <p id="donutSub">按分类统计</p>
+          </div>
+        </header>
+        <div class="donut-host" id="donutChart"></div>
+      </article>
+    </section>
+
+    <section class="card records-card" aria-label="收支明细">
+      <header class="records-head">
+        <div>
+          <h2>收支明细</h2>
+          <p id="recordsSub">所有记录</p>
+        </div>
+        <div class="records-tools">
+          <div class="filter-seg" id="typeFilter" role="group" aria-label="按类型筛选">
+            <button type="button" data-filter="all" class="is-active" aria-pressed="true">全部</button>
+            <button type="button" data-filter="expense" aria-pressed="false">支出</button>
+            <button type="button" data-filter="income" aria-pressed="false">收入</button>
+            <button type="button" data-filter="balance" aria-pressed="false">余额</button>
+          </div>
+          <label class="select-wrap">
+            <span class="sr-only">按币种筛选</span>
+            <select id="currencyFilter">
+              <option value="all">所有币种</option>
+              <option value="CNY">人民币</option>
+              <option value="HKD">港币</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <div class="month-strip" id="monthStrip"></div>
+      <div class="record-list" id="recordList"></div>
+      <div class="records-foot">
+        <button type="button" class="soft-btn" id="loadMoreBtn" hidden>加载更多</button>
+        <p>数据仅保存在本机浏览器 · 建议定期导出备份</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <span>财产簿 · 记录每一分变化</span>
+    <span><button type="button" class="link-btn" id="footSettings">汇率与数据</button></span>
+  </footer>
+</div>
+
+<div class="toast-stack" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-backdrop" data-close-modal="true"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1">
+    <header class="modal-head">
+      <div>
+        <p class="kicker">PREFERENCES</p>
+        <h2 id="settingsTitle">设置</h2>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal="true" aria-label="关闭设置">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <div class="modal-body">
+      <section class="setting-section">
+        <div class="section-title">
+          <h3>汇率与显示</h3>
+          <p>港币会按这里的汇率折算成主币。修改汇率后，历史总额也会按新汇率重新计算，原始金额不变。</p>
+        </div>
+        <div class="setting-row">
+          <div><label for="baseCurrency">主币种</label><p>总额、图表和统计以该币种展示。</p></div>
+          <select class="select-control" id="baseCurrency">
+            <option value="CNY">¥ 人民币</option>
+            <option value="HKD">HK$ 港币</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <div><label for="hkdRate">港币汇率</label><p>1 HKD 折合多少 CNY</p></div>
+          <div class="inline-input"><input id="hkdRate" type="text" inputmode="decimal" autocomplete="off" aria-label="港币兑人民币汇率"><span>CNY</span></div>
+        </div>
+        <div class="rate-source">
+          <span id="rateMeta">默认参考汇率</span>
+          <button type="button" class="soft-btn small" id="fetchRateBtn">自动获取实时汇率</button>
+        </div>
+        <p class="setting-note">汇率参考 Frankfurter / ER-API，离线时沿用上次保存的数值，也可以手动填写。</p>
+      </section>
+
+      <section class="setting-section">
+        <div class="section-title">
+          <h3>期初余额</h3>
+          <p>开始记账前手里已有的钱，只作为起点，不计入收入。可以为负数（例如欠款）。</p>
+        </div>
+        <div class="opening-grid">
+          <label class="opening-field"><span>¥ 人民币</span><input id="openingCNY" type="text" inputmode="decimal" placeholder="0.00"></label>
+          <label class="opening-field"><span>HK$ 港币</span><input id="openingHKD" type="text" inputmode="decimal" placeholder="0.00"></label>
+        </div>
+      </section>
+
+      <section class="setting-section">
+        <div class="section-title">
+          <h3>数据管理</h3>
+          <p>数据只存在当前浏览器里。换设备、清理浏览器或换浏览器之前，记得先导出。</p>
+        </div>
+        <div class="data-grid">
+          <button type="button" class="data-btn" id="exportJsonBtn">导出 JSON<small>完整备份</small></button>
+          <button type="button" class="data-btn" id="exportCsvBtn">导出 CSV<small>表格查看</small></button>
+          <button type="button" class="data-btn" id="importBtn">导入 JSON<small>恢复备份</small></button>
+        </div>
+        <div class="data-grid two">
+          <button type="button" class="data-btn" id="demoBtn">载入示例数据<small>看看图表效果</small></button>
+          <button type="button" class="data-btn danger" id="clearBtn">清空记录<small>不可撤销</small></button>
+        </div>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <p class="storage-note" id="storageNote">存储状态检查中…</p>
+        <p class="setting-error" id="settingsError" role="alert"></p>
+      </section>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="ghost-btn" data-close-modal="true">取消</button>
+      <button type="button" class="primary-btn small" id="saveSettingsBtn">保存设置</button>
+    </footer>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

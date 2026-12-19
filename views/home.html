@@ -1,35 +1,94 @@
-<!-- views/home.html — 扉页 + 封面图版 + 目次 + 版权页 -->
-<section class="opening" aria-labelledby="cover-title">
-	<div class="opening__meta">
-		<span class="opening__kicker" i18n-key="home.cover.kicker">Hayneko</span>
-		<span class="opening__hair" aria-hidden="true"></span>
-		<span class="opening__issue" i18n-key="home.cover.issue">No. 01</span>
-		<span class="opening__date" i18n-key="home.statement.date">January 2026</span>
+<!-- views/home.html — 杂志重构版扉页 + 6 幅初音主视觉切换 + 零偏移目次 + 10 幅初音视觉画廊 + 版面调谐台 -->
+<div class="folio">
+	<span class="folio__no" i18n-key="home.cover.issue">No. 01</span>
+	<span i18n-key="home.cover.kicker">Ichinose Miku</span>
+	<span class="folio__rule" aria-hidden="true"></span>
+	<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+	<span i18n-key="home.statement.date">January 2026</span>
+</div>
+
+<!-- ===================== 01 杂志扉页跨页 ===================== -->
+<section class="cover-spread" aria-labelledby="cover-title">
+	<div class="cover-typo">
+		<div class="eyebrow">
+			<span>Editorial Magazine · Code, Physics &amp; Anime</span>
+			<span class="geo-cross" aria-hidden="true"></span>
+		</div>
+
+		<div class="cover-headline-row">
+			<p class="cover-vertical-cjk" i18n-key="home.cover.cjk">个人刊物 · 第一号</p>
+			<div style="min-width:0">
+				<h1 class="cover-title" id="cover-title" data-smear="drop" data-fx-split>
+					<span data-fx-text i18n-key="home.title">Ichinose Miku</span><span class="opening__caret" aria-hidden="true"></span>
+				</h1>
+				<div class="cover-subline">
+					<span class="cover-subline__italic">A personal issue of code, physics &amp; Miku.</span>
+					<span class="cover-stamp-01">01 // ITNSMK.ED</span>
+				</div>
+			</div>
+		</div>
+
+		<p class="cover-lede" data-smear i18n-key="home.cover.lede">
+			A student, a keyboard, and a long-running argument with physics. This is where the results are kept.
+		</p>
+
+		<div class="cover-metrics" data-smear>
+			<div class="cover-metric">
+				<span class="cover-metric__k">Typography</span>
+				<span class="cover-metric__v">Serif <em>× MONO</em></span>
+			</div>
+			<div class="cover-metric">
+				<span class="cover-metric__k">Motion Curve</span>
+				<span class="cover-metric__v">Bezier <em>(0,1,.15,1)</em></span>
+			</div>
+			<div class="cover-metric">
+				<span class="cover-metric__k">Plates</span>
+				<span class="cover-metric__v">13 Curated <em>01.MIKU</em></span>
+			</div>
+		</div>
+
+		<div class="cover-actions" data-smear>
+			<a class="btn btn--ink" href="#/labs" data-route="labs">
+				<span i18n-key="home.card.lab.title">Labs</span>
+				<span class="btn__arrow" aria-hidden="true">→</span>
+			</a>
+			<a class="btn btn--miku" href="#/games" data-route="games">
+				<span i18n-key="nav.item.games.label">Games</span>
+				<span class="btn__arrow" aria-hidden="true">→</span>
+			</a>
+			<a class="btn btn--hairline" href="#/terminal" data-route="terminal">
+				<span i18n-key="home.card.terminal.title">Terminal</span>
+				<span class="btn__arrow" aria-hidden="true">↗</span>
+			</a>
+		</div>
 	</div>
 
-	<h1 class="opening__title" id="cover-title" data-smear="drop" data-fx-split>
-		<span data-fx-text i18n-key="home.title">Hayneko</span><span class="opening__caret" aria-hidden="true"></span>
-	</h1>
-
-	<div class="opening__sub">
-		<span class="opening__cjk" i18n-key="home.cover.cjk">个人刊物 · 第一号</span>
-		<span class="opening__mark" aria-hidden="true"></span>
+	<div class="cover-plate-col" data-smear="slide">
+		<figure class="plate-frame">
+			<span class="plate-ribbon-tag" id="home-plate-tag">FIG. 01 // URBAN BALCONY</span>
+			<div class="plate-stage" id="home-plate-stage" data-plate-open="0">
+				<div class="plate-stage__wipe" aria-hidden="true"></div>
+				<img class="protected-media" src="medias/editorial/plate-01-balcony.jpg" alt="Afternoon Balcony Over Tokyo" id="home-plate-img" draggable="false">
+			</div>
+			<figcaption class="plate-caption">
+				<span class="plate-caption__title" id="home-plate-cap" i18n-key="home.cover.credit">Cover artwork</span>
+				<span class="plate-caption__code">ZOOM ↗</span>
+			</figcaption>
+			<div class="plate-switcher" role="tablist" aria-label="Cover plates">
+				<span class="plate-switcher__indicator" id="home-plate-ind" aria-hidden="true"></span>
+				<button type="button" class="plate-switcher__btn is-active" data-hero-plate="0">01</button>
+				<button type="button" class="plate-switcher__btn" data-hero-plate="1">02</button>
+				<button type="button" class="plate-switcher__btn" data-hero-plate="2">03</button>
+				<button type="button" class="plate-switcher__btn" data-hero-plate="3">04</button>
+				<button type="button" class="plate-switcher__btn" data-hero-plate="4">05</button>
+				<button type="button" class="plate-switcher__btn" data-hero-plate="8">06</button>
+			</div>
+		</figure>
 	</div>
-
-	<p class="opening__lede" data-smear i18n-key="home.cover.lede">
-		A student, a keyboard, and a long-running argument with physics. This is where the results are kept.
-	</p>
 </section>
 
-<figure class="plate" data-smear>
-	<img class="plate__img protected-media" src="medias/pictures/【哲风壁纸】少女-校园背景.png" alt="" draggable="false">
-	<figcaption class="plate__cap">
-		<span class="plate__meta" i18n-key="home.cover.credit">Cover artwork</span>
-		<span class="plate__no">Fig. 01</span>
-	</figcaption>
-</figure>
-
-<section class="section contents" aria-labelledby="contents-title">
+<!-- ===================== 02 杂志目次 (零 Layout Shift!) ===================== -->
+<section class="section" aria-labelledby="contents-title">
 	<div class="folio">
 		<span class="folio__no">02</span>
 		<span id="contents-title" i18n-key="home.quick.title">Contents</span>
@@ -37,63 +96,234 @@
 		<span i18n-key="home.quick.sub">Four places to start.</span>
 	</div>
 
-	<ol class="contents__list">
-		<li>
-			<a class="contents__row" href="#/storage" data-route="storage" data-smear>
-				<span class="contents__no">01</span>
-				<span class="contents__name" i18n-key="home.card.storage.title">Storage</span>
-				<span class="contents__desc" i18n-key="home.card.storage.desc">Maps, libraries and manuals I keep around — with honest labels about what is still available.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+	<div class="ed-toc-bar" data-smear>
+		<div class="seg" id="home-toc-seg" role="tablist" aria-label="Filter channels">
+			<span class="seg__indicator" aria-hidden="true"></span>
+			<button type="button" class="seg__btn is-active" data-cat-filter="all">All (06)</button>
+			<button type="button" class="seg__btn" data-cat-filter="systems">Systems</button>
+			<button type="button" class="seg__btn" data-cat-filter="physics">Physics &amp; 3D</button>
+			<button type="button" class="seg__btn" data-cat-filter="archive">Archive</button>
+		</div>
+		<span class="mono-faint" style="font-size:11px;letter-spacing:0.16em">ZERO-SHIFT EDITORIAL INDEX</span>
+	</div>
+
+	<ol class="ed-toc" id="home-toc-list">
+		<li class="ed-toc__item" data-cat="archive" data-preview-idx="2">
+			<a class="ed-toc__row" href="#/storage" data-route="storage" data-smear>
+				<span class="ed-toc__no">01</span>
+				<span class="ed-toc__name" i18n-key="home.card.storage.title">Storage</span>
+				<span class="ed-toc__desc" i18n-key="home.card.storage.desc">Maps, libraries and manuals I keep around — with honest labels about what is still available.</span>
+				<span class="ed-toc__tag">~/storage</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
-		<li>
-			<a class="contents__row" href="#/labs" data-route="labs" data-smear>
-				<span class="contents__no">02</span>
-				<span class="contents__name" i18n-key="home.card.lab.title">Labs</span>
-				<span class="contents__desc" i18n-key="home.card.lab.desc">Force and motion, Newton&#39;s second law, lenses — built while studying. The Arch32S virtual machine is here too.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+		<li class="ed-toc__item" data-cat="physics" data-preview-idx="7">
+			<a class="ed-toc__row" href="#/labs" data-route="labs" data-smear>
+				<span class="ed-toc__no">02</span>
+				<span class="ed-toc__name" i18n-key="home.card.lab.title">Labs</span>
+				<span class="ed-toc__desc" i18n-key="home.card.lab.desc">Force and motion, Newton&#39;s second law, lenses — built while studying. The Arch32S virtual machine is here too.</span>
+				<span class="ed-toc__tag">~/labs</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
-		<li>
-			<a class="contents__row" href="#/terminal" data-route="terminal" data-smear>
-				<span class="contents__no">03</span>
-				<span class="contents__name" i18n-key="home.card.terminal.title">Terminal</span>
-				<span class="contents__desc" i18n-key="home.card.terminal.desc" i18n-html>A shell that really runs: calculator, hashes, encoders, password generator, cron parser. Type <code>help</code>.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+		<li class="ed-toc__item" data-cat="systems" data-preview-idx="6">
+			<a class="ed-toc__row" href="#/terminal" data-route="terminal" data-smear>
+				<span class="ed-toc__no">03</span>
+				<span class="ed-toc__name" i18n-key="home.card.terminal.title">Terminal</span>
+				<span class="ed-toc__desc" i18n-key="home.card.terminal.desc" i18n-html>A shell that really runs: calculator, hashes, encoders, password generator, cron parser. Type <code>help</code>.</span>
+				<span class="ed-toc__tag">~/terminal</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
-		<li>
-			<a class="contents__row" href="#/links" data-route="links" data-smear>
-				<span class="contents__no">04</span>
-				<span class="contents__name" i18n-key="home.card.links.title">Friendly links</span>
-				<span class="contents__desc" i18n-key="home.card.links.desc">Short on purpose. If you run a site worth reading, say hello and I will add it.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+		<li class="ed-toc__item" data-cat="archive" data-preview-idx="10">
+			<a class="ed-toc__row" href="#/links" data-route="links" data-smear>
+				<span class="ed-toc__no">04</span>
+				<span class="ed-toc__name" i18n-key="home.card.links.title">Friendly links</span>
+				<span class="ed-toc__desc" i18n-key="home.card.links.desc">Short on purpose. If you run a site worth reading, say hello and I will add it.</span>
+				<span class="ed-toc__tag">~/links</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
-		<li>
-			<a class="contents__row" href="pages/forest-cabin.html" target="_blank" rel="noopener noreferrer" data-smear>
-				<span class="contents__no">05</span>
-				<span class="contents__name" i18n-key="home.card.cabin.title">Forest cabin</span>
-				<span class="contents__desc" i18n-key="home.card.cabin.desc">A firelit log cabin in a living pine forest. Drag to look around, switch between dusk, night and morning, and step up to the porch.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+		<li class="ed-toc__item" data-cat="physics" data-preview-idx="11">
+			<a class="ed-toc__row" href="pages/forest-cabin.html" target="_blank" rel="noopener noreferrer" data-smear>
+				<span class="ed-toc__no">05</span>
+				<span class="ed-toc__name" i18n-key="home.card.cabin.title">Forest cabin</span>
+				<span class="ed-toc__desc" i18n-key="home.card.cabin.desc">A firelit log cabin in a living pine forest. Drag to look around, switch between dusk, night and morning, and step up to the porch.</span>
+				<span class="ed-toc__tag">3D · WebGL</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
-		<li>
-			<a class="contents__row" href="i486/index.html" target="_blank" rel="noopener noreferrer" data-smear>
-				<span class="contents__no">06</span>
-				<span class="contents__name" i18n-key="home.card.i486.title">i486DX personal computer</span>
-				<span class="contents__desc" i18n-key="home.card.i486.desc">A whole 80486DX in a tab: self-written BIOS, HYFS disk, a bootable mini-kernel and an assembly IDE with a live disassembler.</span>
-				<span class="contents__go" aria-hidden="true">↗</span>
+		<li class="ed-toc__item" data-cat="systems" data-preview-idx="4">
+			<a class="ed-toc__row" href="i486/index.html" target="_blank" rel="noopener noreferrer" data-smear>
+				<span class="ed-toc__no">06</span>
+				<span class="ed-toc__name" i18n-key="home.card.i486.title">i486DX personal computer</span>
+				<span class="ed-toc__desc" i18n-key="home.card.i486.desc">A whole 80486DX in a tab: self-written BIOS, HYFS disk, a bootable mini-kernel and an assembly IDE with a live disassembler.</span>
+				<span class="ed-toc__tag">x86 · BIOS</span>
+				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
 		</li>
 	</ol>
+
+	<div class="toc-float-card" id="home-toc-float" aria-hidden="true">
+		<img src="medias/editorial/plate-01-balcony.jpg" alt="">
+		<div class="toc-float-card__meta">
+			<span data-float-cap>FIG. 01</span>
+			<span>OPEN ↗</span>
+		</div>
+	</div>
 </section>
 
+<!-- ===================== 03 视觉特辑: 10 幅初音未来杂志插画图版架 ===================== -->
+<section class="section" aria-labelledby="folio-gallery-title">
+	<div class="folio">
+		<span class="folio__no">03</span>
+		<span id="folio-gallery-title">Visual Folio · Curated Plates</span>
+		<span class="folio__rule" aria-hidden="true"></span>
+		<span class="geo-dots" aria-hidden="true"></span>
+		<span>CLICK ANY PLATE FOR FULL-RES LIGHTBOX</span>
+	</div>
+
+	<div class="ed-toc-bar" data-smear>
+		<div class="seg" id="home-gallery-seg" role="tablist" aria-label="Filter artwork mood">
+			<span class="seg__indicator" aria-hidden="true"></span>
+			<button type="button" class="seg__btn is-active" data-gal-filter="all">All Plates (10)</button>
+			<button type="button" class="seg__btn" data-gal-filter="daylight">Daylight &amp; Studio</button>
+			<button type="button" class="seg__btn" data-gal-filter="ink">Ink &amp; Paper</button>
+			<button type="button" class="seg__btn" data-gal-filter="tech">Tech &amp; Nocturne</button>
+		</div>
+	</div>
+
+	<div class="folio-gallery" data-smear>
+		<article class="folio-gallery__card folio-gallery__card--wide" data-mood="ink" data-plate-open="1">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-02-enso.jpg" alt="Ink Circle &amp; Crimson Plum" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 02 // INK &amp; SEAL</span>
+			<h3 class="folio-gallery__title">Enso Circle &amp; Crimson Plum</h3>
+			<span class="folio-gallery__sub">Ivory Rice Paper · Bordeaux Chop</span>
+		</article>
+
+		<article class="folio-gallery__card folio-gallery__card--wide" data-mood="daylight" data-plate-open="8">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-09-studio.jpg" alt="Vocaloid Trio Studio Spread" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 09 // EDITORIAL SHOOT</span>
+			<h3 class="folio-gallery__title">Vocaloid Trio Cyclorama Spread</h3>
+			<span class="folio-gallery__sub">Miku · Rin · Len · Studio White</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="daylight" data-plate-open="0">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-01-balcony.jpg" alt="Urban Balcony Over Tokyo" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 01 // DAYLIGHT</span>
+			<h3 class="folio-gallery__title">Tokyo Balcony Overlook</h3>
+			<span class="folio-gallery__sub">Celadon &amp; Concrete</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="ink" data-plate-open="2">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-03-plum.jpg" alt="White Plum &amp; Timber Frame" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 03 // MINIMAL</span>
+			<h3 class="folio-gallery__title">White Plum &amp; Timber Frame</h3>
+			<span class="folio-gallery__sub">Architectural Negative Space</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="ink" data-plate-open="3">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-04-halo.jpg" alt="Daylight Halo &amp; 01 Imprint" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 04 // OCHRE RING</span>
+			<h3 class="folio-gallery__title">Daylight Golden Halo</h3>
+			<span class="folio-gallery__sub">Silver Stock · 01 Stamp</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="tech" data-plate-open="4">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-05-eclipse.jpg" alt="Eclipse Ring in Carbon Ink" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 05 // NOCTURNE</span>
+			<h3 class="folio-gallery__title">Carbon Eclipse Ring</h3>
+			<span class="folio-gallery__sub">Night Edition Companion</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="daylight" data-plate-open="5">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-06-winter.jpg" alt="Ivory Blouse &amp; First Snow" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 06 // WINTER</span>
+			<h3 class="folio-gallery__title">Ivory Blouse &amp; First Snow</h3>
+			<span class="folio-gallery__sub">Warm Cream &amp; Sage</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="tech" data-plate-open="6">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-07-win95.jpg" alt="Win95 Paint &amp; Glass Archive" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 07 // RETRO OS</span>
+			<h3 class="folio-gallery__title">Win95 Paint &amp; Glass Hall</h3>
+			<span class="folio-gallery__sub">Classic Desktop Dialogs</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="tech" data-plate-open="9">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-10-dome.jpg" alt="Concrete Rotunda &amp; White Doves" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 10 // ARCHITECTURE</span>
+			<h3 class="folio-gallery__title">Concrete Turbine Rotunda</h3>
+			<span class="folio-gallery__sub">Brutalist Light &amp; Doves</span>
+		</article>
+
+		<article class="folio-gallery__card" data-mood="daylight" data-plate-open="11">
+			<div class="folio-gallery__media"><img class="protected-media" src="medias/editorial/plate-12-harbor.jpg" alt="Prussian Sky &amp; Morning Harbor" loading="lazy"></div>
+			<span class="folio-gallery__no">PLATE 12 // HARBOR</span>
+			<h3 class="folio-gallery__title">Prussian Sky at Dawn</h3>
+			<span class="folio-gallery__sub">Waterfront Skyline</span>
+		</article>
+	</div>
+</section>
+
+<!-- ===================== 04 版面动态调谐台 (实时游标滑块) ===================== -->
+<section class="section" aria-labelledby="tuner-title">
+	<div class="tuner-box" data-smear>
+		<div class="folio">
+			<span class="folio__no">04</span>
+			<span id="tuner-title">Press Calibration · Live Issue Parameters</span>
+			<span class="folio__rule" aria-hidden="true"></span>
+			<button type="button" class="btn btn--sm" id="home-tuner-reset">Reset Press</button>
+		</div>
+		<div class="tuner-grid">
+			<div class="ed-slider" data-ed-slider>
+				<div class="ed-slider__head">
+					<label class="ed-slider__label" for="home-sl-angle">01 · Ribbon Angle</label>
+					<output class="ed-slider__val">-31°</output>
+				</div>
+				<div class="ed-slider__rail-wrap">
+					<div class="ed-slider__ticks"></div>
+					<div class="ed-slider__track"><div class="ed-slider__fill"></div></div>
+					<div class="ed-slider__thumb-visual"><div class="ed-slider__flag">-31°</div><div class="ed-slider__knob"></div></div>
+					<input class="ed-slider__input" id="home-sl-angle" type="range" min="-48" max="-12" step="1" value="-31" data-default="-31" data-unit="deg" data-css-var="--ribbon-angle">
+				</div>
+			</div>
+
+			<div class="ed-slider" data-ed-slider>
+				<div class="ed-slider__head">
+					<label class="ed-slider__label" for="home-sl-ink">02 · Overprint Ink</label>
+					<output class="ed-slider__val">100%</output>
+				</div>
+				<div class="ed-slider__rail-wrap">
+					<div class="ed-slider__ticks"></div>
+					<div class="ed-slider__track"><div class="ed-slider__fill"></div></div>
+					<div class="ed-slider__thumb-visual"><div class="ed-slider__flag">100%</div><div class="ed-slider__knob"></div></div>
+					<input class="ed-slider__input" id="home-sl-ink" type="range" min="15" max="160" step="5" value="100" data-default="100" data-unit="%" data-css-var="--ribbon-opacity">
+				</div>
+			</div>
+
+			<div class="ed-slider" data-ed-slider>
+				<div class="ed-slider__head">
+					<label class="ed-slider__label" for="home-sl-smear">03 · Smear Gain</label>
+					<output class="ed-slider__val">1.00×</output>
+				</div>
+				<div class="ed-slider__rail-wrap">
+					<div class="ed-slider__ticks"></div>
+					<div class="ed-slider__track"><div class="ed-slider__fill"></div></div>
+					<div class="ed-slider__thumb-visual"><div class="ed-slider__flag">1.00×</div><div class="ed-slider__knob"></div></div>
+					<input class="ed-slider__input" id="home-sl-smear" type="range" min="0" max="2.4" step="0.05" value="1" data-default="1" data-unit="×" data-decimals="2" data-css-var="--smear-gain">
+				</div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<!-- ===================== 版权页块 ===================== -->
 <footer class="colophon-block">
 	<p class="colophon-block__quote" data-smear i18n-key="home.archive.quote">Everything here was made at night, after the homework was finished.</p>
 
 	<dl class="colophon-block__meta" data-smear>
-		<div><dt i18n-key="info.name">Name</dt><dd>Hayneko</dd></div>
+		<div><dt i18n-key="info.name">Name</dt><dd>Ichinose Miku</dd></div>
 		<div><dt i18n-key="info.role">Role</dt><dd i18n-key="info.role_value">Student · hobbyist developer</dd></div>
 		<div><dt i18n-key="info.hobbies">Hobbies</dt><dd i18n-key="info.hobbies_content">Music, Anime, Programming</dd></div>
 		<div><dt i18n-key="info.email">Email</dt><dd><a href="mailto:haydenwong825@gmail.com">haydenwong825@gmail.com</a></dd></div>

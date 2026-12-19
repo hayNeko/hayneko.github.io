@@ -1,25 +1,13 @@
 /**
- * smear.js — DOM 运动模糊 (Motion Blur / Smear) 引擎
+ * smear.js — 全站杂志叠印风动态涂抹引擎 (Directional SVG Blur + Velocity Stretch + Riso Ink Trail)
  *
- * 原理:
- *   1. 主元素沿轨迹运动;
- *   2. 在运动方向上叠加 N 个"残影", 每个残影沿同一条轨迹、但时间上滞后 lag 毫秒;
- *   3. 残影越靠后, 透明度越低、模糊半径越大 —— 形成拖尾;
- *   4. 残影用普通叠加(blend: normal)而不是 screen —— 因为本站同时有纸张(浅底)
- *      与墨底两种版式, screen 在浅底上会把拖影叠成白色, 反而像"复制了一份元素"。
- *      normal + 低透明度在两种底上都读得出"一条干净利落的拖影"。
+ * 同时兼容旧接口 (play / dropIn / liftOut / slideIn / popIn) 与新版高精度位移接口:
+ *   - Smear.glideBetween(el, fromRect, toRect, opts)
+ *   - Smear.createDragSmear(el, opts)
+ *   - Smear.launchIn(el, direction, opts)
+ *   - Smear.setGain(multiplier)
  *
- * 残影放在 #smear-host (position: fixed) 里, 因此:
- *   - 不会被父级的 overflow: hidden 裁掉, 拖影可以飞出面板;
- *   - 统一使用视口坐标, 无需处理 offsetParent 链。
- *
- * 用法:
- *   Smear.play(el, keyframes, { duration, easing, delay, ghosts, lag, blur, fade, blend })
- *   Smear.dropIn(el, { duration, delay, ghosts, stretch })
- *   Smear.slideIn(el, { duration, delay, stretch })
- *   Smear.popIn(el, { duration, delay })
- *
- * ghostsOnly: true —— 只生成拖影, 不动主元素(主元素交给 CSS transition 驱动时用)。
+ * 静止态保证 100% 清除 inline filter 与 transform, 绝不残留合成层模糊。
  */
 (function (global) {
 	'use strict';
@@ -27,271 +15,438 @@
 	var doc = global.document;
 	var mq = global.matchMedia ? global.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-	function reduced() {
-		if (global.MotionPref) return !!global.MotionPref.reduced;
-		return !!(mq && mq.matches);
-	}
-
-	function parseMs(value) {
-		value = String(value || '').trim();
-		if (value.slice(-2) === 'ms') return parseFloat(value) || 0;
-		if (value.slice(-1) === 's') return (parseFloat(value) || 0) * 1000;
-		return 0;
-	}
-
-	var host = null;
-	function getHost() {
-		if (host && host.isConnected) return host;
-		host = doc.getElementById('smear-host');
-		if (!host) {
-			host = doc.createElement('div');
-			host.id = 'smear-host';
-			host.className = 'smear-host';
-			host.setAttribute('aria-hidden', 'true');
-			doc.body.appendChild(host);
-		}
-		return host;
-	}
-
-	/*
-	 * 调参要点 —— "看起来是糊的" vs "看起来是两个元素":
-	 *   拖影之间隔的是**时间**(lag), 元素动得快时 lag 大 = 空间上离得远 = 一眼看出是两份;
-	 *   所以 lag 要小、层数要多, 让相邻残影互相叠住连成一片;
-	 *   同时第一层就得有足够模糊, 否则它就是一份清晰的拷贝。
-	 */
-	var DEFAULTS = {
-		duration: 520,
-		easing: 'cubic-bezier(0.15, 1, 0, 1)',
-		delay: 0,
-		ghosts: 8,
-		lag: 7,
-		blur: 4.2,
-		fade: 0.34,
-		/* 普通叠加: 纸张底与墨底都能读, 不用 screen(浅底上会发白) */
-		blend: 'normal',
-		tail: 170,
-		ghostsOnly: false
+	var state = {
+		gain: 1.0,
+		canvas: null,
+		ctx: null,
+		trails: [],
+		rafId: 0,
+		filterPool: [],
+		activeJobs: new WeakMap()
 	};
 
-	/**
-	 * 拖影动画要用 CSS 自己的过渡时长, 否则残影会比主元素先停/后停。
-	 * 读不到就退回 opts.duration。
-	 */
-	function resolveDuration(target, prop, opts) {
-		if (!target || !prop || !global.getComputedStyle) return opts.duration;
-		var cs = global.getComputedStyle(target);
-		var props = String(cs.transitionProperty || '').split(',');
-		var durs = String(cs.transitionDuration || '').split(',');
-		var delays = String(cs.transitionDelay || '').split(',');
-		var longest = 0;
-		for (var i = 0; i < props.length; i++) {
-			var name = props[i].trim();
-			if (name !== prop && name !== 'all') continue;
-			var ms = parseMs(durs[i % durs.length]) + parseMs(delays[i % delays.length]);
-			if (ms > longest) longest = ms;
+	function reduced() {
+		if (global.MotionPref && global.MotionPref.reduced) return true;
+		return !!(mq && mq.matches) || state.gain <= 0.01;
+	}
+
+	function readCssRgb(varName, fallback) {
+		if (!global.getComputedStyle) return fallback;
+		var v = global.getComputedStyle(doc.documentElement).getPropertyValue(varName).trim();
+		return v || fallback;
+	}
+
+	/* ------------------------------------------------------------ 1. SVG 方向模糊滤镜池 */
+	function ensureFilterPool() {
+		if (state.filterPool.length || !doc.body) return;
+		var ns = 'http://www.w3.org/2000/svg';
+		var svg = doc.createElementNS(ns, 'svg');
+		svg.setAttribute('aria-hidden', 'true');
+		svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;';
+		var defs = doc.createElementNS(ns, 'defs');
+
+		for (var i = 0; i < 8; i++) {
+			var filter = doc.createElementNS(ns, 'filter');
+			var id = 'hayneko-smear-f' + i;
+			filter.setAttribute('id', id);
+			filter.setAttribute('x', '-65%');
+			filter.setAttribute('y', '-65%');
+			filter.setAttribute('width', '230%');
+			filter.setAttribute('height', '230%');
+			filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+			var blur = doc.createElementNS(ns, 'feGaussianBlur');
+			blur.setAttribute('in', 'SourceGraphic');
+			blur.setAttribute('stdDeviation', '0 0');
+			filter.appendChild(blur);
+			defs.appendChild(filter);
+			state.filterPool.push({ id: id, blurNode: blur, busy: false });
 		}
-		return longest || opts.duration;
+		svg.appendChild(defs);
+		doc.body.appendChild(svg);
 	}
 
-	/**
-	 * 在"去掉 transform"的状态下测量元素, 得到不受动画影响的视口矩形。
-	 * 这样残影的起点与主元素的布局位置完全一致, 套用同一组 keyframes 即可重合。
-	 */
-	function measure(el) {
-		var prevTransform = el.style.transform;
-		var prevTransition = el.style.transition;
-		el.style.transition = 'none';
-		el.style.transform = 'none';
-		var rect = el.getBoundingClientRect();
-		el.style.transform = prevTransform;
-		el.style.transition = prevTransition;
-		return rect;
-	}
-
-	function buildGhost(target, rect, opts) {
-		var ghost = target.cloneNode(true);
-		ghost.removeAttribute('id');
-		var withId = ghost.querySelectorAll('[id]');
-		for (var i = 0; i < withId.length; i++) withId[i].removeAttribute('id');
-		ghost.setAttribute('aria-hidden', 'true');
-		ghost.classList.add('smear-ghost');
-		ghost.style.cssText =
-			'position:absolute' +
-			';left:' + rect.left + 'px' +
-			';top:' + rect.top + 'px' +
-			';width:' + rect.width + 'px' +
-			';height:' + rect.height + 'px' +
-			';margin:0' +
-			';pointer-events:none' +
-			';mix-blend-mode:' + opts.blend +
-			';opacity:0';
-		return ghost;
-	}
-
-	/** 把一组 keyframes 变成第 i 层残影的 keyframes: 降透明度 + 加方向性模糊 */
-	function ghostKeyframes(keyframes, index, opts) {
-		var factor = Math.pow(opts.fade, index);
-		/* 模糊半径也要封顶, 否则最外层是一团 20px+ 的糊, 又贵又难看 */
-		var blurPx = Math.min(opts.blur * index, 18);
-		return keyframes.map(function (kf) {
-			var out = {};
-			for (var key in kf) {
-				if (Object.prototype.hasOwnProperty.call(kf, key)) out[key] = kf[key];
+	function acquireFilter() {
+		ensureFilterPool();
+		for (var i = 0; i < state.filterPool.length; i++) {
+			if (!state.filterPool[i].busy) {
+				state.filterPool[i].busy = true;
+				state.filterPool[i].blurNode.setAttribute('stdDeviation', '0 0');
+				return state.filterPool[i];
 			}
-			var base = typeof out.opacity === 'number' ? out.opacity : 1;
-			out.opacity = Math.max(0, base * factor);
-			if (blurPx > 0.05) {
-				out.filter = (out.filter ? out.filter + ' ' : '') + 'blur(' + blurPx.toFixed(2) + 'px)';
+		}
+		return null;
+	}
+
+	function releaseFilter(slot, el) {
+		if (el) el.style.filter = '';
+		if (slot) {
+			slot.blurNode.setAttribute('stdDeviation', '0 0');
+			slot.busy = false;
+		}
+	}
+
+	/* ------------------------------------------------------------ 2. 叠印油墨拖尾 Canvas */
+	function ensureCanvas() {
+		if (state.canvas && state.canvas.isConnected) return;
+		if (!doc.body) return;
+		var c = doc.getElementById('smear-canvas');
+		if (!c) {
+			c = doc.createElement('canvas');
+			c.id = 'smear-canvas';
+			c.setAttribute('aria-hidden', 'true');
+			doc.body.appendChild(c);
+		}
+		state.canvas = c;
+		state.ctx = c.getContext('2d');
+		resizeCanvas();
+	}
+
+	function resizeCanvas() {
+		if (!state.canvas) return;
+		var dpr = Math.min(global.devicePixelRatio || 1, 2);
+		state.canvas.width = Math.round(global.innerWidth * dpr);
+		state.canvas.height = Math.round(global.innerHeight * dpr);
+		if (state.ctx) state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	}
+
+	function drawSweptQuad(ctx, x0, y0, w0, h0, x1, y1, w1, h1, dx, dy) {
+		ctx.beginPath();
+		if (Math.abs(dx) >= Math.abs(dy)) {
+			if (dx >= 0) {
+				ctx.moveTo(x0, y0 + h0 * 0.12);
+				ctx.lineTo(x1 + w1 * 0.85, y1);
+				ctx.lineTo(x1 + w1 * 0.85, y1 + h1);
+				ctx.lineTo(x0, y0 + h0 * 0.88);
+			} else {
+				ctx.moveTo(x0 + w0, y0 + h0 * 0.12);
+				ctx.lineTo(x1 + w1 * 0.15, y1);
+				ctx.lineTo(x1 + w1 * 0.15, y1 + h1);
+				ctx.lineTo(x0 + w0, y0 + h0 * 0.88);
 			}
-			return out;
+		} else {
+			if (dy >= 0) {
+				ctx.moveTo(x0 + w0 * 0.12, y0);
+				ctx.lineTo(x1, y1 + h1 * 0.85);
+				ctx.lineTo(x1 + w1, y1 + h1 * 0.85);
+				ctx.lineTo(x0 + w0 * 0.88, y0);
+			} else {
+				ctx.moveTo(x0 + w0 * 0.12, y0 + h0);
+				ctx.lineTo(x1, y1 + h1 * 0.15);
+				ctx.lineTo(x1 + w1, y1 + h1 * 0.15);
+				ctx.lineTo(x0 + w0 * 0.88, y0 + h0);
+			}
+		}
+		ctx.closePath();
+		ctx.fill();
+	}
+
+	function emitInkRibbon(prevRect, currRect, opts) {
+		if (reduced()) return;
+		ensureCanvas();
+		if (!state.ctx) return;
+
+		var dx = (currRect.left + currRect.width * 0.5) - (prevRect.left + prevRect.width * 0.5);
+		var dy = (currRect.top + currRect.height * 0.5) - (prevRect.top + prevRect.height * 0.5);
+		var dist = Math.hypot(dx, dy);
+		if (dist < 1.8) return;
+
+		var gain = state.gain;
+		var rgb1 = (opts && opts.rgb) || readCssRgb('--accent-rgb', '128, 0, 32');
+		var rgb2 = readCssRgb('--accent-2-rgb', '19, 122, 119');
+		var alpha = Math.min(0.34, (0.085 + dist * 0.0052) * gain);
+
+		state.trails.push({
+			x0: prevRect.left, y0: prevRect.top, w0: prevRect.width, h0: prevRect.height,
+			x1: currRect.left, y1: currRect.top, w1: currRect.width, h1: currRect.height,
+			dx: dx, dy: dy,
+			rgb: rgb1, rgb2: rgb2,
+			dual: dist > 11,
+			born: performance.now(),
+			life: Math.min(230, (120 + dist * 1.35) * Math.max(0.75, gain * 0.85)),
+			alpha: alpha
 		});
+
+		if (!state.rafId) {
+			var loop = function (now) {
+				var ctx = state.ctx;
+				if (!ctx) { state.rafId = 0; return; }
+				ctx.clearRect(0, 0, global.innerWidth, global.innerHeight);
+				var next = [];
+				for (var i = 0; i < state.trails.length; i++) {
+					var t = state.trails[i];
+					var age = now - t.born;
+					if (age >= t.life) continue;
+					var p = 1 - age / t.life;
+					var ep = p * p;
+
+					if (t.dual) {
+						ctx.fillStyle = 'rgba(' + t.rgb2 + ',' + (t.alpha * ep * 0.56).toFixed(3) + ')';
+						drawSweptQuad(ctx, t.x0 - t.dx * 0.14, t.y0 - t.dy * 0.14 + 1.5, t.w0, t.h0, t.x1, t.y1 + 1, t.w1, t.h1, t.dx, t.dy);
+					}
+					var grad = ctx.createLinearGradient(t.x0 + t.w0 * 0.5, t.y0 + t.h0 * 0.5, t.x1 + t.w1 * 0.5, t.y1 + t.h1 * 0.5);
+					grad.addColorStop(0, 'rgba(' + t.rgb + ', 0)');
+					grad.addColorStop(0.45, 'rgba(' + t.rgb + ',' + (t.alpha * ep * 0.64).toFixed(3) + ')');
+					grad.addColorStop(1, 'rgba(' + t.rgb + ',' + (t.alpha * ep).toFixed(3) + ')');
+					ctx.fillStyle = grad;
+					drawSweptQuad(ctx, t.x0, t.y0, t.w0, t.h0, t.x1, t.y1, t.w1, t.h1, t.dx, t.dy);
+					next.push(t);
+				}
+				state.trails = next;
+				state.rafId = next.length ? global.requestAnimationFrame(loop) : 0;
+			};
+			state.rafId = global.requestAnimationFrame(loop);
+		}
 	}
 
-	/**
-	 * 播放一次带 smear 的动画。
-	 * @returns {{ main: Animation, ghosts: Array, dispose: Function }}
-	 */
+	/* ------------------------------------------------------------ 3. cubic-bezier(0,1,.15,1) 解析采样 */
+	function sampleBezier(p1x, p1y, p2x, p2y, t) {
+		if (t <= 0) return 0;
+		if (t >= 1) return 1;
+		var cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
+		var cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
+		var lo = 0, hi = 1, u = t;
+		for (var i = 0; i < 10; i++) {
+			var x = (((ax * u + bx) * u + cx) * u) - t;
+			if (Math.abs(x) < 1e-5) break;
+			var d = (3 * ax * u + 2 * bx) * u + cx;
+			if (Math.abs(d) > 1e-4) {
+				var cand = u - x / d;
+				if (cand > lo && cand < hi) {
+					if (x > 0) hi = u; else lo = u;
+					u = cand;
+					continue;
+				}
+			}
+			if (x > 0) hi = u; else lo = u;
+			u = (lo + hi) * 0.5;
+		}
+		return ((ay * u + by) * u + cy) * u;
+	}
+
+	function glideBetween(el, fromRect, toRect, options) {
+		if (!el || !fromRect || !toRect) return;
+		var prev = state.activeJobs.get(el);
+		if (prev && prev.cancel) prev.cancel();
+
+		if (reduced()) {
+			el.style.transform = '';
+			el.style.filter = '';
+			return;
+		}
+
+		var opts = options || {};
+		var duration = opts.duration || 460;
+		var dxTotal = fromRect.left - toRect.left;
+		var dyTotal = fromRect.top - toRect.top;
+		var sxTotal = toRect.width > 0 ? fromRect.width / toRect.width : 1;
+		var syTotal = toRect.height > 0 ? fromRect.height / toRect.height : 1;
+
+		if (Math.hypot(dxTotal, dyTotal) < 0.8 && Math.abs(sxTotal - 1) < 0.02) {
+			el.style.transform = '';
+			el.style.filter = '';
+			return;
+		}
+
+		var slot = acquireFilter();
+		if (slot) el.style.filter = 'url(#' + slot.id + ')';
+
+		var start = performance.now();
+		var lastRect = { left: fromRect.left, top: fromRect.top, width: fromRect.width, height: fromRect.height };
+		var lastAt = start;
+		var raf = 0;
+		var done = false;
+
+		function cleanup() {
+			if (done) return;
+			done = true;
+			if (raf) global.cancelAnimationFrame(raf);
+			releaseFilter(slot, el);
+			el.style.transform = '';
+			el.style.transformOrigin = '';
+			state.activeJobs.delete(el);
+		}
+
+		el.style.transformOrigin = 'left top';
+
+		function step(now) {
+			if (done) return;
+			var rawT = Math.min(1, (now - start) / duration);
+			var p = sampleBezier(0, 1, 0.15, 1, rawT);
+			var inv = 1 - p;
+
+			var curX = dxTotal * inv;
+			var curY = dyTotal * inv;
+			var curSx = 1 + (sxTotal - 1) * inv;
+			var curSy = 1 + (syTotal - 1) * inv;
+
+			var liveRect = {
+				left: toRect.left + curX,
+				top: toRect.top + curY,
+				width: toRect.width * curSx,
+				height: toRect.height * curSy
+			};
+
+			var dt = Math.max(8, now - lastAt);
+			var vx = (liveRect.left - lastRect.left) / dt;
+			var vy = (liveRect.top - lastRect.top) / dt;
+			var speed = Math.hypot(vx, vy);
+			var gain = state.gain;
+
+			var stretchX = opts.noDeform ? 0 : Math.min(0.42, Math.abs(vx) * 0.16 * gain);
+			var stretchY = opts.noDeform ? 0 : Math.min(0.32, Math.abs(vy) * 0.14 * gain);
+			var skewDeg = opts.noDeform ? 0 : Math.max(-14, Math.min(14, -vx * 5.0 * gain));
+
+			var finalSx = curSx * (1 + stretchX - stretchY * 0.24);
+			var finalSy = curSy * (1 + stretchY - stretchX * 0.25);
+
+			el.style.transform =
+				'translate3d(' + curX.toFixed(2) + 'px,' + curY.toFixed(2) + 'px,0) ' +
+				'skewX(' + skewDeg.toFixed(2) + 'deg) ' +
+				'scale(' + finalSx.toFixed(3) + ',' + finalSy.toFixed(3) + ')';
+
+			if (slot) {
+				var bx = speed < 0.03 ? 0 : Math.min(16, Math.abs(vx) * 6.0 * gain);
+				var by = speed < 0.03 ? 0 : Math.min(12, Math.abs(vy) * 6.0 * gain);
+				slot.blurNode.setAttribute('stdDeviation', bx.toFixed(2) + ' ' + by.toFixed(2));
+			}
+
+			if (opts.trail !== false && speed > 0.15) {
+				emitInkRibbon(lastRect, liveRect, opts);
+			}
+
+			lastRect = liveRect;
+			lastAt = now;
+
+			if (rawT < 1) raf = global.requestAnimationFrame(step);
+			else cleanup();
+		}
+
+		state.activeJobs.set(el, { cancel: cleanup });
+		raf = global.requestAnimationFrame(step);
+	}
+
+	function createDragSmear(targetEl, options) {
+		var opts = options || {};
+		var slot = null;
+		var lastAt = 0;
+		var lastRect = null;
+		var timer = 0;
+
+		function pulse() {
+			if (!targetEl || reduced()) return;
+			var now = performance.now();
+			var rect = targetEl.getBoundingClientRect();
+			if (!slot) {
+				slot = acquireFilter();
+				if (slot) targetEl.style.filter = 'url(#' + slot.id + ')';
+			}
+			if (lastRect && lastAt) {
+				var dt = Math.max(8, now - lastAt);
+				var vx = (rect.left - lastRect.left) / dt;
+				var vy = (rect.top - lastRect.top) / dt;
+				var gain = state.gain;
+				var stretchX = Math.min(0.44, Math.abs(vx) * 0.18 * gain);
+				var skewX = Math.max(-18, Math.min(18, -vx * 7.2 * gain));
+				if (opts.deformTarget) {
+					opts.deformTarget.style.transform = 'skewX(' + skewX.toFixed(2) + 'deg) scaleX(' + (1 + stretchX).toFixed(3) + ')';
+				}
+				if (slot) {
+					slot.blurNode.setAttribute('stdDeviation', Math.min(14, Math.abs(vx) * 5.8 * gain).toFixed(2) + ' ' + Math.min(10, Math.abs(vy) * 5.8 * gain).toFixed(2));
+				}
+				if (Math.hypot(vx, vy) > 0.12) emitInkRibbon(lastRect, rect, opts);
+			}
+			lastRect = rect;
+			lastAt = now;
+			clearTimeout(timer);
+			timer = setTimeout(rest, 80);
+		}
+
+		function rest() {
+			clearTimeout(timer);
+			releaseFilter(slot, targetEl);
+			slot = null;
+			lastRect = null;
+			lastAt = 0;
+			if (opts.deformTarget) opts.deformTarget.style.transform = '';
+		}
+
+		return { pulse: pulse, rest: rest };
+	}
+
+	/* ------------------------------------------------------------ 4. 兼容旧版入场 API */
 	function play(target, keyframes, options) {
-		var result = { main: null, ghosts: [], dispose: function () {}, ghostsOnly: !!(options && options.ghostsOnly) };
-		if (!target || !target.animate) return result;
-
-		var opts = {};
-		for (var k in DEFAULTS) {
-			if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) opts[k] = DEFAULTS[k];
-		}
-		if (options) {
-			for (var k2 in options) {
-				if (Object.prototype.hasOwnProperty.call(options, k2)) opts[k2] = options[k2];
-			}
-		}
-
-		/* 不传 duration 时, 自动贴合主元素在该属性上的 CSS 过渡时长 */
-		if (opts.follow && !(options && options.duration != null)) {
-			opts.duration = resolveDuration(target, opts.followProp, opts);
-		}
-
-		/* 主元素用 fill: 'both' —— 最后一帧是自然状态(transform: none / filter: none),
-		   动画跑完由 motion.js 在 finished 上 dispose, 所以不会长期挂着滤镜层。 */
-		var timing = {
-			duration: opts.duration,
-			easing: opts.easing,
-			delay: opts.delay,
-			fill: 'both'
+		var res = { main: null, ghosts: [], dispose: function () {} };
+		if (!target || !target.animate || reduced()) return res;
+		var opts = options || {};
+		var anim = target.animate(keyframes, {
+			duration: opts.duration || 480,
+			delay: opts.delay || 0,
+			easing: opts.easing || 'cubic-bezier(0, 1, 0.15, 1)',
+			fill: 'backwards'
+		});
+		res.main = anim;
+		res.dispose = function () {
+			try { anim.cancel(); } catch (e) { /* noop */ }
 		};
-
-		if (!opts.ghostsOnly) {
-			result.main = target.animate(keyframes, timing);
-		}
-
-		var count = reduced() ? 0 : Math.max(0, opts.ghosts | 0);
-		var timers = [];
-
-		if (count > 0) {
-			var rect = measure(target);
-			var container = getHost();
-			var group = [];
-
-			for (var i = 1; i <= count; i++) {
-				var ghost = buildGhost(target, rect, opts);
-				container.appendChild(ghost);
-				var anim = ghost.animate(ghostKeyframes(keyframes, i, opts), {
-					duration: opts.duration,
-					easing: opts.easing,
-					delay: opts.delay + opts.lag * i,
-					fill: 'forwards'
-				});
-				group.push({ el: ghost, anim: anim });
-			}
-			result.ghosts = group;
-
-			var tailAt = opts.delay + opts.duration + opts.lag * count + 10;
-			timers.push(setTimeout(function () {
-				group.forEach(function (item) {
-					if (!item.el.isConnected) return;
-					var current = parseFloat(global.getComputedStyle(item.el).opacity) || 0;
-					var fade = item.el.animate(
-						[{ opacity: current }, { opacity: 0 }],
-						{ duration: opts.tail, easing: 'linear', fill: 'forwards' }
-					);
-					fade.finished.then(function () {
-						item.anim.cancel();
-						item.el.remove();
-					}).catch(function () { /* 被取消, 忽略 */ });
-				});
-			}, tailAt));
-		}
-
-		result.dispose = function () {
-			timers.forEach(clearTimeout);
-			if (result.main) {
-				try { result.main.cancel(); } catch (e) { /* noop */ }
-			}
-			result.ghosts.forEach(function (item) {
-				try { item.anim.cancel(); } catch (e) { /* noop */ }
-				item.el.remove();
-			});
-			result.ghosts = [];
-		};
-
-		return result;
+		return res;
 	}
 
-	/*
-	 * 落版(dropIn):
-	 * 起手是"被上方的速度拉长"的形态 —— 竖向拉伸 + 一点点横向压窄, 再加整体偏斜。
-	 * 这就是"文字在动画过程中被大幅度拉伸"的来源; 最后一帧必须是 none,
-	 * 否则元素会一直挂着一个 filter, 停下来还发糊。
-	 */
 	function dropIn(el, options) {
 		var opts = options || {};
-		var stretch = opts.stretch == null ? 1.52 : opts.stretch;
-		var squash = opts.squash == null ? 0.96 : opts.squash;
 		var kfs = [
-			{ offset: 0,    transform: 'translateY(-175%) skewY(-2.4deg) scaleY(' + stretch + ') scaleX(0.9)', opacity: 0, filter: 'blur(13px)' },
-			{ offset: 0.42, transform: 'translateY(3%) skewY(0.8deg) scaleY(1.04) scaleX(1.01)', opacity: 1, filter: 'blur(5px)' },
-			{ offset: 0.6,  transform: 'translateY(9%) skewY(-0.5deg) scaleY(' + squash + ')', opacity: 1, filter: 'blur(2.2px)' },
-			{ offset: 0.8,  transform: 'translateY(-2.5%) scaleY(1.02)', opacity: 1, filter: 'blur(0.6px)' },
-			{ offset: 1,    transform: 'none', opacity: 1, filter: 'none' }
+			{ offset: 0, transform: 'translate3d(0, -48px, 0) skewY(-1.8deg) scaleY(1.36)', opacity: 0, filter: 'blur(9px)' },
+			{ offset: 0.46, transform: 'translate3d(0, 2px, 0) scaleY(0.99)', opacity: 1, filter: 'blur(1.5px)' },
+			{ offset: 1, transform: 'none', opacity: 1, filter: 'none' }
 		];
 		return play(el, kfs, opts);
 	}
 
-	/** 向上抽走的退场 */
 	function liftOut(el, options) {
 		var opts = options || {};
 		var kfs = [
 			{ offset: 0, transform: 'none', opacity: 1 },
-			{ offset: 0.32, transform: 'translateY(-4%) scaleY(1.08)', opacity: 1, filter: 'blur(2px)' },
-			{ offset: 1, transform: 'translateY(-150%) scaleY(0.9)', opacity: 0, filter: 'blur(8px)' }
+			{ offset: 1, transform: 'translate3d(0, -42px, 0) scaleY(1.12)', opacity: 0, filter: 'blur(6px)' }
 		];
-		return play(el, kfs, Object.assign({ duration: 320 }, opts));
+		return play(el, kfs, Object.assign({ duration: 280 }, opts));
 	}
 
-	/** 侧向滑入: 横向被速度拉长, 行进方向带拖影 */
 	function slideIn(el, options) {
 		var opts = options || {};
-		var from = opts.from == null ? -30 : opts.from;
-		var stretch = opts.stretch == null ? 1.18 : opts.stretch;
+		var from = opts.from == null ? -32 : opts.from;
 		var kfs = [
-			{ offset: 0,    transform: 'translateX(' + from + 'px) skewX(-7deg) scaleX(' + stretch + ')', opacity: 0, filter: 'blur(9.5px)' },
-			{ offset: 0.42, transform: 'translateX(-5px) skewX(2.4deg) scaleX(0.99)', opacity: 1, filter: 'blur(3.4px)' },
-			{ offset: 0.68, transform: 'translateX(3px) skewX(-1deg) scaleX(1.008)', opacity: 1, filter: 'blur(1px)' },
-			{ offset: 1,    transform: 'none', opacity: 1, filter: 'none' }
+			{ offset: 0, transform: 'translate3d(' + from + 'px, 0, 0) skewX(-8deg) scaleX(1.22)', opacity: 0, filter: 'blur(8px)' },
+			{ offset: 0.48, transform: 'translate3d(2px, 0, 0) scaleX(0.995)', opacity: 1, filter: 'blur(1.1px)' },
+			{ offset: 1, transform: 'none', opacity: 1, filter: 'none' }
 		];
-		return play(el, kfs, Object.assign({ duration: 520, delay: opts.delay || 0, ghosts: 8, lag: 7, blur: 4.2, fade: 0.34 }, opts));
+		return play(el, kfs, opts);
 	}
 
-	/** 缩放淡入(最克制的一种, 用于成组的内容块) */
 	function popIn(el, options) {
 		var opts = options || {};
 		var kfs = [
-			{ offset: 0,   transform: 'translateY(18px) skewY(0.7deg) scaleY(1.12) scaleX(0.99)', opacity: 0, filter: 'blur(8px)' },
-			{ offset: 0.5, transform: 'translateY(4px) scaleY(0.995)', opacity: 1, filter: 'blur(2.6px)' },
-			{ offset: 0.72, transform: 'translateY(-2px) scaleY(1.006)', opacity: 1, filter: 'blur(0.7px)' },
-			{ offset: 1,   transform: 'none', opacity: 1, filter: 'none' }
+			{ offset: 0, transform: 'translate3d(0, 22px, 0) scaleY(1.16)', opacity: 0, filter: 'blur(7px)' },
+			{ offset: 0.5, transform: 'translate3d(0, -1.5px, 0) scaleY(0.995)', opacity: 1, filter: 'blur(1.2px)' },
+			{ offset: 1, transform: 'none', opacity: 1, filter: 'none' }
 		];
-		return play(el, kfs, Object.assign({ duration: 500, ghosts: 6, blur: 4.2, fade: 0.34 }, opts));
+		return play(el, kfs, opts);
 	}
+
+	function launchIn(el, direction, options) {
+		if (direction === 'down' || direction === 'drop') return dropIn(el, options);
+		if (direction === 'right') return slideIn(el, Object.assign({ from: 36 }, options));
+		if (direction === 'left') return slideIn(el, Object.assign({ from: -32 }, options));
+		return popIn(el, options);
+	}
+
+	function setGain(val) {
+		var n = parseFloat(val);
+		if (!isFinite(n)) return;
+		state.gain = Math.max(0, Math.min(2.6, n));
+		doc.documentElement.style.setProperty('--smear-gain', state.gain.toFixed(2));
+	}
+
+	global.addEventListener('resize', resizeCanvas);
 
 	global.Smear = {
 		play: play,
@@ -299,7 +454,12 @@
 		liftOut: liftOut,
 		slideIn: slideIn,
 		popIn: popIn,
-		get reduced() { return reduced(); },
-		defaults: DEFAULTS
+		launchIn: launchIn,
+		glideBetween: glideBetween,
+		createDragSmear: createDragSmear,
+		emitInkRibbon: emitInkRibbon,
+		setGain: setGain,
+		get gain() { return state.gain; },
+		get reduced() { return reduced(); }
 	};
 })(window);

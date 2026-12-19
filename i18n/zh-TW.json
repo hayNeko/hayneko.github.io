@@ -67,19 +67,19 @@
 		"index.close": "關閉",
 		"index.label": "目錄",
 		"avatar": {
-			"tip": "Hayneko"
+			"tip": "Ichinose Miku"
 		}
 	},
 	"footer": {
 		"status": "線上",
 		"text": {
-			"0": "© Hayneko. 首刊於 2026 年 1 月 10 日。",
+			"0": "© Ichinose Miku. 首刊於 2026 年 1 月 10 日。",
 			"1": "襯線排版，印在網頁上。"
 		}
 	},
 	"games": {
 		"horizon": {
-			"title": "Hayneko Horizon",
+			"title": "Ichinose Horizon",
 			"desc": "黃昏時分的開放世界賽車：海岸衝刺、峠道爬坡，還有一輛愛漂移的雙門跑車，全部跑在程序化生成的日本海岸線上。",
 			"badge": "3D"
 		},
@@ -357,9 +357,9 @@
 			"sub": "六個入口。",
 			"title": "本期目錄"
 		},
-		"title": "Hayneko",
+		"title": "Ichinose Miku",
 		"cover": {
-			"kicker": "Hayneko",
+			"kicker": "Ichinose Miku",
 			"issue": "第一號",
 			"cjk": "關於程式 · 物理 · 動畫",
 			"lede": "一個學生，一副鍵盤，和物理之間一場沒完的爭論。結果都留在這裡。",
@@ -509,7 +509,8 @@
 			"card": {
 				"title": "i486DX 個人電腦",
 				"desc": "一整個 80486DX 跑在瀏覽器分頁裡：自寫 BIOS 與 HYFS 硬碟、可開機的 HY486 核心、VGA 文字螢幕，還有一個能把你自己寫的組譯程式直接組譯、單步、執行的 IDE —— 指令解碼與真實 486 一致，獨立成一頁暗色終端介面。",
-				"open": "開啟這台機器"
+				"open": "開啟這台機器",
+				"dos": "DOS 主控台"
 			}
 		}
 	},
@@ -605,16 +606,16 @@
 		"indexHint": "Tab 補全，↑ 翻歷史"
 	},
 	"title": {
-		"horizon": "Hayneko Horizon · Hayneko",
-		"range": "Dust Range · Hayneko",
-		"default": "Hayneko — 第一號",
-		"games": "小遊戲 · Hayneko",
-		"home": "Hayneko — 第一號",
-		"lab": "實驗室 · Hayneko",
-		"links": "友情連結 · Hayneko",
-		"storage": "資源下載 · Hayneko",
-		"terminal": "終端 · Hayneko",
-		"vm": "Arch32S 虛擬機 · Hayneko"
+		"horizon": "Ichinose Horizon · Ichinose Miku",
+		"range": "Dust Range · Ichinose Miku",
+		"default": "Ichinose Miku — 第一號",
+		"games": "小遊戲 · Ichinose Miku",
+		"home": "Ichinose Miku — 第一號",
+		"lab": "實驗室 · Ichinose Miku",
+		"links": "友情連結 · Ichinose Miku",
+		"storage": "資源下載 · Ichinose Miku",
+		"terminal": "終端 · Ichinose Miku",
+		"vm": "Arch32S 虛擬機 · Ichinose Miku"
 	},
 	"boot": {
 		"sub": "一份關於程式、物理與動畫的個人刊物。"

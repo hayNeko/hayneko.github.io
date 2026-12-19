@@ -1,0 +1,1043 @@
+/* ============================================================================
+   layout.css — 杂志顶栏坞 (Dock)、整屏目录抽屉、扉页主视觉跨页、目次与版权页
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- 页面骨架 */
+.site-shell {
+	position: relative;
+	z-index: var(--z-content);
+	padding-top: calc(var(--dock-h) + clamp(28px, 4.5vw, 56px));
+	padding-bottom: clamp(56px, 8vw, 110px);
+}
+
+.wrap {
+	width: 100%;
+	max-width: var(--maxw);
+	margin: 0 auto;
+	padding: 0 var(--gut);
+}
+
+/* 逐字落版动画 (无残留滤镜) */
+.ed-char {
+	display: inline-block;
+	animation: ed-char-drop 580ms var(--ease-launch) backwards;
+	animation-delay: calc(var(--ci, 0) * 28ms + 60ms);
+}
+
+@keyframes ed-char-drop {
+	0% {
+		opacity: 0;
+		transform: translate3d(0.32em, -0.18em, 0) skewX(-12deg) scaleX(1.38);
+		filter: blur(6px);
+	}
+	52% {
+		opacity: 1;
+		transform: translate3d(-0.03em, 0.01em, 0) skewX(1.8deg) scaleX(0.985);
+		filter: blur(1.1px);
+	}
+	100% {
+		opacity: 1;
+		transform: none;
+		filter: none;
+	}
+}
+
+html.reveal-armed [data-reveal]:not(.is-in) {
+	opacity: 0;
+}
+
+/* ============================================================================
+   1. 顶部杂志索引坞 (Top Editorial Index Dock)
+   ========================================================================== */
+.dock {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: var(--dock-h);
+	z-index: var(--z-dock);
+	display: flex;
+	align-items: stretch;
+	padding: 0 clamp(14px, 2.2vw, 36px);
+	background: var(--paper-glass);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	border-bottom: 1px solid var(--line-strong);
+	transition: background-color var(--dur-mid) ease, border-color var(--dur-mid) ease;
+}
+
+/* 顶栏底沿的四色极细叠印边线 */
+.dock::after {
+	content: "";
+	position: absolute;
+	left: clamp(14px, 2.2vw, 36px);
+	bottom: -2px;
+	width: 168px;
+	height: 2px;
+	background: linear-gradient(
+		90deg,
+		var(--bordeaux) 0 34%,
+		var(--miku-vivid) 34% 68%,
+		var(--prussian) 68% 88%,
+		var(--ochre) 88% 100%
+	);
+	pointer-events: none;
+}
+
+/* 左侧方形初音肖像开关 */
+.dock__brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding-right: 12px;
+	border-right: 1px solid var(--line);
+	flex: 0 0 auto;
+}
+
+.dock__avatar {
+	position: relative;
+	width: 40px;
+	height: 40px;
+	padding: 2px;
+	border: 1px solid var(--line-strong);
+	overflow: hidden;
+	background: var(--paper-0);
+	transition: border-color var(--dur-fast) ease, transform var(--dur-mid) var(--ease-launch);
+}
+.dock__avatar:hover {
+	border-color: var(--accent);
+	transform: translateY(-1px);
+}
+.dock__avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	filter: saturate(0.92) contrast(1.03);
+	transition: transform var(--dur-launch) var(--ease-launch), filter var(--dur-mid) ease;
+}
+.dock__avatar:hover img {
+	transform: scale(1.07);
+	filter: saturate(1.06);
+}
+
+.dock__masthead-mini {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.15;
+}
+.dock__masthead-name {
+	font-family: var(--font-serif);
+	font-size: 16.5px;
+	letter-spacing: 0.01em;
+	color: var(--ink-0);
+}
+.dock__masthead-sub {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--miku);
+}
+
+/* 中段带 Smear 滑动指示条的章节导航轨 */
+.dock__nav {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	padding: 0 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	transition: opacity var(--dur-mid) var(--ease-launch), transform var(--dur-mid) var(--ease-launch);
+}
+.dock__nav::-webkit-scrollbar { display: none; }
+
+.dock.is-collapsed .dock__nav,
+.dock.is-collapsed .dock__swatches {
+	opacity: 0;
+	transform: translateX(-18px) scaleX(0.95);
+	pointer-events: none;
+}
+
+.dock__link {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0 9px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+	white-space: nowrap;
+	transition: color var(--dur-fast) ease;
+	z-index: 1;
+}
+.dock__link-no {
+	font-size: 10px;
+	color: var(--ink-4);
+	transition: color var(--dur-fast) ease;
+}
+.dock__link:hover {
+	color: var(--ink-0);
+}
+.dock__link.is-active {
+	color: var(--ink-0);
+}
+.dock__link.is-active .dock__link-no {
+	color: var(--accent);
+}
+
+/* 顶栏底部随选中项爆发滑动的油墨指示块 */
+.dock__indicator {
+	position: absolute;
+	bottom: 0;
+	left: 14px;
+	width: 56px;
+	height: 2.5px;
+	background: var(--accent);
+	pointer-events: none;
+	z-index: 2;
+}
+
+/* 收起态极简读数 */
+.dock__collapsed-bar {
+	display: none;
+	align-items: center;
+	gap: 12px;
+	padding-left: 16px;
+	flex: 1 1 auto;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.16em;
+	color: var(--ink-2);
+}
+.dock.is-collapsed .dock__collapsed-bar {
+	display: flex;
+}
+
+/* 右侧工具组: 四色油墨切换点 + 搜索 + 目录 + 昼夜切换 + 折叠键 */
+.dock__tools {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+	padding-left: 8px;
+	border-left: 1px solid var(--line);
+	flex: 0 0 auto;
+}
+
+.dock__swatches {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 8px;
+	margin-right: 4px;
+	background: var(--paper-1);
+	border: 1px solid var(--line);
+	transition: opacity var(--dur-mid) ease, transform var(--dur-mid) var(--ease-launch);
+}
+
+/* 端正方形杂志色票 (零旋转, 避免 Tooltip 倾斜 45°!) */
+.ink-dot {
+	position: relative;
+	width: 14px;
+	height: 14px;
+	border: 1px solid var(--line-strong);
+	transform: none;
+	transition: transform var(--dur-mid) var(--ease-launch), border-color var(--dur-fast) ease;
+}
+.ink-dot[data-ink="bordeaux"] { background: var(--bordeaux); }
+.ink-dot[data-ink="miku"]     { background: var(--miku-vivid); }
+.ink-dot[data-ink="prussian"] { background: var(--prussian); }
+.ink-dot[data-ink="ochre"]    { background: var(--ochre); }
+.ink-dot:hover {
+	transform: translateY(-1px);
+	border-color: var(--ink-0);
+}
+.ink-dot.is-active {
+	transform: none;
+	border-color: var(--ink-0);
+	box-shadow: 0 3px 0 0 var(--ink-0);
+}
+
+/* 顶栏内的所有 [data-tip] 提示框一律水平向下弹出, 绝不向上溢出或倾斜 */
+.dock [data-tip]::after {
+	bottom: auto;
+	top: calc(100% + 10px);
+	transform: translate3d(-50%, -4px, 0) rotate(0deg);
+}
+.dock [data-tip]:hover::after,
+.dock [data-tip]:focus-visible::after {
+	transform: translate3d(-50%, 0, 0) rotate(0deg);
+}
+#dock-collapse-btn[data-tip]::after {
+	left: auto;
+	right: 0;
+	transform: translate3d(0, -4px, 0) rotate(0deg);
+}
+#dock-collapse-btn[data-tip]:hover::after,
+#dock-collapse-btn[data-tip]:focus-visible::after {
+	transform: translate3d(0, 0, 0) rotate(0deg);
+}
+
+.dock__btn {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	height: 34px;
+	padding: 0 8px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.15em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+	border: 1px solid transparent;
+	transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.dock__btn:hover {
+	color: var(--ink-0);
+	border-color: var(--line);
+	background: var(--tint-hover);
+}
+.dock__btn svg {
+	width: 15px;
+	height: 15px;
+	stroke-width: 1.6;
+}
+.dock__kbd {
+	padding: 1px 5px;
+	font-size: 10px;
+	color: var(--ink-3);
+	border: 1px solid var(--line);
+}
+
+/* ============================================================================
+   2. 整屏杂志目录抽屉 (Full-Screen Editorial Directory Drawer)
+   ========================================================================== */
+.index-drawer {
+	position: fixed;
+	inset: var(--dock-h) 0 0 0;
+	z-index: var(--z-drawer);
+	background: var(--paper-0);
+	border-top: 1px solid var(--line-strong);
+	overflow-y: auto;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-22px);
+	transition:
+		opacity var(--dur-mid) ease,
+		transform var(--dur-launch) var(--ease-launch),
+		visibility 0s linear var(--dur-launch);
+}
+.index-drawer.is-open {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	transition:
+		opacity var(--dur-mid) ease,
+		transform var(--dur-launch) var(--ease-launch),
+		visibility 0s;
+}
+
+.index-drawer__inner {
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.85fr);
+	gap: clamp(28px, 5vw, 72px);
+	padding-top: clamp(32px, 5vw, 64px);
+	padding-bottom: clamp(40px, 6vw, 76px);
+}
+
+.index-drawer__list {
+	border-top: 1px solid var(--line-strong);
+}
+
+.index-drawer__row {
+	display: grid;
+	grid-template-columns: 48px minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: 18px;
+	padding: 18px 12px;
+	border-bottom: 1px solid var(--line);
+	transition: background var(--dur-fast) ease;
+}
+.index-drawer__row:hover {
+	background: var(--tint-hover);
+}
+.index-drawer__title {
+	transition: transform 320ms var(--ease-launch), color var(--dur-fast) ease;
+}
+.index-drawer__row:hover .index-drawer__title {
+	transform: translate3d(6px, 0, 0);
+	color: var(--accent);
+}
+.index-drawer__no {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.2em;
+	color: var(--accent);
+}
+.index-drawer__title {
+	font-family: var(--font-serif);
+	font-size: clamp(22px, 2.5vw, 30px);
+	color: var(--ink-0);
+}
+.index-drawer__meta {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+
+.index-drawer__aside {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px;
+	border: 1px solid var(--line);
+	background: var(--paper-1);
+}
+.index-drawer__aside img {
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border: 1px solid var(--line);
+}
+
+/* ============================================================================
+   3. 杂志扉页与主视觉跨页 (Editorial Cover Spread)
+   ========================================================================== */
+.folio-bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px 18px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--line-strong);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.folio-bar__issue {
+	padding: 2px 8px;
+	color: var(--paper-0);
+	background: var(--ink-0);
+	letter-spacing: 0.2em;
+}
+.folio-bar__rule {
+	flex: 1 1 60px;
+	height: 1px;
+	background: var(--line);
+}
+.folio-bar__live {
+	color: var(--miku);
+}
+
+.cover-spread {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: clamp(24px, 3vw, 40px) var(--col-gap);
+	padding: clamp(28px, 4.5vw, 56px) 0 clamp(44px, 6vw, 76px);
+	border-bottom: 1px solid var(--line-strong);
+	align-items: start;
+}
+
+/* 左侧 7 栏: 巨幅衬线刊头 + 竖排日/中副刊标 + 首字下沉导语 + 主操作 */
+.cover-typo {
+	grid-column: 1 / 8;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: clamp(20px, 2.8vw, 32px);
+}
+
+.cover-kicker {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.26em;
+	text-transform: uppercase;
+	color: var(--accent);
+}
+.cover-kicker::before {
+	content: "";
+	width: 34px;
+	height: 1.5px;
+	background: var(--accent);
+}
+
+.cover-headline-row {
+	display: flex;
+	align-items: flex-start;
+	gap: clamp(14px, 2vw, 26px);
+}
+
+/* 竖排中文刊物印记 */
+.cover-vertical-cjk {
+	writing-mode: vertical-rl;
+	padding: 6px 8px 6px 0;
+	border-right: 1px solid var(--line-strong);
+	font-family: var(--font-serif);
+	font-size: 13.5px;
+	letter-spacing: 0.34em;
+	color: var(--ink-2);
+	user-select: none;
+	flex: 0 0 auto;
+}
+
+.cover-title-wrap {
+	position: relative;
+	min-width: 0;
+}
+
+.cover-title {
+	font-family: var(--font-serif);
+	font-size: clamp(48px, 6.8vw, 96px);
+	line-height: 0.94;
+	letter-spacing: var(--display-track, -0.042em);
+	color: var(--ink-0);
+}
+
+.cover-title__sub-italic {
+	display: block;
+	margin-top: 10px;
+	font-family: var(--font-serif);
+	font-style: italic;
+	font-size: clamp(22px, 2.8vw, 38px);
+	line-height: 1.15;
+	letter-spacing: -0.015em;
+	color: var(--ink-2);
+}
+
+/* 初音 01 几何斜切编号印章 */
+.cover-stamp-01 {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	margin-left: 10px;
+	padding: 3px 11px 4px;
+	font-family: var(--font-mono);
+	font-style: normal;
+	font-size: 13px;
+	letter-spacing: 0.18em;
+	color: var(--paper-0);
+	background: var(--miku);
+	clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+	vertical-align: middle;
+}
+
+/* 杂志首字下沉导语 (Editorial Drop-Cap Lede) */
+.cover-lede {
+	max-width: 52ch;
+	padding-left: 20px;
+	border-left: 2px solid var(--bordeaux);
+	font-family: var(--font-serif);
+	font-size: clamp(17px, 1.45vw, 19.5px);
+	line-height: 1.82;
+	color: var(--ink-1);
+}
+.cover-lede::first-letter {
+	float: left;
+	margin: 4px 12px 0 0;
+	font-family: var(--font-serif);
+	font-size: 3.1em;
+	line-height: 0.82;
+	color: var(--accent);
+}
+
+/* 扉页三色几何数据摘要格 */
+.cover-metrics {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	border-top: 1px solid var(--line-strong);
+	border-bottom: 1px solid var(--line);
+}
+.cover-metric {
+	padding: 12px 14px 12px 0;
+	border-right: 1px solid var(--line);
+}
+.cover-metric:nth-child(2) { padding-left: 14px; }
+.cover-metric:last-child { padding-left: 14px; border-right: 0; }
+.cover-metric__k {
+	display: block;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.cover-metric__v {
+	display: block;
+	margin-top: 3px;
+	font-family: var(--font-serif);
+	font-size: clamp(17px, 1.65vw, 20px);
+	color: var(--ink-0);
+	white-space: nowrap;
+}
+.cover-metric__v em {
+	font-family: var(--font-mono);
+	font-style: normal;
+	font-size: 11.5px;
+	color: var(--miku);
+	white-space: nowrap;
+}
+
+.cover-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 14px 20px;
+}
+
+/* 右侧 5 栏: 初音未来杂志图版画框 + 精密裁切角标 + 4 图版即时切换器 */
+.cover-plate-col {
+	grid-column: 8 / -1;
+	position: relative;
+}
+
+.plate-frame {
+	position: relative;
+	padding: 12px;
+	background: var(--paper-0);
+	border: 1px solid var(--line-strong);
+}
+
+/* 四角精密印刷裁切角标 (Architectural Crop Marks) */
+.plate-frame::before,
+.plate-frame::after {
+	content: "";
+	position: absolute;
+	width: 18px;
+	height: 18px;
+	pointer-events: none;
+	z-index: 3;
+}
+.plate-frame::before {
+	top: -5px;
+	left: -5px;
+	border-top: 2px solid var(--bordeaux);
+	border-left: 2px solid var(--bordeaux);
+}
+.plate-frame::after {
+	right: -5px;
+	bottom: -5px;
+	border-right: 2px solid var(--miku-vivid);
+	border-bottom: 2px solid var(--miku-vivid);
+}
+
+/* 图版右上角叠压的斜向色标签 */
+.plate-ribbon-tag {
+	position: absolute;
+	top: 22px;
+	right: -8px;
+	z-index: 4;
+	padding: 4px 14px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: #faf8f3;
+	background: var(--bordeaux);
+	clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.plate-stage {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: 4 / 3.25;
+	background: var(--paper-2);
+	border: 1px solid var(--line);
+	cursor: zoom-in;
+}
+.plate-stage img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center 22%;
+	transition: transform 720ms var(--ease-launch), filter 420ms ease;
+}
+.plate-stage:hover img {
+	transform: scale(1.035);
+}
+
+/* 图版切换时的斜向油墨扫掠遮罩 */
+.plate-stage__wipe {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(115deg, var(--bordeaux) 0%, var(--miku) 55%, var(--prussian) 100%);
+	transform: translateX(-135%) skewX(-16deg);
+	opacity: 0;
+	pointer-events: none;
+	z-index: 2;
+}
+.plate-stage.is-switching .plate-stage__wipe {
+	animation: plate-ink-sweep 540ms var(--ease-launch);
+}
+@keyframes plate-ink-sweep {
+	0%   { transform: translateX(-135%) skewX(-16deg); opacity: 0.94; }
+	45%  { transform: translateX(0%) skewX(-8deg); opacity: 0.94; }
+	100% { transform: translateX(130%) skewX(0deg); opacity: 0; }
+}
+
+.plate-caption {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 11px;
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
+.plate-caption__title {
+	font-family: var(--font-serif);
+	font-style: italic;
+	font-size: 15px;
+	color: var(--ink-1);
+}
+.plate-caption__code {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+	white-space: nowrap;
+}
+
+/* 图版下方 4 幅初音插画即时切换条 */
+.plate-switcher {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin-top: 10px;
+	border: 1px solid var(--line-strong);
+	background: var(--paper-1);
+}
+.plate-switcher__indicator {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 25%;
+	background: var(--ink-0);
+	z-index: 0;
+	pointer-events: none;
+}
+.plate-switcher__btn {
+	position: relative;
+	z-index: 1;
+	padding: 8px 6px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+	border-right: 1px solid var(--line);
+	transition: color var(--dur-fast) ease;
+}
+.plate-switcher__btn:last-child { border-right: 0; }
+.plate-switcher__btn.is-active {
+	color: var(--paper-0);
+}
+
+/* ============================================================================
+   4. 通用章节刊头 (Section Editorial Header)
+   ========================================================================== */
+.ed-section {
+	margin-top: clamp(56px, 8vw, 108px);
+}
+
+.ed-section__head {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 12px var(--col-gap);
+	align-items: end;
+	padding-bottom: 18px;
+	margin-bottom: clamp(24px, 3.6vw, 42px);
+	border-bottom: 1px solid var(--line-strong);
+}
+/* 章节分割线左侧的主题色加粗压条 */
+.ed-section__head::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: -1px;
+	width: 112px;
+	height: 2.5px;
+	background: var(--accent);
+}
+
+.ed-section__title-group {
+	grid-column: 1 / 8;
+}
+.ed-section__eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 8px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.24em;
+	text-transform: uppercase;
+	color: var(--accent);
+}
+.ed-section__title {
+	font-family: var(--font-serif);
+	font-size: clamp(30px, 4.2vw, 50px);
+	letter-spacing: -0.025em;
+	color: var(--ink-0);
+}
+.ed-section__desc {
+	grid-column: 8 / -1;
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	line-height: 1.72;
+	letter-spacing: 0.04em;
+	color: var(--ink-3);
+}
+
+/* ============================================================================
+   5. 杂志目次区 (02 CONTENTS — 带分类过滤 + 指针跟随缩略图浮层)
+   ========================================================================== */
+.toc-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	margin-bottom: 18px;
+}
+
+.toc-list {
+	border-top: 1px solid var(--ink-0);
+	border-bottom: 1px solid var(--line-strong);
+}
+
+.toc-row {
+	position: relative;
+	display: grid;
+	grid-template-columns: 54px minmax(185px, 240px) minmax(0, 1fr) auto 28px;
+	align-items: baseline;
+	gap: clamp(12px, 2vw, 26px);
+	padding: clamp(18px, 2.2vw, 24px) 14px;
+	border-bottom: 1px solid var(--line);
+	overflow: hidden;
+	transition: background-color var(--dur-fast) ease;
+}
+.toc-list li:last-child .toc-row { border-bottom: 0; }
+
+/* 悬停时左侧弹射切入的斜向双色边标 (零 Layout Shift: 不改 padding!) */
+.toc-row::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 18%;
+	bottom: 18%;
+	width: 3px;
+	background: linear-gradient(to bottom, var(--accent) 60%, var(--miku-vivid) 60%);
+	transform: scaleY(0);
+	transform-origin: top center;
+	transition: transform var(--dur-mid) var(--ease-launch);
+}
+.toc-row:hover {
+	background: var(--tint-hover);
+}
+.toc-row:hover::before {
+	transform: scaleY(1);
+}
+
+.toc-row__no {
+	font-family: var(--font-mono);
+	font-size: 12px;
+	letter-spacing: 0.2em;
+	color: var(--ink-3);
+	transition: color var(--dur-fast) ease;
+}
+.toc-row:hover .toc-row__no { color: var(--accent); }
+
+.toc-row__name {
+	font-family: var(--font-serif);
+	font-size: clamp(22px, 2.4vw, 29px);
+	line-height: 1.18;
+	letter-spacing: -0.015em;
+	color: var(--ink-0);
+	padding-right: 8px;
+	transition: color var(--dur-fast) ease, transform 340ms var(--ease-launch);
+}
+.toc-row:hover .toc-row__name {
+	color: var(--accent);
+	transform: translate3d(5px, 0, 0);
+}
+
+.toc-row__desc {
+	font-size: 15px;
+	line-height: 1.7;
+	color: var(--ink-2);
+}
+
+.toc-row__tag {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	padding: 3px 8px;
+	border: 1px solid var(--line);
+	color: var(--ink-3);
+	white-space: nowrap;
+}
+
+.toc-row__arrow {
+	font-family: var(--font-mono);
+	font-size: 16px;
+	color: var(--ink-3);
+	text-align: right;
+	transition: transform var(--dur-launch) var(--ease-launch), color var(--dur-fast) ease;
+}
+.toc-row:hover .toc-row__arrow {
+	color: var(--accent);
+	transform: translate3d(5px, -3px, 0);
+}
+
+.toc-item.is-hidden {
+	display: none;
+}
+
+/* 跟随鼠标悬停的杂志目次浮窗图卡 (带实时速度倾斜 Smear) */
+.toc-float-preview {
+	position: fixed;
+	left: 0;
+	top: 0;
+	width: 228px;
+	padding: 8px;
+	background: var(--paper-0);
+	border: 1px solid var(--line-strong);
+	z-index: var(--z-popover);
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 180ms ease, visibility 180ms ease;
+	will-change: transform;
+}
+.toc-float-preview.is-shown {
+	opacity: 1;
+	visibility: visible;
+}
+.toc-float-preview img {
+	width: 100%;
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	border: 1px solid var(--line);
+}
+.toc-float-preview__cap {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 6px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+}
+
+/* ============================================================================
+   6. 版权页尾 (Editorial Colophon Footer)
+   ========================================================================== */
+.colophon-footer {
+	margin-top: clamp(72px, 10vw, 130px);
+	padding-top: clamp(28px, 4vw, 44px);
+	border-top: 2px solid var(--ink-0);
+}
+
+.colophon-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+	gap: clamp(28px, 4vw, 64px);
+	padding-bottom: 28px;
+	border-bottom: 1px solid var(--line);
+}
+
+.colophon-quote {
+	max-width: 32ch;
+	font-family: var(--font-serif);
+	font-style: italic;
+	font-size: clamp(21px, 2.3vw, 29px);
+	line-height: 1.5;
+	color: var(--ink-0);
+}
+
+.colophon-dl {
+	display: grid;
+	gap: 10px;
+}
+.colophon-dl__row {
+	display: grid;
+	grid-template-columns: 108px minmax(0, 1fr);
+	gap: 16px;
+	align-items: baseline;
+	padding-bottom: 9px;
+	border-bottom: 1px solid var(--line);
+}
+.colophon-dl__row dt {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.colophon-dl__row dd {
+	font-size: 15px;
+	color: var(--ink-1);
+}
+
+.colophon-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding-top: 18px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.14em;
+	color: var(--ink-3);
+}
+
+/* ============================================================================
+   响应式排版适配
+   ========================================================================== */
+@media (max-width: 1024px) {
+	.cover-typo { grid-column: 1 / -1; }
+	.cover-plate-col { grid-column: 1 / -1; max-width: 680px; }
+	.ed-section__title-group { grid-column: 1 / -1; }
+	.ed-section__desc { grid-column: 1 / -1; }
+	.index-drawer__inner { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+	.dock__masthead-mini,
+	.dock__kbd,
+	.dock__swatches { display: none; }
+	.toc-row {
+		grid-template-columns: 38px minmax(0, 1fr) 22px;
+	}
+	.toc-row__desc {
+		grid-column: 2 / -1;
+	}
+	.toc-row__tag { display: none; }
+	.colophon-grid { grid-template-columns: 1fr; }
+	.cover-metrics { grid-template-columns: 1fr; }
+	.cover-metric { border-right: 0; border-bottom: 1px solid var(--line); padding: 10px 0 !important; }
+	.toc-float-preview { display: none !important; }
+}

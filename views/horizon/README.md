@@ -1,6 +1,6 @@
-# HAYNEKO HORIZON — NAGISA COAST
+# ICHINOSE HORIZON — NAGISA COAST
 
-An open-world golden-hour arcade racer built for the Hayneko site. It is a
+An open-world golden-hour arcade racer built for the Ichinose Miku site. It is a
 self-contained insert for \`#/horizon\` and linked from the second card on the
 Games page: a fictional Japanese coastal region with a harbour town, a coastal
 loop, a mountain touge and a festival by the sea. Everything is generated in
@@ -8,7 +8,7 @@ the browser — no external models, textures, fonts or HTTP requests.
 
 ## Drive
 
-Open **Games / Hayneko Horizon** (or go straight to \`#/horizon\`), then press
+Open **Games / Ichinose Horizon** (or go straight to \`#/horizon\`), then press
 **DRIVE** for free roam, or start any of the three routes from the event board.
 
 | Input | Action |
@@ -22,7 +22,7 @@ Open **Games / Hayneko Horizon** (or go straight to \`#/horizon\`), then press
 | E | Start the event gate you are standing in |
 | H | Driver's handbook |
 | M | Mute audio |
-| T | Toggle HAYNEKO FM |
+| T | Toggle ICHINOSE FM |
 | Esc | Pause |
 
 Gamepad: left stick steers, RT throttles, LT brakes, A handbrake, Y cycles the
@@ -90,7 +90,7 @@ bests are saved in \`localStorage\` under \`hayneko.horizon.save.v1\`.
 | core.js | Math, seeded noise, canvas textures (asphalt, water normals, windows, banners, smoke), save helpers. |
 | world.js | Shoreline/terrain height field, road network, town, festival, shrine, sea, sky, lights, props, minimap, event gates and traps. |
 | car.js | Procedural coupe and the simple traffic car. |
-| audio.js | Web Audio engine, tyre/wind noise, UI tones and the HAYNEKO FM sequencer. |
+| audio.js | Web Audio engine, tyre/wind noise, UI tones and the ICHINOSE FM sequencer. |
 | i18n.js | Five game locales (en / zh-CN / zh-TW / ja / ko); English fallback. |
 | game.js | Vehicle physics, camera, HUD, skills, races, rivals, traffic, particles, settings, input and mount lifecycle. |
 | vendor/three.min.js | Vendored Three.js r158 (MIT — licence header retained). |

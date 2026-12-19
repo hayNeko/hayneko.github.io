@@ -162,7 +162,8 @@
 			const urls = candidateUrls(locale);
 			for (const url of urls) {
 				try {
-					const response = await fetch(url);
+					const bustUrl = url + (url.indexOf('?') === -1 ? '?v=20261219f' : '&v=20261219f');
+					const response = await fetch(bustUrl, { cache: 'no-cache' });
 					if (!response.ok) throw new Error('HTTP ' + response.status);
 					const data = await response.json();
 					log('已加载语言包', locale, '←', url);

@@ -22,6 +22,22 @@
   var CYCLE_BATCH = 64;           /* PIT is advanced in batches, not per instruction */
   var REAL_CR0 = 0x00000010;      /* ET only: real mode, paging off */
   var PROT_CR0 = 0x00000011;      /* PE | ET */
+  /* A halted CPU waits for the next interrupt, so one HLT step stands for the
+     whole idle period: the PIT has to see those cycles or a BIOS tick loop would
+     burn 65536 instructions per tick.  256 keeps the tick resolution at 0.2 ms. */
+  var IDLE_CYCLES = 256;
+  /* CMOS 0x40..0x44 hold the boot configuration and are battery backed, so they
+     survive a reset and a power cycle.  The BIOS owns their meaning. */
+  var BOOT_CONFIG = [0x40, 0x41, 0x42, 0x43, 0x44];
+  var BOOT_TARGET = 0x40;
+  var BOOT_FAST = 0x42;
+  var BOOT_KEY_LATCH = 0x059C;    /* one byte of the BIOS boot UI, see bios.js */
+  var BOOT_TARGETS = { auto: 0, hy486: 1, hyn32: 2 };
+  var BOOT_KEYS = {
+    del: 0x53, delete: 0x53, f8: 0x42, f10: 0x44, esc: 0x01, escape: 0x01,
+    up: 0x48, down: 0x50, enter: 0x1C, '1': 0x02, '2': 0x03,
+    plus: 0x4E, minus: 0x4A
+  };
 
   var biosCache = null;
 
@@ -78,6 +94,23 @@
     return { ok: true, bytes: built.bytes, symbols: built.symbols, errors: built.errors, listing: built.listing, origin: origin };
   }
 
+  function bootTargetCode(target) {
+    if (typeof target === 'number') {
+      if (target === 0 || target === 1 || target === 2) return target;
+      throw new Error('unknown boot target: ' + target);
+    }
+    var key = String(target === null || target === undefined ? '' : target).trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(BOOT_TARGETS, key)) return BOOT_TARGETS[key];
+    throw new Error('unknown boot target: ' + target);
+  }
+
+  function bootKeyCode(key) {
+    if (typeof key === 'number') return key & 0x7F;
+    var name = String(key === null || key === undefined ? '' : key).trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(BOOT_KEYS, name)) return BOOT_KEYS[name];
+    throw new Error('unknown boot key: ' + key);
+  }
+
   /* ------------------------------------------------------------- machine -- */
 
   function Machine(opts) {
@@ -97,6 +130,9 @@
     else this.rom = buildRom();
 
     this.instructions = 0;
+    /* Emulated CPU cycles, idle quanta included: a UI that wants wall clock
+       pacing reads the delta of this instead of the instruction count. */
+    this.cycleCount = 0;
     this.onFault = null;
     this.onScreen = null;
     this.onSerial = null;
@@ -142,13 +178,16 @@
   });
 
   Machine.prototype.powerOn = function () {
+    var config = this._readBootConfig();
     this.bus.ram.fill(0);
     this.bus.reset();
     this.dev.reset();
+    this._writeBootConfig(config);
     this.bus.setROM(BIOS_BASE, this.rom.bytes);
     if (this._diskImage) this.ata.setImage(this._diskImage);
     this.cpu.reset();
     this.instructions = 0;
+    this.cycleCount = 0;
     this._pendingVector = -1;
     this._cycleAcc = 0;
     this._lastFaultKey = '';
@@ -159,11 +198,14 @@
 
   /* A warm reboot keeps RAM but restarts POST from the reset vector. */
   Machine.prototype.reboot = function () {
+    var config = this._readBootConfig();
     this.dev.reset();
+    this._writeBootConfig(config);
     this.bus.setROM(BIOS_BASE, this.rom.bytes);
     if (this._diskImage) this.ata.setImage(this._diskImage);
     this.cpu.reset();
     this.instructions = 0;
+    this.cycleCount = 0;
     this._pendingVector = -1;
     this._cycleAcc = 0;
     this._lastFaultKey = '';
@@ -171,8 +213,49 @@
     return this;
   };
 
-  Machine.prototype.boot = function () {
+  /* opts.target names 'auto' (the boot menu), 'hy486' or 'hyn32'; a named
+     target also sets the fast boot byte so the menu is skipped. */
+  Machine.prototype.boot = function (opts) {
+    opts = opts || {};
+    if (opts.target !== undefined && opts.target !== null && opts.target !== '') {
+      var code = bootTargetCode(opts.target);
+      this._writeCmosByte(BOOT_TARGET, code);
+      this._writeCmosByte(BOOT_FAST, code === 0 ? 0 : 1);
+    }
     return this.reboot();
+  };
+
+  /* Writes CMOS 0x40 without rebooting; the next boot honours it. */
+  Machine.prototype.setBootTarget = function (target) {
+    this._writeCmosByte(BOOT_TARGET, bootTargetCode(target));
+    return this;
+  };
+
+  /* Queues one key for the BIOS boot UI (DEL opens SETUP, F8 the boot menu, and
+     the SETUP/menu screens consume arrows and digits). */
+  Machine.prototype.bootMenuKey = function (key) {
+    this.bus.write8(BOOT_KEY_LATCH, bootKeyCode(key));
+    return this;
+  };
+
+  Machine.prototype._writeCmosByte = function (index, value) {
+    this.bus.io.out8(0x70, index & 0x7F);
+    this.bus.io.out8(0x71, value & 0xFF);
+    return this;
+  };
+
+  Machine.prototype._readBootConfig = function () {
+    var out = [], i;
+    for (i = 0; i < BOOT_CONFIG.length; i++) out.push(this.cmos.ram[BOOT_CONFIG[i]] & 0xFF);
+    return out;
+  };
+
+  Machine.prototype._writeBootConfig = function (bytes) {
+    var i;
+    for (i = 0; i < BOOT_CONFIG.length && i < bytes.length; i++) {
+      this.cmos.ram[BOOT_CONFIG[i]] = bytes[i] & 0xFF;
+    }
+    return this;
   };
 
   /* Freeze the machine: run() and step() refuse to execute anything until
@@ -248,8 +331,11 @@
       return 0;
     }
     this._pumpIrq();
+    var idle = cpu.halted === true;
     var cycles = cpu.step();
+    if (idle) cycles += IDLE_CYCLES;
     this.instructions++;
+    this.cycleCount += cycles;
     this._cycleAcc += cycles;
     if (this._cycleAcc >= CYCLE_BATCH) {
       this.pit.advance(this._cycleAcc);
@@ -339,6 +425,7 @@
     this._lastFaultKey = '';
     this._stopped = false;
     this.instructions = 0;
+    this.cycleCount = 0;
     return this;
   };
 
@@ -424,6 +511,7 @@
       stopped: this._stopped === true,
       tripleFault: cpu.tripleFault === true,
       cycles: cpu.cycles >>> 0,
+      cycleCount: this.cycleCount >>> 0,
       instructions: this.instructions,
       cr0: cpu.cr0 >>> 0,
       pe: pe,

@@ -4,24 +4,24 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="color-scheme" content="light dark">
-	<meta name="description" content="Hayneko — 一份关于代码、物理与动画的个人刊物。">
-	<meta name="keyword" content="Hayneko, haynekogithubio, blog, web development, acg, programmer, 博客, 个人网站, 二次元, miku, physics simulation">
-	<title>Hayneko</title>
+	<meta name="description" content="Ichinose Miku — 一份关于代码、物理与二次元的个人杂志刊物。">
+	<meta name="keyword" content="Ichinose Miku, Ichinose, Miku, itnsmk, haynekogithubio, blog, web development, acg, programmer, 博客, 个人网站, 二次元, miku, physics simulation">
+	<title>Ichinose Miku</title>
 
-	<link rel="icon" href="medias/pictures/miku.JPG" sizes="32x32">
+	<link rel="icon" href="medias/editorial/avatar-miku.jpg" sizes="32x32">
 	<link rel="manifest" href="manifest.json">
 	<meta name="mobile-web-app-capable" content="yes">
 
-	<link rel="stylesheet" href="styles/tokens.css">
-	<link rel="stylesheet" href="styles/base.css">
-	<link rel="stylesheet" href="styles/components.css">
-	<link rel="stylesheet" href="styles/dock.css">
-	<link rel="stylesheet" href="styles/pages.css">
-	<link rel="stylesheet" href="styles/games.css">
-	<link rel="stylesheet" href="views/cs-range/game.css?v=20261020o">
-	<link rel="stylesheet" href="views/horizon/horizon.css">
-	<link rel="stylesheet" href="styles/motion.css">
-	<link rel="stylesheet" href="styles/labs-vm.css">
+	<link rel="stylesheet" href="styles/tokens.css?v=20261219f">
+	<link rel="stylesheet" href="styles/base.css?v=20261219f">
+	<link rel="stylesheet" href="styles/components.css?v=20261219f">
+	<link rel="stylesheet" href="styles/dock.css?v=20261219f">
+	<link rel="stylesheet" href="styles/pages.css?v=20261219f">
+	<link rel="stylesheet" href="styles/games.css?v=20261219f">
+	<link rel="stylesheet" href="views/cs-range/game.css?v=20261219f">
+	<link rel="stylesheet" href="views/horizon/horizon.css?v=20261219f">
+	<link rel="stylesheet" href="styles/motion.css?v=20261219f">
+	<link rel="stylesheet" href="styles/labs-vm.css?v=20261219f">
 
 	<!-- 国际化配置: 必须在 i18n.js 之前定义 -->
 	<script>
@@ -35,32 +35,58 @@
 		};
 	</script>
 
-	<!--
-		设备分级: 必须在所有动效层之前算好, 所以它是**阻塞**脚本。
-		(它只做同步探测、不碰 DOM, 几百字节; 换来的是后面每个动效模块都不用自己判断设备。)
-	-->
+	<!-- 设备性能分级同步探测 -->
 	<script src="scripts/perf-tier.js"></script>
 
-	<script src="scripts/motion-pref.js" defer></script>
-	<script src="scripts/i18n.js" defer></script>
-	<script src="scripts/smear.js" defer></script>
-	<script src="scripts/motion.js" defer></script>
-	<script src="scripts/router.js" defer></script>
-	<script src="scripts/terminal.js" defer></script>
-	<script src="scripts/games.js" defer></script>
-	<!-- Hayneko_Arch32S 引擎(vm.py/as.py 的移植) + ~~/labs/vm 调试器界面 -->
+	<script src="scripts/motion-pref.js?v=20261219f" defer></script>
+	<script src="scripts/i18n.js?v=20261219f" defer></script>
+	<script src="scripts/smear.js?v=20261219f" defer></script>
+	<script src="scripts/motion.js?v=20261219f" defer></script>
+	<script src="scripts/router.js?v=20261219f" defer></script>
+	<script src="scripts/terminal.js?v=20261219f" defer></script>
+	<script src="scripts/games.js?v=20261219f" defer></script>
+	<!-- Hayneko_Arch32S 引擎(vm.py/as.py 移植) + ~/labs/vm 调试器界面 (保持原样) -->
 	<script src="scripts/hayneko-arch32.js" defer></script>
 	<script src="scripts/labs-vm.js" defer></script>
-	<script src="scripts/dock.js" defer></script>
-	<script src="views/cs-range/bootstrap.js?v=20261020o" defer></script>
-	<script src="views/horizon/bootstrap.js" defer></script>
-	<script src="scripts/app.js" defer></script>
+	<script src="scripts/dock.js?v=20261219f" defer></script>
+	<script src="views/cs-range/bootstrap.js?v=20261219f" defer></script>
+	<script src="views/horizon/bootstrap.js?v=20261219f" defer></script>
+	<script src="scripts/app.js?v=20261219f" defer></script>
 </head>
 <body>
 	<a class="skip-link" href="#main" i18n-key="a11y.skip">Skip to content</a>
 
-	<!-- ===================== 纸张 / 墨 ===================== -->
-	<div class="board" aria-hidden="true"></div>
+	<!-- ===================== 杂志纸面 + 四色叠印斜带 + 精密平面几何层 ===================== -->
+	<div class="board editorial-backdrop" aria-hidden="true">
+		<div class="backdrop__grid" id="backdrop-grid"></div>
+		<div class="ribbon-cluster" id="ribbon-cluster">
+			<div class="ribbon ribbon--bordeaux"></div>
+			<div class="ribbon ribbon--miku"></div>
+			<div class="ribbon ribbon--prussian"></div>
+			<div class="ribbon ribbon--ochre-hatch"></div>
+			<div class="ribbon ribbon--lower-miku"></div>
+			<div class="ribbon ribbon--lower-bordeaux"></div>
+		</div>
+		<svg class="backdrop__geo-svg" id="backdrop-geo" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+			<g class="geo-orbit" stroke="currentColor" fill="none">
+				<circle cx="1094" cy="288" r="248" stroke-width="0.75" stroke-opacity="0.17" stroke-dasharray="6 8"/>
+				<circle cx="1094" cy="288" r="186" stroke-width="0.75" stroke-opacity="0.12"/>
+				<path d="M 1094 24 L 1094 56 M 1094 520 L 1094 552 M 830 288 L 862 288 M 1326 288 L 1358 288" stroke-width="0.9" stroke-opacity="0.26"/>
+			</g>
+			<g class="geo-orbit--reverse" stroke="currentColor" fill="none">
+				<circle cx="1094" cy="288" r="312" stroke-width="0.65" stroke-opacity="0.09" stroke-dasharray="2 14"/>
+				<polygon points="1094,66 1316,288 1094,510 872,288" stroke-width="0.6" stroke-opacity="0.08"/>
+			</g>
+			<g stroke="currentColor" fill="none" stroke-opacity="0.15" stroke-width="0.8">
+				<circle cx="148" cy="760" r="138"/>
+				<circle cx="148" cy="760" r="94" stroke-dasharray="4 6"/>
+				<path d="M 96 168 H 124 M 110 154 V 182"/>
+				<path d="M 676 118 H 696 M 686 108 V 128"/>
+				<path d="M 412 812 H 432 M 422 802 V 822"/>
+			</g>
+		</svg>
+	</div>
+	<div class="backdrop__ruler-y" aria-hidden="true"></div>
 
 	<!-- ===================== 主体 ===================== -->
 	<main class="site-main" id="main">
@@ -73,8 +99,9 @@
 	<!-- ===================== 版权页 ===================== -->
 	<footer class="colophon">
 		<div class="colophon__inner wrap">
-			<span class="colophon__brand">Hayneko</span>
-			<span i18n-key="footer.text.0">© Hayneko. First published 10 January 2026.</span>
+			<span class="colophon__brand">Ichinose Miku</span>
+			<span i18n-key="footer.text.0">© Ichinose Miku. First published 10 January 2026.</span>
+			<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 			<span class="colophon__spacer"></span>
 			<a href="https://github.com/hayNeko" target="_blank" rel="noopener noreferrer">github.com/hayNeko</a>
 			<span class="colophon__dot" aria-hidden="true"></span>
@@ -82,10 +109,30 @@
 		</div>
 	</footer>
 
+	<!-- ===================== 全站图版高清灯箱 ===================== -->
+	<div class="ed-lightbox" id="ed-lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Editorial Artwork Lightbox">
+		<div class="ed-lightbox__box">
+			<div class="ed-lightbox__head">
+				<div>
+					<span class="ed-lightbox__meta" id="ed-lb-meta">PLATE 01 // HATSUNE MIKU</span>
+					<h3 class="ed-lightbox__title" id="ed-lb-title">Editorial Plate</h3>
+				</div>
+				<div style="display:flex;align-items:center;gap:8px">
+					<button type="button" class="btn btn--sm" id="ed-lb-prev">← Prev</button>
+					<button type="button" class="btn btn--sm" id="ed-lb-next">Next →</button>
+					<button type="button" class="btn btn--sm btn--ink" id="ed-lb-close">Close [Esc]</button>
+				</div>
+			</div>
+			<div class="ed-lightbox__stage">
+				<img src="medias/editorial/plate-01-balcony.jpg" alt="" id="ed-lb-img">
+			</div>
+		</div>
+	</div>
+
 	<!-- ===================== 开机页 ===================== -->
 	<div class="boot" id="boot-screen">
 		<div class="boot__inner">
-			<p class="boot__flag">HAYNEKO</p>
+			<p class="boot__flag">ICHINOSE MIKU</p>
 			<p class="boot__sub" i18n-key="boot.sub">A personal magazine about code, physics and animation.</p>
 			<div class="boot__bar"><i></i></div>
 			<ul class="boot__log"></ul>
@@ -100,8 +147,6 @@
 	</noscript>
 
 	<script>
-		/* 旧站注册过 service worker, 缓存的是旧文件列表。
-		   这里主动注销, 避免更新后仍然命中旧缓存。 */
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker.getRegistrations().then(function (regs) {
 				regs.forEach(function (r) { r.unregister(); });

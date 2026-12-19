@@ -45,6 +45,7 @@
           <button type="button" class="wb-btn wb-btn--accent" data-i486="power" aria-pressed="false">Power on</button>
           <button type="button" class="wb-btn" data-i486="reset" title="Hardware RESET pin — CPU returns to 0xF000:0xFFF0">Reset</button>
           <button type="button" class="wb-btn" data-i486="boot" title="Full BIOS POST, then boot sector 0 from the disk">Boot</button>
+          <button type="button" class="wb-btn" data-i486="setup" title="SETUP: press DEL during POST or use the SETUP button" aria-label="Reboot into the BIOS CMOS SETUP screen">SETUP</button>
         </span>
 
         <span class="wb-bar__group">
@@ -100,8 +101,8 @@
         <button type="button" class="wb-btn" data-i486="out" data-key="Ctrl+F8">↩ Out</button>
         <label class="wb-rate" for="i486-speed">
           <span class="wb-bar__label">speed</span>
-          <input class="wb-input" id="i486-speed" data-i486="speed" type="number" min="1" max="2000000" step="1000" value="20000" inputmode="numeric" aria-label="Instructions per frame">
-          <span class="wb-rate__unit">ips</span>
+          <input class="wb-input" id="i486-speed" data-i486="speed" type="number" min="1" max="2000000" step="1000" value="1200000" inputmode="numeric" aria-label="CPU cycles per second" title="CPU cycles per second: a 486DX-33 at the PIT's 1.19 MHz is about 1.2 M">
+          <span class="wb-rate__unit">cps</span>
         </label>
         <span class="wb-toolbar__spacer"></span>
         <span class="wb-toolbar__hint">F7 step · F8 over · F9 run · Ctrl+Enter assemble</span>
@@ -211,7 +212,7 @@ hint  Ctrl+Enter assembles as soon as I486.Assembler is present</pre>
             <div class="screen">
               <div class="screen__bezel">
                 <div class="screen__frame">
-                  <div class="screen__static" aria-hidden="true">HY486 BIOS v0.10        (c) 2026 Hayneko Labs
+                  <div class="screen__static" aria-hidden="true">HY486 BIOS v0.10        (c) 2026 Ichinose Labs
 i486DX 33 MHz · FPU 387 · 32768 KB RAM
 
 Memory test .......... 32768 KB OK
@@ -284,7 +285,7 @@ hy486&gt; _</div>
               <div class="state__row"><dt>gdt</dt><dd>0000:0000</dd></div>
               <div class="state__row"><dt>idt</dt><dd>0000:03FF</dd></div>
               <div class="state__row"><dt>cycles</dt><dd>1 284</dd></div>
-              <div class="state__row"><dt>ips</dt><dd>0</dd></div>
+              <div class="state__row"><dt>cps</dt><dd>0</dd></div>
               <div class="state__row"><dt>halted</dt><dd>no</dd></div>
             </dl>
           </section>
@@ -348,6 +349,39 @@ hy486&gt; _</div>
               <li><span class="mem__addr">00000148</span><span class="mem__hex">00 00 00 00 00 00 00 00</span><span class="mem__asc">|........|</span></li>
               <li><span class="mem__addr">00000150</span><span class="mem__hex">00 00 00 00 00 00 00 00</span><span class="mem__asc">|........|</span></li>
             </ol>
+            </div>
+          </section>
+
+          <section class="wb-panel wb-panel--k32" aria-label="32-bit console">
+            <header class="wb-panel__head">
+              <span class="wb-panel__title">32-bit console</span>
+              <span class="wb-panel__hint">HYN32 microkernel · ring-3 servers · boot menu target</span>
+              <span class="wb-panel__tools">
+                <button type="button" class="wb-btn wb-btn--accent" data-i486="k32-boot" aria-label="Boot the HYN32 microkernel">Boot HYN32</button>
+                <label class="wb-bar__label" for="i486-k32-target">target</label>
+                <select class="wb-select wb-select--sm" id="i486-k32-target" data-i486="k32-target" aria-label="BIOS boot target">
+                  <option value="auto" selected>auto</option>
+                  <option value="hy486">hy486</option>
+                  <option value="hyn32">hyn32</option>
+                </select>
+              </span>
+            </header>
+            <div class="k32">
+              <pre class="k32__log" data-i486="k32-log" role="log" aria-label="HYN32 kernel log" tabindex="0">HYN32 idle — press Boot HYN32</pre>
+              <div class="k32__tasks">
+                <table class="k32__table" data-i486="k32-tasks" aria-label="HYN32 task table">
+                  <thead>
+                    <tr><th scope="col">PID</th><th scope="col">NAME</th><th scope="col">STATE</th><th scope="col">CPL</th><th scope="col">MSG</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr class="is-empty"><td colspan="5">no kernel</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="k32__foot">
+                <span class="k32__stats" data-i486="k32-stats">ticks — · syscalls — · ipc — · switches — · faults —</span>
+                <a class="k32__open" href="dos.html" data-i486="k32-open">open DOS page ↗</a>
+              </p>
             </div>
           </section>
         </div>
@@ -435,6 +469,7 @@ hy486&gt; _</div>
         <div class="cheat__group">
           <h3>machine</h3>
           <div class="cheat__item"><code>boot FILE</code><span>chain-load a kernel or sector</span></div>
+          <div class="cheat__item"><code>SETUP</code><span>press DEL during POST or use the SETUP button</span></div>
           <div class="cheat__item"><code>mem addr len</code><span>dump physical memory</span></div>
           <div class="cheat__item"><code>regs</code><span>print the register file</span></div>
           <div class="cheat__item"><code>reboot</code><span>triple-fault-free reset</span></div>
@@ -478,6 +513,8 @@ hy486&gt; _</div>
 <script defer src="lib/guest.js"></script>
 <script defer src="lib/bios.js"></script>
 <script defer src="lib/machine.js"></script>
+<script defer src="lib/hyn32-servers.js"></script>
+<script defer src="lib/hyn32.js"></script>
 <script defer src="lib/highlight.js"></script>
 <script defer src="lib/editor.js"></script>
 <script defer src="lib/samples.js"></script>

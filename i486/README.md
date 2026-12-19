@@ -17,7 +17,10 @@ command terminal run underneath.
 | `lib/cpu.js` | i486DX core: real mode, 16/32-bit protected mode, V86 basics, 4 KB paging, IDT/gates/privilege checks, the full integer instruction set with 486 encodings (ModR/M, SIB, 66/67 and segment prefixes, 0F map), exceptions with error codes, 387 FPU subset |
 | `lib/bus.js` | physical memory and port I/O: 32 MB RAM, the 0xA0000-0xFFFFF hole, ROM with the 0xFFFFFFF0 reset alias, A20 gate, MMIO range registration, open-bus semantics, per-port handlers |
 | `lib/devices.js` | 8259A PIC pair, 8254 PIT, 8042 keyboard, CMOS/RTC, VGA (text mode 3 and 13h), ATA PIO disk, 16550A serial, 8237 DMA registers, 8272A stub, port 0x92 |
-| `lib/bios.js` | the BIOS as real assembly source (assembled at boot into exactly 64 KB at 0xF0000): POST, INT 10h/13h/16h/1Ah/15h/08h/09h/1Ch/18h/19h/21h, ATA PIO helpers, E820 map, ROM monitor |
+| `lib/bios.js` | BIOS 2.00 as real assembly source (assembled at boot into exactly 64 KB at 0xF0000): POST screen, CMOS SETUP, boot menu, the HYFS 32-bit loader with its INT 15h AH=C0h trampoline, INT 10h/13h/16h/1Ah/15h/08h/09h/1Ch/18h/19h/21h, ATA PIO helpers, E820 map, ROM monitor |
+| `lib/hyn32.js` | HYN32, the 32-bit microkernel: own GDT/IDT/TSS, paging with a 1 MB per-task user window, frame allocator, software context switch, IPC mailboxes, the int 0x30 syscall gate, ring-3 task spawn, fault isolation and the published state block at 0x8C00 |
+| `lib/hyn32-servers.js` | the four ring-3 servers (CON.SRV console, ATA.SRV block driver, FS.SRV HYFS, SHELL.SRV command interpreter) plus HELLO.BIN and FAULT.BIN, all in the same assembly dialect |
+| `i486/dos.html`, `dos.css`, `lib/dos-ui.js` | the standalone DOS page: an 80x25 CP437 text display driven by the real VGA buffer, the control strip, the SETUP button and the CP437/scancode tables |
 | `lib/disk.js` | HYFS: the on-disk format (superblock, 128-entry directory, 4-sector clusters) plus a live mount view for the page |
 | `lib/guest.js` | boot loader + HY486 kernel, written in the same assembly dialect and assembled in the page at load time |
 | `lib/asm.js` | NASM-style assembler: two passes, local labels, `equ`/`%define`, `bits`/`org`, `db`-`dq`, `times`, `resb`, expressions, shortest-encoding rules, precise per-line errors |
@@ -41,16 +44,21 @@ and nothing is fetched at runtime.
 
 ## Using the machine
 
-* **POWER / RESET / BOOT** — power on, hardware reset, boot from the attached disk. POST prints the
-  banner, memory size, device table, E820 entry count and the disk geometry, then boots the HY486
-  kernel, which prints its own banner and a `hy486>` prompt.
-* **RUN / PAUSE / STEP / OVER / OUT / RESTART** — execution controls; the speed box is instructions
-  per second (1–2,000,000 IPS, measured against a monotonic clock). PAUSE and the terminal `halt`
-  stop the machine completely (the CPU latch is set, nothing is retired, cycles and EIP freeze); RUN
-  resumes it. Breakpoints: click the gutter, `Ctrl+B`, or click a disassembly row.
-* **Keyboard** — tick *capture keyboard* on the screen panel, then type; the page feeds set-1
-  scancodes to the 8042, so the guest shell receives real keystrokes (including `Enter`, arrows and
-  function keys). `Esc` releases capture.
+* **POWER / RESET / BOOT / SETUP** — power on, hardware reset, boot from the attached disk, or boot
+  straight into CMOS SETUP (the button latches DEL in the BIOS key latch and reboots). POST prints
+  the banner, memory size, device table, E820 entry count and the disk geometry, then shows the boot
+  menu: [1] the HY486 16-bit shell, [2] the HYN32 32-bit microkernel. The menu also answers DEL
+  (SETUP) and Enter/Esc during its countdown.
+* **RUN / PAUSE / STEP / OVER / OUT / RESTART** — execution controls; the speed box is **CPU cycles
+  per second** (1..2,000,000, default 1,200,000, which is roughly a real 486DX-33). The run loop
+  spends a cycle budget per frame (`speed * dt / 1000`, dt clamped to 50 ms) measured on
+  `machine.cycleCount`, so a halted CPU's idle quanta count as real time: the 1.75 s POST window is
+  1.75 real seconds at the default speed. PAUSE freezes everything; RUN resumes.
+* **Keyboard** — tick *capture keyboard*, then type. While capture is on the guest owns the whole
+  keyboard: F1-F12, Esc and Ctrl+letter combinations go to port 0x60 instead of triggering IDE
+  shortcuts. `Ctrl+Shift+Esc` releases capture.
+* **32-bit console panel** — Boot HYN32, pick the BIOS boot target, watch the kernel log and the
+  ring-3 task table, or jump to the DOS page with one click.
 * **Editor** — write assembly, `Ctrl+Enter` (or ASSEMBLE) assembles, errors land in the console and
   on the gutter, the disassembly panel follows the program. RUN .COM loads the bytes at 0x0100 in
   real mode, RUN IN GUEST writes them onto the disk and boots the kernel, RUN FLAT32 enters protected
@@ -88,6 +96,44 @@ CS=DS=ES=SS=0, a 0xFFFE stack and a DOS-style `INT 20h` exit stub, so programs w
 behave like small DOS programs; the kernel also installs `INT 21h` for 00h/02h/09h/30h/4Ch and
 chains everything else to the BIOS.
 
+## The 32-bit side: HYN32
+
+BIOS 2.00 boots two systems. The boot menu picks either the original 16-bit HY486 shell or HYN32, a
+32-bit microkernel that lives entirely in HYFS as `HYN32.SYS` plus four server images. The BIOS reads
+the filesystem with INT 13h, stages the kernel at 0x10000, builds a flat GDT, enters protected mode
+and jumps to 0x00100000 with a bootinfo block at 0x8F00 - the whole loader is reachable as
+`INT 15h AH=C0h` (DS:SI name, EBX destination, EBP stack).
+
+What runs where:
+
+| ring | what | note |
+|---|---|---|
+| 0 | paging, frame allocator, task table, scheduler, IPC, IRQ forwarding, int 0x30 | one 52 KB image, state block at 0x00008C00 |
+| 3 | CON.SRV | owns the VGA text screen, decodes scancodes, draws the CP437 console |
+| 3 | ATA.SRV | LBA28 PIO on 0x1F0 (IOPL 3), also brokers the CMOS and the 0x92 reset latch |
+| 3 | FS.SRV | HYFS over IPC calls to ATA.SRV: DIR, OPEN/READ/WRITE/CLOSE, DELETE |
+| 3 | SHELL.SRV | the `C:\>` command interpreter: HELP DIR TYPE RUN DEL CLS VER MEM TASKS PS TIME DATE ECHO REBOOT HALT |
+| 3 | user programs | flat images loaded at 0x01000000, e.g. HELLO.BIN and FAULT.BIN |
+
+Every task gets its own page directory: 0..16 MB identity with U/S = 0 (so ring 3 cannot touch the
+kernel even though the mapping is shared) and a 1 MB user window at 0x01000000 with U/S = 1,
+pre-mapped, which is where the images, their buffers, the argument page and the stack live. CON.SRV
+is the only task with a private page table that also makes 0x000B8000 user-visible; ATA.SRV is the
+only task running with IOPL 3.
+
+`int 0x30` is the syscall gate (DPL 3): exit, send, recv, call, yield, ticks, spawn, wait, getpid,
+shutdown, port_of, klog, sleep, task_info. Messages are a 32-byte header plus up to 256 inline
+payload bytes copied into the receiver's inbox, so senders may reuse their buffers. `RUN NAME.BIN`
+spawns a task, waits for it and prints its status; a fault at CPL 3 kills only that task
+(`kern: TASK 5 FAULT: #PF at 0x0100030C addr 0x00100000, killed`), a fault at CPL 0 paints the panic
+screen.
+
+The DOS page (`i486/dos.html`) renders that console 1:1 from the VGA buffer: an 80x25 grid of CP437
+cells with the guest's own attribute bytes, a control strip, the SETUP button and a host-side log.
+The workbench page carries the same machine in its 32-bit console panel.
+
+`i486/KERNEL-CONTRACT.md` is the binding interface document for this half of the product: memory map,
+boot protocol, syscall ABI, server message protocols, state block layout and page hooks.
 ## Hardware map
 
 | range | use |
@@ -133,22 +179,30 @@ virtualisation). `lib/cpu.js` has a GAPS header with the same list.
 ## Tests
 
 ```sh
-node i486/test/run-all.cjs      # every suite: cpu, asm, disasm, devices, machine, guest, crosscheck
-node i486/test/ui.smoke.cjs     # samples assemble without a browser
+node i486/test/run-all.cjs      # every suite, one child process per file
+node i486/test/ui.smoke.cjs     # page wiring: samples, panel hooks, keyboard capture, pacing
 ```
 
-Current state (Node 24, whole run under a second):
+Current state (Node 24; run-all isolates every file in its own process so a fake-DOM suite cannot
+leak into the next one):
 
 | suite | tests | suites |
 |---|---|---|
-| cpu | 114 | 18 |
 | asm | 373 | 7 |
-| disasm | 345 | 6 |
-| devices | 62 | 10 |
-| machine | 52 | 12 |
-| guest | 47 | 6 |
+| bios32 | 33 | 6 |
+| cpu | 114 | 18 |
 | crosscheck | 128 | 3 |
-| **total** | **1121** | **62** |
+| devices | 62 | 10 |
+| disasm | 345 | 6 |
+| dos | 32 | 8 |
+| guest | 47 | 6 |
+| hyn32 | 13 | 4 |
+| hyn32-servers | 26 | 5 |
+| machine | 58 | 13 |
+| **total** | **1231** | **86** |
+
+`node i486/test/ui.smoke.cjs` adds 27 more tests for the page layer (samples, the 32-bit console
+panel, keyboard capture priority, cycle pacing, SETUP).
 
 `crosscheck.test.cjs` is the integration suite: it checks hand-derived Intel encodings, the
 assembler -> disassembler -> assembler round trip, and actually executes assembled programs on the

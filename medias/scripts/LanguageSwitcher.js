@@ -11,7 +11,7 @@ const DEFAULT_LANGUAGE_DATA = {
 			"switch-theme": "Switch Theme",
 			"search": "Search",
 			"tools": "Tools",
-			"title": "Hayneko's Blog",
+			"title": "Ichinose Miku's Blog",
 			"title_leave-message": "Miku! Come back soon to ",
 			"login": "Login",
 
@@ -28,7 +28,7 @@ const DEFAULT_LANGUAGE_DATA = {
 			"docs": "Useful Documents",
 			"docs-i386": "Intel 80386 Programmer's Reference Manual",
 
-			"body_footer_text-0": "© Hayneko. Created on Jan 10, 2026.",
+			"body_footer_text-0": "© Ichinose Miku. Created on Jan 10, 2026.",
 			"body_footer_text-1": "This site has been refactored 4 times."
 		}
 	},

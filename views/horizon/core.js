@@ -1,5 +1,5 @@
 /**
- * views/horizon/core.js — shared utilities for HAYNEKO HORIZON
+ * views/horizon/core.js — shared utilities for ICHINOSE HORIZON
  *
  * Math, deterministic noise, procedural canvas textures and the tiny save
  * layer. Everything below runs before the world or the game and never touches
@@ -338,7 +338,7 @@
 		ctx.fillStyle = '#f4f0e4'; ctx.fillRect(0, 0, 256, 64);
 		ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 250, 58);
 		ctx.fillStyle = '#1d1d1d'; ctx.font = '900 36px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-		ctx.fillText(text || 'HAYNEKO', 128, 34);
+		ctx.fillText(text || 'ITNSMK', 128, 34);
 		var tex = new global.THREE.CanvasTexture(o.canvas);
 		tex.colorSpace = SRGB;
 		return tex;

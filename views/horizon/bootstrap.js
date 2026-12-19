@@ -1,5 +1,5 @@
 /**
- * views/horizon/bootstrap.js — lazy loader for HAYNEKO HORIZON
+ * views/horizon/bootstrap.js — lazy loader for ICHINOSE HORIZON
  *
  * The game is ~170 KB of JS (Three.js, world, car, audio and runtime). It is
  * only fetched when #/horizon opens, so every other page keeps its weight.

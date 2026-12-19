@@ -1,9 +1,10 @@
-<!-- views/storage.html -->
+<!-- views/storage.html — 杂志重构版档案馆 + 零偏移文件索引 -->
 <header class="page-head">
 	<div class="folio">
 		<span class="folio__no">03</span>
 		<span i18n-key="nav.item.storage.label">Storage</span>
 		<span class="folio__rule" aria-hidden="true"></span>
+		<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 		<span>~/storage</span>
 	</div>
 	<h1 class="page-head__title" data-smear="drop" data-fx-split><span data-fx-text i18n-key="storage.heading">Storage</span></h1>
@@ -11,6 +12,18 @@
 		Everything I have bothered to upload. Sizes are approximate; dead entries are kept for the record.
 	</p>
 </header>
+
+<figure class="ed-banner" data-smear>
+	<span class="ed-banner__tag">FIG. 03 // ARCHIVE &amp; TIMBER GRID</span>
+	<div class="ed-banner__media" data-plate-open="2">
+		<img class="protected-media" src="medias/editorial/plate-03-plum.jpg" alt="White Plum &amp; Timber Frame" draggable="false">
+	</div>
+	<figcaption class="ed-banner__cap">
+		<b>ARCHIVE FOLIO</b>
+		<span>PRESERVED LIBRARIES, MANUALS &amp; RECORDED ENTRIES</span>
+		<span>CLICK TO INSPECT ↗</span>
+	</figcaption>
+</figure>
 
 <section class="file-group" data-smear>
 	<h2 class="file-group__title" i18n-key="storage.group.games">Game storage</h2>
@@ -55,7 +68,7 @@
 		<div class="file-row">
 			<span class="file-row__mark" aria-hidden="true">-r-</span>
 			<span class="file-row__main">
-				<a class="file-row__name" href="medias/files/docs/i386.pdf" target="_blank" rel="noopener noreferrer">Intel 80386 Programmer's Reference Manual (1986)</a>
+				<a class="file-row__name" href="medias/files/docs/i386.pdf" target="_blank" rel="noopener noreferrer">Intel 80386 Programmer&#39;s Reference Manual (1986)</a>
 				<span class="file-row__meta">pdf · 1.0 MB</span>
 			</span>
 			<span class="file-row__act" i18n-key="storage.state.available">Download</span>
@@ -75,3 +88,14 @@
 		</div>
 	</div>
 </section>
+
+<div class="editorial-duo" data-smear>
+	<figure class="editorial-duo__card" data-plate-open="6">
+		<div class="editorial-duo__media"><img class="protected-media" src="medias/editorial/plate-07-win95.jpg" alt="Win95 Paint &amp; Glass Archive" loading="lazy"></div>
+		<figcaption class="editorial-duo__cap"><span>PLATE 07 // RETRO FILE CABINET</span><span>ZOOM ↗</span></figcaption>
+	</figure>
+	<figure class="editorial-duo__card" data-plate-open="1">
+		<div class="editorial-duo__media"><img class="protected-media" src="medias/editorial/plate-02-enso.jpg" alt="Enso Circle &amp; Red Plum" loading="lazy"></div>
+		<figcaption class="editorial-duo__cap"><span>PLATE 02 // SEALED RECORD</span><span>ZOOM ↗</span></figcaption>
+	</figure>
+</div>

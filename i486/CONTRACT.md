@@ -17,13 +17,20 @@ main site's CSS.
 
 | owner | files |
 |---|---|
-| dispatcher | i486/CONTRACT.md, i486/test/harness.cjs, i486/test/run-all.cjs, i486/package.json |
+| dispatcher | i486/CONTRACT.md, i486/KERNEL-CONTRACT.md, i486/test/harness.cjs, i486/test/run-all.cjs, i486/package.json, i486/README.md, views/labs.html |
 | S1 cpu | i486/lib/cpu.js, i486/test/cpu.test.cjs |
 | S2 asm | i486/lib/asm.js, i486/lib/disasm.js, i486/test/asm.test.cjs, i486/test/disasm.test.cjs |
 | S3 devices | i486/lib/bus.js, i486/lib/devices.js, i486/test/devices.test.cjs |
-| S4 machine/bios | i486/lib/machine.js, i486/lib/bios.js, i486/test/machine.test.cjs |
+| S4 machine/bios | i486/lib/machine.js, i486/lib/bios.js, i486/test/machine.test.cjs, i486/test/bios32.test.cjs |
 | S5 guest/disk | i486/lib/guest.js, i486/lib/disk.js, i486/test/guest.test.cjs |
-| S6 ui | i486/index.html, i486/i486.css, i486/lib/ui.js, i486/lib/editor.js, i486/lib/highlight.js, i486/lib/samples.js |
+| S6 ui | i486/index.html, i486/i486.css, i486/lib/ui.js, i486/lib/editor.js, i486/lib/highlight.js, i486/lib/samples.js, i486/test/ui.smoke.cjs |
+| K2 kernel | i486/lib/hyn32.js, i486/test/hyn32.test.cjs |
+| K3 servers | i486/lib/hyn32-servers.js, i486/test/hyn32-servers.test.cjs |
+| K4 dos page | i486/dos.html, i486/dos.css, i486/lib/dos-ui.js, i486/test/dos.test.cjs |
+
+The 32-bit half of the product (BIOS extension, HYN32 microkernel, ring-3 servers, DOS
+page) is specified separately in i486/KERNEL-CONTRACT.md; that file is the source of
+truth for the boot chain, the syscall ABI, the memory map and the page hooks.
 
 Do not touch main-site files (the site entry link is the dispatcher's job). Never
 git commit / git checkout / git clean.

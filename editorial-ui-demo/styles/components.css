@@ -1,0 +1,1327 @@
+/* ============================================================================
+   components.css — 全量杂志风交互控件标本库 (Interactive Editorial UI Apparatus)
+   包含:
+     §A 按钮体系、图标工具钮、分段滑动切换器 (Segmented Control)
+     §B 连续参数游标滑块 (Vernier Sliders) 与 Smear 物理弹射试验台
+     §C 文本输入框、搜索框、自定义下拉菜单、拨动开关、复选框、单选组
+     §D 模态框、Toast 消息栈、悬浮提示、4 图版画廊卡、数据表与交互终端
+   ========================================================================== */
+
+/* 油墨按压扩散涟漪 */
+.ink-ripple {
+	position: absolute !important;
+	border-radius: 50%;
+	pointer-events: none;
+	z-index: -1;
+	background: radial-gradient(
+		circle,
+		rgba(var(--accent-rgb), 0.24) 0%,
+		rgba(var(--miku-rgb), 0.10) 48%,
+		transparent 72%
+	);
+	transform: scale(0);
+	animation: ink-ripple-expand 580ms var(--ease-launch) forwards;
+}
+@keyframes ink-ripple-expand {
+	0%   { transform: scale(0); opacity: 0.95; }
+	100% { transform: scale(1); opacity: 0; }
+}
+
+/* 标本分栏网格容器 */
+.specimen-grid {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: clamp(20px, 2.5vw, 32px) var(--col-gap);
+}
+
+.specimen-box {
+	grid-column: span 6;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	padding: clamp(20px, 2.6vw, 30px);
+	background: var(--paper-0);
+	border: 1px solid var(--line-strong);
+}
+.specimen-box--wide {
+	grid-column: 1 / -1;
+}
+.specimen-box--4 {
+	grid-column: span 4;
+}
+.specimen-box--8 {
+	grid-column: span 8;
+}
+
+/* 标本盒右上角几何斜角印记 */
+.specimen-box::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 14px;
+	height: 14px;
+	background: linear-gradient(225deg, var(--accent) 50%, transparent 50%);
+	opacity: 0.85;
+	pointer-events: none;
+}
+
+.specimen-box__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 11px;
+	border-bottom: 1px solid var(--line);
+}
+.specimen-box__code {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--accent);
+}
+.specimen-box__title {
+	font-family: var(--font-serif);
+	font-size: 22px;
+	color: var(--ink-0);
+}
+.specimen-box__hint {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+
+.control-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px 16px;
+}
+
+/* ============================================================================
+   §A · 按钮家族 (Editorial Buttons & Action Triggers)
+   ========================================================================== */
+.btn {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 11px 20px;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--ink-0);
+	border: 1px solid var(--line-strong);
+	background: var(--paper-0);
+	white-space: nowrap;
+	transition:
+		color var(--dur-fast) ease,
+		border-color var(--dur-fast) ease,
+		background-color var(--dur-fast) ease,
+		transform var(--dur-mid) var(--ease-launch);
+}
+
+/* 斜向油墨扫入层 (Diagonal Ink Curtain Sweep) */
+.btn::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--ink-0);
+	transform: translateX(-122%) skewX(-18deg);
+	transform-origin: left center;
+	transition: transform 420ms var(--ease-launch);
+}
+.btn:hover::before {
+	transform: translateX(-3%) skewX(-18deg) scaleX(1.14);
+}
+.btn:hover {
+	color: var(--paper-0);
+	border-color: var(--ink-0);
+}
+.btn:active {
+	transform: translateY(1.5px) scale(0.988);
+}
+
+.btn__arrow {
+	display: inline-block;
+	transition: transform 380ms var(--ease-launch);
+}
+.btn:hover .btn__arrow {
+	transform: translateX(4px);
+}
+
+/* 1. 浓墨主按钮 */
+.btn--ink {
+	color: var(--paper-0);
+	background: var(--ink-0);
+	border-color: var(--ink-0);
+}
+.btn--ink::before {
+	background: var(--accent);
+}
+.btn--ink:hover {
+	color: #faf8f3;
+	border-color: var(--accent);
+}
+
+/* 2. 主题油墨实心按钮 (随当前 Accent 变化) */
+.btn--accent {
+	color: #faf8f3;
+	background: var(--accent);
+	border-color: var(--accent);
+}
+.btn--accent::before {
+	background: var(--ink-0);
+}
+.btn--accent:hover {
+	color: var(--paper-0);
+	border-color: var(--ink-0);
+}
+
+/* 3. 初音青几何切角印章按钮 */
+.btn--miku {
+	color: #faf8f3;
+	background: var(--miku);
+	border-color: var(--miku);
+	clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+	padding-inline: 24px;
+}
+.btn--miku::before {
+	background: var(--bordeaux);
+}
+
+/* 4. 极简底线编辑链接按钮 (Hairline Editorial Trigger) */
+.btn--hairline {
+	padding: 8px 2px 9px;
+	border: 0;
+	border-bottom: 1px solid var(--line-strong);
+	background: transparent;
+}
+.btn--hairline::before {
+	top: auto;
+	bottom: 0;
+	height: 2px;
+	background: var(--accent);
+	transform: scaleX(0);
+	transform-origin: left center;
+}
+.btn--hairline:hover::before {
+	transform: scaleX(1);
+}
+.btn--hairline:hover {
+	color: var(--accent);
+	background: transparent;
+}
+
+/* 5. 勃艮第红警示/重置按钮 */
+.btn--danger {
+	color: var(--bordeaux);
+	border-color: rgba(var(--bordeaux-rgb), 0.55);
+}
+.btn--danger::before {
+	background: var(--bordeaux);
+}
+.btn--danger:hover {
+	color: #faf8f3;
+	border-color: var(--bordeaux);
+}
+
+/* 6. 小尺寸与禁用态与异步排印加载态 */
+.btn--sm {
+	padding: 7px 13px;
+	font-size: 11px;
+	letter-spacing: 0.16em;
+}
+.btn[disabled] {
+	opacity: 0.38;
+	pointer-events: none;
+}
+
+.btn.is-loading {
+	pointer-events: none;
+	color: var(--accent);
+}
+.btn.is-loading::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	height: 2.5px;
+	width: 100%;
+	background: linear-gradient(90deg, var(--bordeaux), var(--miku-vivid), var(--prussian));
+	animation: btn-typeset-load 900ms var(--ease-launch) infinite;
+}
+@keyframes btn-typeset-load {
+	0%   { transform: translateX(-100%); }
+	100% { transform: translateX(100%); }
+}
+
+/* 7. 方形几何图标按钮 + 悬浮等宽 Tooltip */
+.icon-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border: 1px solid var(--line-strong);
+	background: var(--paper-0);
+	color: var(--ink-1);
+	transition:
+		color var(--dur-fast) ease,
+		border-color var(--dur-fast) ease,
+		background-color var(--dur-fast) ease,
+		transform var(--dur-mid) var(--ease-launch);
+}
+.icon-btn svg {
+	width: 17px;
+	height: 17px;
+	stroke-width: 1.6;
+}
+.icon-btn:hover {
+	color: var(--paper-0);
+	background: var(--ink-0);
+	border-color: var(--ink-0);
+	transform: translateY(-2px);
+}
+.icon-btn.is-toggled {
+	color: #faf8f3;
+	background: var(--miku);
+	border-color: var(--miku);
+}
+
+[data-tip] {
+	position: relative;
+}
+[data-tip]::after {
+	content: attr(data-tip);
+	position: absolute;
+	bottom: calc(100% + 9px);
+	left: 50%;
+	padding: 4px 9px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: var(--paper-0);
+	background: var(--ink-0);
+	pointer-events: none;
+	opacity: 0;
+	transform: translate(-50%, 6px);
+	transition: opacity 160ms ease, transform 320ms var(--ease-launch);
+	z-index: var(--z-popover);
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+	opacity: 1;
+	transform: translate(-50%, 0);
+}
+
+/* ============================================================================
+   §A-2 · 分段滑动切换器 (Segmented Control — FLIP + Smear 核心载体)
+   ========================================================================== */
+.seg {
+	position: relative;
+	display: inline-flex;
+	align-items: stretch;
+	padding: 3px;
+	background: var(--paper-2);
+	border: 1px solid var(--line-strong);
+}
+.seg__indicator {
+	position: absolute;
+	top: 3px;
+	bottom: 3px;
+	left: 3px;
+	width: 84px;
+	background: var(--ink-0);
+	border-bottom: 2px solid var(--accent);
+	z-index: 0;
+	pointer-events: none;
+}
+.seg__btn {
+	position: relative;
+	z-index: 1;
+	padding: 7px 16px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+	transition: color var(--dur-fast) ease;
+	white-space: nowrap;
+}
+.seg__btn:hover {
+	color: var(--ink-0);
+}
+.seg__btn.is-active {
+	color: var(--paper-0);
+}
+
+/* ============================================================================
+   §B · 精密游标滑块 (Vernier Editorial Sliders — 拖拽速度 Smear 倾斜拉伸)
+   ========================================================================== */
+.slider-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+}
+
+.ed-slider {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+
+.ed-slider__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+.ed-slider__label {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--ink-1);
+}
+.ed-slider__val {
+	font-family: var(--font-mono);
+	font-size: 13px;
+	letter-spacing: 0.08em;
+	color: var(--accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.ed-slider__rail-wrap {
+	position: relative;
+	height: 36px;
+	display: flex;
+	align-items: center;
+}
+
+/* 刻度标尺底线 */
+.ed-slider__ticks {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 2px;
+	height: 6px;
+	background-image:
+		repeating-linear-gradient(
+			to right,
+			var(--line-strong) 0 1px,
+			transparent 1px 25%
+		),
+		repeating-linear-gradient(
+			to right,
+			var(--line) 0 1px,
+			transparent 1px 5%
+		);
+	pointer-events: none;
+}
+
+.ed-slider__track {
+	position: relative;
+	width: 100%;
+	height: 2px;
+	background: var(--line-strong);
+}
+
+.ed-slider__fill {
+	position: absolute;
+	left: 0;
+	top: -0.5px;
+	height: 3px;
+	width: var(--pct, 50%);
+	background: linear-gradient(90deg, var(--miku), var(--accent));
+	pointer-events: none;
+}
+
+/* 视觉游标滑柄 + 上方悬浮读数旗标 (拖拽时产生 Smear 速度拉伸与斜切!) */
+.ed-slider__thumb-visual {
+	position: absolute;
+	top: 50%;
+	left: var(--pct, 50%);
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+	z-index: 2;
+}
+
+.ed-slider__knob {
+	width: 14px;
+	height: 22px;
+	background: var(--paper-0);
+	border: 1.5px solid var(--ink-0);
+	box-shadow: 0 0 0 2px var(--paper-0);
+	position: relative;
+	transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ed-slider__knob::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 3px;
+	bottom: 3px;
+	width: 1.5px;
+	transform: translateX(-50%);
+	background: var(--accent);
+}
+
+.ed-slider__flag {
+	position: absolute;
+	bottom: calc(100% + 7px);
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 2px 7px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.08em;
+	color: var(--paper-0);
+	background: var(--ink-0);
+	white-space: nowrap;
+	opacity: 0;
+	transition: opacity 150ms ease;
+	transform-origin: bottom center;
+}
+.ed-slider.is-dragging .ed-slider__flag,
+.ed-slider:hover .ed-slider__flag {
+	opacity: 1;
+}
+.ed-slider.is-dragging .ed-slider__knob {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+.ed-slider.is-dragging .ed-slider__knob::after {
+	background: #faf8f3;
+}
+
+/* 底层透明原生 range 保证完整键盘/无障碍/触控支持 */
+.ed-slider__input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: ew-resize;
+	z-index: 3;
+}
+
+/* ============================================================================
+   §B-2 · Smear 动力学直观测试轨道 (Kinetic Smear Test Stage)
+   ========================================================================== */
+.kinetic-stage {
+	position: relative;
+	height: 92px;
+	background:
+		repeating-linear-gradient(
+			90deg,
+			var(--line-faint) 0 1px,
+			transparent 1px 32px
+		),
+		var(--paper-2);
+	border: 1px solid var(--line-strong);
+	overflow: hidden;
+	display: flex;
+	align-items: center;
+	padding: 0 22px;
+	user-select: none;
+	touch-action: none;
+	cursor: pointer;
+}
+
+.kinetic-stage__axis {
+	position: absolute;
+	left: 22px;
+	right: 22px;
+	top: 50%;
+	height: 1px;
+	background: var(--line-strong);
+	pointer-events: none;
+}
+
+.kinetic-puck {
+	position: absolute;
+	left: 24px;
+	top: calc(50% - 21px);
+	height: 42px;
+	padding: 0 18px;
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: #faf8f3;
+	background: var(--bordeaux);
+	border: 1px solid var(--ink-0);
+	box-shadow: 4px 4px 0 var(--miku);
+	cursor: grab;
+	z-index: 2;
+	will-change: transform;
+}
+.kinetic-puck:active {
+	cursor: grabbing;
+}
+.kinetic-puck__dot {
+	width: 6px;
+	height: 6px;
+	background: #faf8f3;
+	transform: rotate(45deg);
+}
+
+/* ============================================================================
+   §C · 输入框、搜索框、下拉选择框、拨动开关、复选与单选 (Forms & Selectors)
+   ========================================================================== */
+.form-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+
+.ed-field {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.ed-field__top {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+}
+.ed-field__label {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+}
+.ed-field__label .req {
+	color: var(--bordeaux);
+}
+.ed-field__count {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.12em;
+	color: var(--ink-3);
+}
+
+.ed-input-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	background: var(--paper-1);
+	border: 1px solid var(--line-strong);
+	transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+/* 聚焦时从左至右爆发铺展的双色油墨基线 */
+.ed-input-wrap::after {
+	content: "";
+	position: absolute;
+	left: -1px;
+	right: -1px;
+	bottom: -1px;
+	height: 2px;
+	background: linear-gradient(90deg, var(--accent) 0 68%, var(--miku-vivid) 68% 100%);
+	transform: scaleX(0);
+	transform-origin: left center;
+	transition: transform 420ms var(--ease-launch);
+	pointer-events: none;
+}
+.ed-input-wrap:focus-within {
+	background: var(--paper-0);
+	border-color: var(--ink-0);
+}
+.ed-input-wrap:focus-within::after {
+	transform: scaleX(1);
+}
+.ed-input-wrap.is-invalid {
+	border-color: var(--bordeaux);
+}
+.ed-input-wrap.is-valid {
+	border-color: var(--miku);
+}
+
+.ed-input__prefix {
+	padding-left: 12px;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	color: var(--accent);
+	user-select: none;
+}
+
+.ed-input,
+.ed-textarea {
+	width: 100%;
+	padding: 10px 12px;
+	font-family: var(--font-mono);
+	font-size: 13.5px;
+	color: var(--ink-0);
+	background: transparent;
+}
+.ed-input:focus,
+.ed-textarea:focus {
+	outline: none;
+}
+.ed-input::placeholder,
+.ed-textarea::placeholder {
+	color: var(--ink-4);
+}
+
+.ed-textarea {
+	min-height: 98px;
+	resize: vertical;
+	line-height: 1.75;
+	background-image: repeating-linear-gradient(
+		to bottom,
+		transparent 0 calc(1.75em - 1px),
+		var(--line-faint) calc(1.75em - 1px) 1.75em
+	);
+	background-attachment: local;
+}
+
+.ed-input__clear {
+	padding: 4px 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--ink-3);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.ed-input__clear.is-visible {
+	opacity: 1;
+	pointer-events: auto;
+}
+.ed-input__clear:hover {
+	color: var(--bordeaux);
+}
+
+.ed-field__feedback {
+	min-height: 1.2em;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.06em;
+	color: var(--ink-3);
+}
+.ed-field__feedback.is-err { color: var(--bordeaux); }
+.ed-field__feedback.is-ok  { color: var(--miku); }
+
+/* 自定义杂志下拉选择菜单 (Custom Editorial Select) */
+.ed-select {
+	position: relative;
+}
+.ed-select__trigger {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	background: var(--paper-1);
+	border: 1px solid var(--line-strong);
+	font-family: var(--font-mono);
+	font-size: 13px;
+	color: var(--ink-0);
+	text-align: left;
+	transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.ed-select__trigger:hover,
+.ed-select.is-open .ed-select__trigger {
+	background: var(--paper-0);
+	border-color: var(--accent);
+}
+.ed-select__chevron {
+	font-size: 12px;
+	color: var(--accent);
+	transition: transform 360ms var(--ease-launch);
+}
+.ed-select.is-open .ed-select__chevron {
+	transform: rotate(180deg);
+}
+
+.ed-select__menu {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(100% + 4px);
+	z-index: var(--z-popover);
+	background: var(--paper-0);
+	border: 1px solid var(--ink-0);
+	box-shadow: 6px 6px 0 rgba(var(--accent-rgb), 0.16);
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-10px) scaleY(0.94);
+	transform-origin: top center;
+	transition:
+		opacity 180ms ease,
+		transform 380ms var(--ease-launch),
+		visibility 0s linear 380ms;
+}
+.ed-select.is-open .ed-select__menu {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	transition:
+		opacity 180ms ease,
+		transform 380ms var(--ease-launch),
+		visibility 0s;
+}
+.ed-select__opt {
+	width: 100%;
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+	font-family: var(--font-serif);
+	font-size: 15.5px;
+	color: var(--ink-1);
+	transition: background var(--dur-fast) ease;
+}
+.ed-select__opt:last-child { border-bottom: 0; }
+.ed-select__opt span {
+	transition: transform 280ms var(--ease-launch);
+}
+.ed-select__opt small {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.ed-select__opt:hover {
+	background: var(--tint-hover);
+}
+.ed-select__opt:hover span {
+	transform: translate3d(5px, 0, 0);
+}
+.ed-select__opt.is-selected {
+	background: var(--accent-soft);
+	color: var(--ink-0);
+}
+.ed-select__opt.is-selected small {
+	color: var(--accent);
+}
+
+/* 机械方框拨动开关 (Editorial Mechanical Toggle Switch — 带水平 Smear) */
+.toggle-list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.ed-toggle-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+	cursor: pointer;
+}
+.ed-toggle-row__text b {
+	display: block;
+	font-family: var(--font-serif);
+	font-weight: 400;
+	font-size: 16.5px;
+	color: var(--ink-0);
+}
+.ed-toggle-row__text span {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	color: var(--ink-3);
+}
+
+.ed-switch {
+	position: relative;
+	width: 52px;
+	height: 26px;
+	padding: 3px;
+	background: var(--paper-2);
+	border: 1px solid var(--line-strong);
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.ed-switch[aria-checked="true"] {
+	border-color: var(--miku);
+	background: rgba(var(--miku-rgb), 0.12);
+}
+.ed-switch__thumb {
+	width: 20px;
+	height: 18px;
+	background: var(--ink-2);
+	transition: background-color var(--dur-fast) ease;
+}
+.ed-switch[aria-checked="true"] {
+	justify-content: flex-end;
+}
+.ed-switch[aria-checked="true"] .ed-switch__thumb {
+	background: var(--miku);
+}
+
+/* 几何方形复选框与带垂直 Smear 指示条的单选组 */
+.check-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px 16px;
+}
+
+.ed-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	cursor: pointer;
+	font-size: 15px;
+	color: var(--ink-1);
+	user-select: none;
+}
+.ed-check input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+.ed-check__box {
+	position: relative;
+	width: 17px;
+	height: 17px;
+	border: 1px solid var(--line-strong);
+	background: var(--paper-1);
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 260ms var(--ease-recoil);
+}
+.ed-check__box svg {
+	width: 12px;
+	height: 12px;
+	stroke: #faf8f3;
+	stroke-width: 2.2;
+	stroke-dasharray: 20;
+	stroke-dashoffset: 20;
+	transition: stroke-dashoffset 320ms var(--ease-launch);
+}
+.ed-check input:checked + .ed-check__box {
+	background: var(--accent);
+	border-color: var(--accent);
+	transform: scale(1.05);
+}
+.ed-check input:checked + .ed-check__box svg {
+	stroke-dashoffset: 0;
+}
+
+/* 纵向滑动光标单选组 */
+.ed-radios {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--line);
+}
+.ed-radios__bar {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 3px;
+	height: 44px;
+	background: var(--accent);
+	pointer-events: none;
+}
+.ed-radio {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px 10px 16px;
+	border-bottom: 1px solid var(--line);
+	cursor: pointer;
+	transition: background var(--dur-fast) ease;
+}
+.ed-radio:hover { background: var(--tint-hover); }
+.ed-radio__title {
+	font-family: var(--font-serif);
+	font-size: 16px;
+	color: var(--ink-1);
+}
+.ed-radio.is-active .ed-radio__title {
+	color: var(--ink-0);
+}
+.ed-radio__code {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.ed-radio.is-active .ed-radio__code {
+	color: var(--accent);
+}
+
+/* 可过滤标签芯片组 */
+.chip-cloud {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 7px;
+}
+.ed-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	border: 1px solid var(--line);
+	color: var(--ink-2);
+	background: var(--paper-1);
+	transition: all 260ms var(--ease-launch);
+}
+.ed-chip:hover,
+.ed-chip.is-active {
+	color: #faf8f3;
+	background: var(--prussian);
+	border-color: var(--prussian);
+	transform: translateY(-1px);
+}
+.ed-chip.is-filtered-out {
+	opacity: 0.2;
+	transform: scale(0.94);
+}
+
+/* ============================================================================
+   §D · 迷你实时终端、4 幅初音画廊图版卡、数据表、弹窗与 Toast 栈
+   ========================================================================== */
+.ed-term {
+	border: 1px solid var(--ink-0);
+	background: var(--paper-0);
+}
+.ed-term__bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--line-strong);
+	background: var(--paper-2);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ink-2);
+}
+.ed-term__body {
+	height: 196px;
+	overflow-y: auto;
+	padding: 14px 16px;
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	line-height: 1.82;
+	color: var(--ink-1);
+}
+.ed-term__line {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.ed-term__line .ps { color: var(--miku); }
+.ed-term__line.is-accent { color: var(--accent); }
+.ed-term__line.is-dim { color: var(--ink-3); }
+
+.ed-term__input-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 14px;
+	border-top: 1px solid var(--line-strong);
+	background: var(--paper-1);
+	font-family: var(--font-mono);
+	font-size: 13px;
+}
+.ed-term__ps1 {
+	color: var(--bordeaux);
+	user-select: none;
+}
+.ed-term__input {
+	flex: 1 1 auto;
+	font-family: var(--font-mono);
+	font-size: 13px;
+	color: var(--ink-0);
+}
+.ed-term__input:focus { outline: none; }
+
+.ed-term__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 10px 14px;
+	border-top: 1px dashed var(--line);
+}
+.ed-term__chip {
+	padding: 3px 9px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	border: 1px solid var(--line);
+	color: var(--ink-2);
+	transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.ed-term__chip:hover {
+	color: var(--paper-0);
+	background: var(--ink-0);
+	border-color: var(--ink-0);
+}
+
+/* 4 幅初音插画杂志画廊条 (Editorial Art Plates Strip) */
+.gallery-strip {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--col-gap);
+}
+.art-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 10px;
+	background: var(--paper-0);
+	border: 1px solid var(--line-strong);
+	cursor: pointer;
+	transition: transform 420ms var(--ease-launch), border-color var(--dur-fast) ease;
+}
+.art-card:hover {
+	transform: translateY(-5px);
+	border-color: var(--accent);
+}
+.art-card__media {
+	overflow: hidden;
+	aspect-ratio: 16 / 11;
+	border: 1px solid var(--line);
+	background: var(--paper-2);
+}
+.art-card__media img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 640ms var(--ease-launch);
+}
+.art-card:hover .art-card__media img {
+	transform: scale(1.06);
+}
+.art-card__no {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--miku);
+}
+.art-card__title {
+	font-family: var(--font-serif);
+	font-size: 18.5px;
+	color: var(--ink-0);
+}
+.art-card__sub {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--ink-3);
+}
+
+/* 杂志规格数据表 + 进度刻度条 */
+.ed-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+.ed-table th,
+.ed-table td {
+	padding: 11px 12px 11px 0;
+	text-align: left;
+	border-bottom: 1px solid var(--line);
+}
+.ed-table th {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-weight: 400;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+	border-bottom: 1px solid var(--line-strong);
+	cursor: pointer;
+	user-select: none;
+}
+.ed-table th:hover { color: var(--accent); }
+.ed-table td {
+	font-size: 15px;
+	color: var(--ink-1);
+}
+.ed-table td.mono {
+	font-size: 12.5px;
+	color: var(--ink-2);
+}
+.ed-table tbody tr {
+	transition: background var(--dur-fast) ease;
+}
+.ed-table tbody tr:hover {
+	background: var(--tint-hover);
+}
+
+.ed-meter {
+	position: relative;
+	height: 4px;
+	background: var(--paper-2);
+	overflow: hidden;
+}
+.ed-meter > i {
+	display: block;
+	height: 100%;
+	width: var(--w, 64%);
+	background: linear-gradient(90deg, var(--miku), var(--bordeaux));
+	transition: width 540ms var(--ease-launch);
+}
+
+/* 模态对话框与图版灯箱 (Editorial Modal & Lightbox) */
+.ed-modal-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-modal);
+	background: rgba(16, 14, 12, 0.54);
+	backdrop-filter: blur(5px);
+	display: grid;
+	place-items: center;
+	padding: 20px;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 220ms ease, visibility 0s linear 220ms;
+}
+.ed-modal-backdrop.is-open {
+	opacity: 1;
+	visibility: visible;
+	transition: opacity 220ms ease, visibility 0s;
+}
+
+.ed-modal {
+	position: relative;
+	width: min(620px, 94vw);
+	max-height: 88vh;
+	overflow-y: auto;
+	padding: clamp(24px, 3.5vw, 36px);
+	background: var(--paper-0);
+	border: 1px solid var(--ink-0);
+	box-shadow: 12px 12px 0 rgba(var(--bordeaux-rgb), 0.22), -8px -8px 0 rgba(var(--miku-rgb), 0.16);
+}
+.ed-modal--wide {
+	width: min(920px, 95vw);
+}
+.ed-modal__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 16px;
+	padding-bottom: 14px;
+	margin-bottom: 18px;
+	border-bottom: 1px solid var(--line-strong);
+}
+.ed-modal__close {
+	padding: 4px 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.16em;
+	border: 1px solid var(--line-strong);
+}
+.ed-modal__close:hover {
+	color: var(--paper-0);
+	background: var(--ink-0);
+}
+
+/* Toast 通知堆栈 (右侧高速 Smear 飞入) */
+.toast-stack {
+	position: fixed;
+	right: var(--gut);
+	bottom: 24px;
+	z-index: var(--z-toast);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	align-items: flex-end;
+	pointer-events: none;
+}
+
+.ed-toast {
+	pointer-events: auto;
+	position: relative;
+	width: min(360px, 88vw);
+	padding: 12px 16px 14px;
+	background: var(--paper-0);
+	border: 1px solid var(--ink-0);
+	border-left: 4px solid var(--accent);
+	box-shadow: 6px 6px 0 rgba(18, 16, 14, 0.10);
+}
+.ed-toast--miku     { border-left-color: var(--miku-vivid); }
+.ed-toast--bordeaux { border-left-color: var(--bordeaux); }
+.ed-toast--prussian { border-left-color: var(--prussian); }
+.ed-toast--ochre    { border-left-color: var(--ochre); }
+
+.ed-toast__top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ink-3);
+}
+.ed-toast__msg {
+	margin-top: 5px;
+	font-family: var(--font-serif);
+	font-size: 15.5px;
+	color: var(--ink-0);
+}
+.ed-toast__bar {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	height: 2px;
+	width: 100%;
+	background: currentColor;
+	opacity: 0.35;
+	transform-origin: left center;
+	animation: toast-life 3400ms linear forwards;
+}
+@keyframes toast-life {
+	from { transform: scaleX(1); }
+	to   { transform: scaleX(0); }
+}
+
+@media (max-width: 1024px) {
+	.specimen-box,
+	.specimen-box--4,
+	.specimen-box--8 {
+		grid-column: 1 / -1;
+	}
+	.gallery-strip {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (max-width: 600px) {
+	.gallery-strip,
+	.check-grid {
+		grid-template-columns: 1fr;
+	}
+}

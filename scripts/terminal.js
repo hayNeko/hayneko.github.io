@@ -11,7 +11,7 @@
 
 	var VFS = {
 		'about.md': [
-			'# Hayneko',
+			'# Ichinose Miku',
 			'',
 			'Student, hobbyist developer, Miku fan.',
 			'- hobbies ....... music, anime, programming',
@@ -139,7 +139,7 @@
 			['history', 'command history'],
 			['env', 'locale / theme / accent / viewport'],
 			['theme <t>', 'dark | light'],
-			['accent <c>', 'red | green | blue'],
+			['accent <c>', 'bordeaux | miku | prussian | ochre'],
 			['neofetch', 'system info'],
 			['matrix', '...']
 		] }
@@ -216,7 +216,7 @@
 			line.className = 'term__out';
 			var prompt = doc.createElement('span');
 			prompt.className = 't-ok';
-			prompt.textContent = (ps1 ? ps1.textContent : 'hayneko@blog:~$') + ' ';
+			prompt.textContent = (ps1 ? ps1.textContent : 'itnsmk@blog:~$') + ' ';
 			var text = doc.createElement('span');
 			text.className = 't-cmd';
 			text.textContent = cmd;
@@ -541,32 +541,39 @@
 		}
 
 		function cmdAccent(args) {
-			var name = (args[0] || '').toLowerCase();
-			if (['red', 'green', 'blue'].indexOf(name) === -1) {
-				print('usage: accent red | green | blue', 't-err');
+			var raw = (args[0] || '').toLowerCase();
+			var map = {
+				bordeaux: 'bordeaux', red: 'bordeaux',
+				miku: 'miku', teal: 'miku', racing: 'miku', green: 'miku',
+				prussian: 'prussian', blue: 'prussian',
+				ochre: 'ochre', gold: 'ochre', yellow: 'ochre'
+			};
+			var name = map[raw];
+			if (!name) {
+				print('usage: accent bordeaux | miku | prussian | ochre', 't-err');
 				return;
 			}
 			doc.documentElement.setAttribute('data-accent', name);
-			try { global.localStorage.setItem('dsh.accent', name); } catch (e) { /* noop */ }
+			try { global.localStorage.setItem('hayneko.accent.v6', name); } catch (e) { /* noop */ }
 			doc.dispatchEvent(new CustomEvent('accent:changed', { detail: { accent: name } }));
 			print('accent -> ' + name, 't-ok');
 		}
 
 		function cmdNeofetch() {
 			var logo = [
-				'  ██╗  ██╗███╗   ██╗',
-				'  ██║  ██║████╗  ██║',
-				'  ███████║██╔██╗ ██║',
-				'  ██╔══██║██║╚██╗██║',
-				'  ██║  ██║██║ ╚████║',
-				'  ╚═╝  ╚═╝╚═╝  ╚═══╝'
+				'  ██╗███╗   ███╗',
+				'  ██║████╗ ████║',
+				'  ██║██╔████╔██║',
+				'  ██║██║╚██╔╝██║',
+				'  ██║██║ ╚═╝ ██║',
+				'  ╚═╝╚═╝     ╚═╝'
 			];
 			var theme = doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 			var info = [
-				'hayneko@blog',
+				'itnsmk@blog',
 				'-----------',
-				'OS       : HaynekoOS 16.0.0',
-				'Shell    : hayneko-sh 1.0',
+				'OS       : IchinoseOS 16.0.0',
+				'Shell    : itnsmk-sh 1.0',
 				'Theme    : ' + theme,
 				'Locale   : ' + (global.i18n ? global.i18n.getLocale() : 'n/a'),
 				'Viewport : ' + global.innerWidth + 'x' + global.innerHeight,
@@ -1457,7 +1464,7 @@
 				}
 			});
 			if (flags.r && flags.f && wipe) { wipeEgg(); return; }
-			print('hayneko is not in the sudoers file.  This incident has been reported.', 't-err');
+			print('itnsmk is not in the sudoers file.  This incident has been reported.', 't-err');
 		}
 
 		/* sudo rm -rf /* 的完整演出 */
@@ -1465,7 +1472,7 @@
 			var script = [
 				['[sudo] password for guest: ********', 't-dim', 0],
 				['rm: descending into / ...', null, 320],
-				['rm: removed /home/hayneko .......... 1.2 GiB', null, 540],
+				['rm: removed /home/itnsmk ........... 1.2 GiB', null, 540],
 				['rm: removed /etc ................... 4.1 MiB', null, 720],
 				['rm: removed /usr ................... 1.8 GiB', null, 900],
 				['rm: removed /var/log ............... 220 MiB', null, 1080],
@@ -1707,10 +1714,10 @@
 			});
 		});
 
-		if (title) title.textContent = 'hayneko@blog: ~';
+		if (title && !title.textContent.trim()) title.textContent = 'itnsmk@blog: ~';
 
 		// 开机横幅
-		print('hayneko-sh 1.0  ·  hayneko.github.io', 't-info');
+		print('itnsmk-sh 1.0  ·  hayneko.github.io', 't-info');
 		print("type 'help' to list commands, 'Tab' to complete.", 't-dim');
 		print('');
 

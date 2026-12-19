@@ -67,19 +67,19 @@
 		"index.close": "閉じる",
 		"index.label": "目次",
 		"avatar": {
-			"tip": "Hayneko"
+			"tip": "Ichinose Miku"
 		}
 	},
 	"footer": {
 		"status": "オンライン",
 		"text": {
-			"0": "© Hayneko. 2026年1月10日 創刊。",
+			"0": "© Ichinose Miku. 2026年1月10日 創刊。",
 			"1": "明朝体で組み、ウェブに刷る。"
 		}
 	},
 	"games": {
 		"horizon": {
-			"title": "Hayneko Horizon",
+			"title": "Ichinose Horizon",
 			"desc": "黄昏のオープンワールド・レーサー。海岸スプリント、峠のヒルクライム、ドリフトが得意なクーペが、自動生成の日本海岸線を走る。",
 			"badge": "3D"
 		},
@@ -357,9 +357,9 @@
 			"sub": "入口は六つ。",
 			"title": "目次"
 		},
-		"title": "Hayneko",
+		"title": "Ichinose Miku",
 		"cover": {
-			"kicker": "Hayneko",
+			"kicker": "Ichinose Miku",
 			"issue": "第一号",
 			"cjk": "コード · 物理 · アニメーション",
 			"lede": "学生ひとり、キーボード一台、そして物理との終わらない言い争い。結果はここに置いてあります。",
@@ -509,7 +509,8 @@
 			"card": {
 				"title": "i486DX パーソナルコンピュータ",
 				"desc": "ブラウザのタブの中で丸ごと動く 80486DX。自作 BIOS と HYFS ディスク、起動可能な HY486 カーネル、VGA テキスト画面、そして書いたアセンブリをその場でアセンブル・ステップ実行できる IDE を、暗いターミナル調の独立ページに収めました。",
-				"open": "マシンを開く"
+				"open": "マシンを開く",
+				"dos": "DOS コンソール"
 			}
 		}
 	},
@@ -605,16 +606,16 @@
 		"indexHint": "Tab で補完、↑ で履歴"
 	},
 	"title": {
-		"horizon": "ヘイネコ ホライズン · Hayneko",
-		"range": "Dust Range · Hayneko",
-		"default": "Hayneko — 第一号",
-		"games": "ゲーム · Hayneko",
-		"home": "Hayneko — 第一号",
-		"lab": "ラボ · Hayneko",
-		"links": "友情リンク · Hayneko",
-		"storage": "ストレージ · Hayneko",
-		"terminal": "ターミナル · Hayneko",
-		"vm": "Arch32S VM · Hayneko"
+		"horizon": "イチノセ ホライズン · Ichinose Miku",
+		"range": "Dust Range · Ichinose Miku",
+		"default": "Ichinose Miku — 第一号",
+		"games": "ゲーム · Ichinose Miku",
+		"home": "Ichinose Miku — 第一号",
+		"lab": "ラボ · Ichinose Miku",
+		"links": "友情リンク · Ichinose Miku",
+		"storage": "ストレージ · Ichinose Miku",
+		"terminal": "ターミナル · Ichinose Miku",
+		"vm": "Arch32S VM · Ichinose Miku"
 	},
 	"boot": {
 		"sub": "コードと物理とアニメーションについての個人誌。"

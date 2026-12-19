@@ -1,5 +1,5 @@
 /**
- * views/horizon/audio.js — Web Audio engine, tyres, wind and HAYNEKO FM.
+ * views/horizon/audio.js — Web Audio engine, tyres, wind and ICHINOSE FM.
  *
  * Everything is synthesised: four oscillators and a filter for the engine,
  * looped noise for tyres and wind, and a small look-ahead sequencer for the

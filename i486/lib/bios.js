@@ -83,6 +83,35 @@ V_DAP      equ 0x0580
 V_LINEBUF  equ 0x0540
 V_LBA      equ 0x05D0
 IDBUF      equ 0x0600
+
+; --- boot user interface and the 32-bit loader (linear, DS = 0) --------------
+V_UIATTR   equ 0x0592
+V_BR0      equ 0x0593               ; frame: first row
+V_BR1      equ 0x0594               ; frame: last row
+V_BC0      equ 0x0595               ; frame: first column
+V_BC1      equ 0x0596               ; frame: last column
+V_SEL      equ 0x0597               ; highlighted row of SETUP / boot menu
+V_TICKS    equ 0x0598               ; u16 INT 1Ah stamp of a timed wait
+V_COUNT    equ 0x059A               ; u16 generic counter
+V_BOOTKEY  equ 0x059C               ; host latched boot key (machine.bootMenuKey)
+V_EDIT     equ 0x059D               ; 4 byte shadow of CMOS 40h/41h/43h/44h
+V_GDTP     equ 0x05A1               ; 6 byte lgdt operand
+V_IDTP     equ 0x05A7               ; 6 byte lidt operand (limit 0)
+V_FNAME    equ 0x05AD               ; 12 byte HYFS name for the 32-bit loader
+V_LOADSIZE equ 0x05B9               ; u32 staged image bytes
+V_LOADDEST equ 0x05BD               ; u32 entry linear address
+V_LOADESP  equ 0x05C1               ; u32 initial ESP (0 = default)
+V_LOADSEC  equ 0x05C5               ; u16 sectors still to read
+V_LOADSEG  equ 0x05C7               ; u16 stage segment
+V_SECLEFT  equ 0x05C9               ; menu countdown, seconds
+V_VALBUF   equ 0x05CA               ; 6 byte value cell of a SETUP row
+SB_BUF     equ 0x0800               ; one HYFS superblock sector
+DIR_BUF    equ 0x0A00               ; the HYFS directory, 8 sectors
+STAGE_BUF  equ 0x10000              ; staged kernel image, 192 KB maximum
+LOAD_INFO  equ 0x8F00               ; bootinfo block handed to the kernel
+LOAD_GDT   equ 0x9800               ; flat GDT (null, code 08h, data 10h)
+IMG_MAX    equ 0x30000
+
 E820BUF    equ 0x9000
 E820ENT    equ 20
 
@@ -165,24 +194,31 @@ post:
     call    vga_mode3
     call    ivt_init
     call    e820_init
-    call    disk_identify
+    call    cmos_boot_init              ; 0x40..0x44 hold the boot configuration
+    mov     cl, 0x44
+    call    cmos_read
+    cmp     al, 1
+    jne     .noident
+    call    disk_identify               ; "IDE detect" is on
+.noident:
 
-    ; -------------------------------------------------------------- greet
+    ; ------------------------------------------------------- POST and keys
     sti
-    mov     si, msg_banner - ROMBASE
-    call    print_rom
-    mov     si, msg_copy - ROMBASE
-    call    print_rom
-    mov     si, msg_cpu - ROMBASE
-    call    print_rom
-    call    print_memory
-    mov     si, msg_dev - ROMBASE
-    call    print_rom
-    call    print_disk
-    call    print_e820
-    mov     si, msg_boot - ROMBASE
-    call    print_rom
-    int     0x19
+    call    post_screen
+    call    post_wait                   ; 1.75 s, watching for DEL and F8
+    cmp     al, 1
+    je      .setup
+    cmp     al, 2
+    je      .menu
+    jmp     boot_choose
+.setup:
+    call    setup_screen                ; F10 writes CMOS, ESC keeps it
+    jmp     boot_choose
+.menu:
+    call    boot_menu                   ; F8 opened it early
+    cmp     al, 2
+    je      boot_hyn32
+    jmp     boot_hy486
 
 ; -----------------------------------------------------------------------------
 ; Program the 8259A pair: master 08h-0Fh, slave 70h-77h, IRQ0/IRQ1 unmasked.
@@ -264,23 +300,327 @@ kbc_flush:
     ret
 
 ; =============================================================================
-; POST reporting helpers
+; POST screen, CMOS SETUP and the boot menu share one small cell layer
 ; =============================================================================
+; Cells are painted either through the teletype (tt_at parks the cursor and the
+; existing print_rom/put_dec_word helpers draw from there) or through vid_put
+; when a cell has to be addressed directly, which the frames need.
+; =============================================================================
+
+; DH = row, DL = column, BL = attribute: park the teletype cursor there.
+tt_at:
+    push    ax
+    push    bx
+    push    dx
+    mov     [V_ATTR], bl
+    mov     al, dh
+    xor     ah, ah
+    mov     bx, 80
+    push    dx                          ; mul leaves DX:AX, so keep the column
+    mul     bx
+    pop     dx
+    xor     dh, dh
+    add     ax, dx
+    mov     [BDA_CUR], ax
+    call    sync_cursor
+    pop     dx
+    pop     bx
+    pop     ax
+    ret
+
+; SI = NUL-terminated ROM string, DH = row, DL = column, BL = attribute.
+line_at:
+    call    tt_at
+    jmp     print_rom
+
+; AL = character, DH = row, DL = column, BL = attribute.  Every register is kept.
+vid_put:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    di
+    push    es
+    push    si
+    mov     si, ax
+    mov     al, dh
+    xor     ah, ah
+    mov     cx, 80
+    push    dx                          ; mul leaves DX:AX, so keep the column
+    mul     cx
+    pop     dx
+    xor     dh, dh
+    add     ax, dx
+    shl     ax, 1
+    mov     di, ax
+    mov     ax, 0xB800
+    mov     es, ax
+    mov     ax, si
+    mov     [es:di], al
+    mov     [es:di+1], bl
+    pop     si
+    pop     es
+    pop     di
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; AL = fill character, BL = attribute, CX = cells, DH/DL = first cell.  The run
+; is one rep stosw because a screen full of cells is painted through here.
+vid_fill:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    di
+    push    es
+    mov     ah, bl
+    push    ax
+    mov     al, dh
+    xor     ah, ah
+    push    dx
+    mov     bx, 80
+    mul     bx
+    pop     dx
+    xor     dh, dh
+    add     ax, dx
+    shl     ax, 1
+    mov     di, ax
+    mov     ax, 0xB800
+    mov     es, ax
+    pop     ax
+    cld
+    rep     stosw
+    pop     es
+    pop     di
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; SI = NUL-terminated ROM string, DH/DL/BL as for vid_put; columns advance.
+vid_puts_at:
+    push    ax
+    push    si
+.loop:
+    mov     al, cs:[si]
+    inc     si
+    or      al, al
+    jz      .done
+    call    vid_put
+    inc     dl
+    jmp     .loop
+.done:
+    pop     si
+    pop     ax
+    ret
+
+; Double-line frame over V_BR0/V_BR1 (rows) and V_BC0/V_BC1 (columns), corners
+; included, interior blanked, all in V_UIATTR.
+box_draw:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    mov     al, [V_UIATTR]
+    mov     bl, al
+    mov     al, 0xCD
+    mov     dh, [V_BR0]
+    mov     dl, [V_BC0]
+    inc     dl
+    mov     cl, [V_BC1]
+    sub     cl, [V_BC0]
+    dec     cl
+    xor     ch, ch
+    call    vid_fill
+    mov     al, 0xCD
+    mov     dh, [V_BR1]
+    mov     dl, [V_BC0]
+    inc     dl
+    mov     cl, [V_BC1]
+    sub     cl, [V_BC0]
+    dec     cl
+    xor     ch, ch
+    call    vid_fill
+    mov     dh, [V_BR0]
+    inc     dh
+.side:
+    cmp     dh, [V_BR1]
+    jae     .corners
+    mov     al, 0xBA
+    mov     dl, [V_BC0]
+    call    vid_put
+    mov     al, 0xBA
+    mov     dl, [V_BC1]
+    call    vid_put
+    mov     al, ' '
+    mov     dl, [V_BC0]
+    inc     dl
+    mov     cl, [V_BC1]
+    sub     cl, [V_BC0]
+    dec     cl
+    xor     ch, ch
+    call    vid_fill
+    inc     dh
+    jmp     .side
+.corners:
+    mov     al, 0xC9
+    mov     dh, [V_BR0]
+    mov     dl, [V_BC0]
+    call    vid_put
+    mov     al, 0xBB
+    mov     dl, [V_BC1]
+    call    vid_put
+    mov     al, 0xC8
+    mov     dh, [V_BR1]
+    mov     dl, [V_BC0]
+    call    vid_put
+    mov     al, 0xBC
+    mov     dl, [V_BC1]
+    call    vid_put
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Separator row (0xCC ... 0xB9) across the frame at row DH.
+box_rule:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    mov     al, [V_UIATTR]
+    mov     bl, al
+    mov     al, 0xCC
+    mov     dl, [V_BC0]
+    call    vid_put
+    mov     al, 0xB9
+    mov     dl, [V_BC1]
+    call    vid_put
+    mov     al, 0xCD
+    mov     dl, [V_BC0]
+    inc     dl
+    mov     cl, [V_BC1]
+    sub     cl, [V_BC0]
+    dec     cl
+    xor     ch, ch
+    call    vid_fill
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; ---------------------------------------------------------------- POST screen
+
+post_screen:
+    call    vga_mode3
+    call    post_bar
+    call    print_memory
+    call    print_e820
+    call    print_devices
+    call    print_disk
+    call    print_prompt
+    mov     dh, 0
+    mov     dl, 0
+    mov     bl, 0x07
+    call    tt_at
+    ret
+
+post_bar:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    mov     byte [V_BR0], 0
+    mov     byte [V_BR1], 2
+    mov     byte [V_BC0], 0
+    mov     byte [V_BC1], 79
+    mov     byte [V_UIATTR], 0x07
+    call    box_draw
+    mov     si, msg_banner - ROMBASE
+    mov     dh, 1
+    mov     dl, 2
+    mov     bl, 0x70
+    call    line_at
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
 print_memory:
     push    ax
-    mov     si, msg_ram - ROMBASE
+    mov     si, msg_base - ROMBASE
+    mov     dh, 4
+    mov     dl, 2
+    mov     bl, 0x07
+    call    line_at
+    mov     ax, [BDA_MEMKB]
+    call    put_dec_word
+    mov     si, msg_base2 - ROMBASE
     call    print_rom
     call    cmos_above_kb
     call    put_dec_word
-    mov     si, msg_ram2 - ROMBASE
+    mov     si, msg_base3 - ROMBASE
     call    print_rom
+    pop     ax
+    ret
+
+print_e820:
+    push    ax
+    mov     si, msg_e820 - ROMBASE
+    mov     dh, 5
+    mov     dl, 2
+    mov     bl, 0x07
+    call    line_at
+    mov     ax, [V_E820CNT]
+    call    put_dec_word
+    mov     si, msg_e820b - ROMBASE
+    call    print_rom
+    pop     ax
+    ret
+
+; SI = ROM string, DH = row: one device table line at column 2.
+dev_line:
+    mov     dl, 2
+    mov     bl, 0x07
+    jmp     line_at
+
+print_devices:
+    push    ax
+    mov     si, msg_dev1 - ROMBASE
+    mov     dh, 7
+    call    dev_line
+    mov     si, msg_dev2 - ROMBASE
+    mov     dh, 8
+    call    dev_line
+    mov     si, msg_dev3 - ROMBASE
+    mov     dh, 9
+    call    dev_line
+    mov     si, msg_dev4 - ROMBASE
+    mov     dh, 10
+    call    dev_line
+    mov     si, msg_dev5 - ROMBASE
+    mov     dh, 11
+    call    dev_line
+    mov     si, msg_dev6 - ROMBASE
+    mov     dh, 12
+    call    dev_line
     pop     ax
     ret
 
 print_disk:
     push    ax
     mov     si, msg_disk - ROMBASE
-    call    print_rom
+    mov     dh, 14
+    mov     dl, 2
+    mov     bl, 0x07
+    call    line_at
     cmp     byte [V_DISKOK], 1
     jne     .none
     mov     si, msg_hddname - ROMBASE
@@ -310,14 +650,261 @@ print_disk:
     pop     ax
     ret
 
-print_e820:
+print_prompt:
+    mov     si, msg_prompt_post - ROMBASE
+    mov     dh, 16
+    mov     dl, 2
+    mov     bl, 0x1F
+    jmp     line_at
+
+; Al = 1 when DEL is waiting, 2 for F8, 0 otherwise.  Only those two keys are
+; consumed here, so a keystroke meant for the SETUP screen stays queued.
+boot_key:
+    push    bx
+    push    dx
+    mov     al, [V_BOOTKEY]
+    or      al, al
+    jz      .peek
+    cmp     al, 0x53
+    je      .latch_del
+    cmp     al, 0x42
+    je      .latch_f8
+    jmp     .peek
+.latch_del:
+    mov     byte [V_BOOTKEY], 0
+    mov     al, 1
+    jmp     .done
+.latch_f8:
+    mov     byte [V_BOOTKEY], 0
+    mov     al, 2
+    jmp     .done
+.peek:
+    mov     ah, 0x01
+    int     0x16
+    jz      .none
+    cmp     ah, 0x53
+    je      .take_del
+    cmp     ah, 0x42
+    je      .take_f8
+    jmp     .none
+.take_del:
+    mov     ah, 0x00
+    int     0x16
+    mov     al, 1
+    jmp     .done
+.take_f8:
+    mov     ah, 0x00
+    int     0x16
+    mov     al, 2
+    jmp     .done
+.none:
+    xor     al, al
+.done:
+    pop     dx
+    pop     bx
+    ret
+
+; Holds the POST screen for 32 ticks (1.75 s of the 18.2 Hz clock) and returns
+; what boot_key reports: 1 for DEL, 2 for F8, 0 when the window closes.
+post_wait:
+    push    bx
+    push    cx
+    push    dx
+    mov     ah, 0x00
+    int     0x1A
+    mov     [V_TICKS], dx
+.wait:
+    call    boot_key
+    or      al, al
+    jnz     .done
+    mov     ah, 0x00
+    int     0x1A
+    sub     dx, [V_TICKS]
+    cmp     dx, 32
+    jae     .timeout
+    sti
+    hlt
+    jmp     .wait
+.timeout:
+    xor     al, al
+.done:
+    pop     dx
+    pop     cx
+    pop     bx
+    ret
+
+; -------------------------------------------------------------------- CMOS ---
+
+; CL = CMOS index -> AL = byte.
+cmos_read:
+    push    dx
+    mov     al, cl
+    out     0x70, al
+    in      al, 0x71
+    pop     dx
+    ret
+
+; CL = CMOS index, AL = byte.
+cmos_write:
+    push    dx
     push    ax
-    mov     si, msg_e820 - ROMBASE
-    call    print_rom
-    mov     ax, [V_E820CNT]
-    call    put_dec_word
-    mov     si, msg_e820b - ROMBASE
-    call    print_rom
+    mov     al, cl
+    out     0x70, al
+    pop     ax
+    out     0x71, al
+    pop     dx
+    ret
+
+; A cell that reads back five zeros has never been programmed, so POST writes
+; 00/03/00/01/01 into 0x40..0x44; a byte outside its documented range is clamped
+; back to the default of that byte.
+cmos_boot_init:
+    push    ax
+    push    bx
+    push    cx
+    xor     bl, bl
+    mov     cl, 0x40
+.sum:
+    call    cmos_read
+    or      bl, al
+    inc     cl
+    cmp     cl, 0x45
+    jb      .sum
+    or      bl, bl
+    jnz     .clamp
+    mov     cl, 0x40
+    xor     al, al
+    call    cmos_write
+    mov     cl, 0x41
+    mov     al, 3
+    call    cmos_write
+    mov     cl, 0x42
+    xor     al, al
+    call    cmos_write
+    mov     cl, 0x43
+    mov     al, 1
+    call    cmos_write
+    mov     cl, 0x44
+    mov     al, 1
+    call    cmos_write
+.clamp:
+    mov     cl, 0x40
+    call    cmos_read
+    cmp     al, 2
+    jbe     .c41
+    xor     al, al
+    mov     cl, 0x40
+    call    cmos_write
+.c41:
+    mov     cl, 0x41
+    call    cmos_read
+    cmp     al, 9
+    jbe     .c42
+    mov     al, 3
+    mov     cl, 0x41
+    call    cmos_write
+.c42:
+    mov     cl, 0x42
+    call    cmos_read
+    cmp     al, 1
+    jbe     .c43
+    xor     al, al
+    mov     cl, 0x42
+    call    cmos_write
+.c43:
+    mov     cl, 0x43
+    call    cmos_read
+    cmp     al, 3
+    jbe     .c44
+    mov     al, 1
+    mov     cl, 0x43
+    call    cmos_write
+.c44:
+    mov     cl, 0x44
+    call    cmos_read
+    cmp     al, 1
+    jbe     .done
+    mov     al, 1
+    mov     cl, 0x44
+    call    cmos_write
+.done:
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; AX = scancode<<8 | ASCII of the next key.  Polls instead of blocking inside
+; INT 16h, so a key latched by the host is picked up within one timer period.
+key_next:
+.loop:
+    mov     al, [V_BOOTKEY]
+    or      al, al
+    jz      .peek
+    mov     byte [V_BOOTKEY], 0
+    mov     ah, al
+    xor     al, al
+    ret
+.peek:
+    mov     ah, 0x01
+    int     0x16
+    jnz     .take
+    sti
+    hlt
+    jmp     .loop
+.take:
+    mov     ah, 0x00
+    int     0x16
+    ret
+
+; AX = scancode<<8 | ASCII of a pending key, or 0 when none is waiting.
+key_peek:
+    push    bx
+    push    dx
+    mov     al, [V_BOOTKEY]
+    or      al, al
+    jz      .bios
+    mov     byte [V_BOOTKEY], 0
+    mov     ah, al
+    xor     al, al
+    jmp     .done
+.bios:
+    mov     ah, 0x01
+    int     0x16
+    jz      .empty
+    jmp     .done
+.empty:
+    xor     ax, ax
+.done:
+    pop     dx
+    pop     bx
+    ret
+
+; SI = NUL-terminated string in low memory (DS = 0), drawn through the teletype.
+print_ram:
+    push    ax
+    push    si
+.loop:
+    mov     al, [si]
+    inc     si
+    or      al, al
+    jz      .done
+    call    tt
+    jmp     .loop
+.done:
+    pop     si
+    pop     ax
+    ret
+
+; Copy the NUL-terminated ROM string at CS:SI to DS:DI.
+txt_copy:
+    push    ax
+.loop:
+    mov     al, cs:[si]
+    mov     [di], al
+    inc     si
+    inc     di
+    or      al, al
+    jnz     .loop
     pop     ax
     ret
 
@@ -1153,7 +1740,10 @@ int09:
     mov     al, bl
     call    translate
     or      al, al
-    jz      .done
+    jnz     .store
+    cmp     bl, 0x3B                    ; function, arrow and keypad keys
+    jb      .done
+.store:
     call    keybuf_push
     jmp     .done
 .release:
@@ -2183,6 +2773,8 @@ int15:
     je      int15_extmem
     cmp     al, 0xE8
     je      int15_e8
+    cmp     al, 0xC0
+    je      int15_boot32
     mov     ah, 0x86
     mov     byte [V_FLAGS], 1
     jmp     int15_ret
@@ -2943,28 +3535,949 @@ int21_exit:
     pop     ds
     jmp     int18
 
+
+; =============================================================================
+; CMOS SETUP
+; =============================================================================
+; The four editable bytes live in a shadow copy (V_EDIT) so ESC drops them; F10
+; writes them back to CMOS 0x40/0x41/0x43/0x44 and POST chooses again.
+setup_screen:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    call    vga_mode3
+    mov     byte [V_BR0], 1
+    mov     byte [V_BR1], 21
+    mov     byte [V_BC0], 1
+    mov     byte [V_BC1], 78
+    mov     byte [V_UIATTR], 0x07
+    call    box_draw
+    mov     dh, 3
+    call    box_rule
+    mov     dh, 19
+    call    box_rule
+    mov     si, msg_setup - ROMBASE
+    mov     dh, 2
+    mov     dl, 4
+    mov     bl, 0x70
+    call    line_at
+    mov     si, msg_setupkeys - ROMBASE
+    mov     dh, 20
+    mov     dl, 3
+    mov     bl, 0x07
+    call    line_at
+    mov     cl, 0x40
+    call    cmos_read
+    mov     [V_EDIT], al
+    mov     cl, 0x41
+    call    cmos_read
+    mov     [V_EDIT+1], al
+    mov     cl, 0x43
+    call    cmos_read
+    mov     [V_EDIT+2], al
+    mov     cl, 0x44
+    call    cmos_read
+    mov     [V_EDIT+3], al
+    mov     byte [V_SEL], 0
+    call    setup_items
+.loop:
+    call    key_next
+    cmp     ah, 0x48
+    je      .up
+    cmp     ah, 0x50
+    je      .down
+    cmp     ah, 0x44
+    je      .save
+    cmp     ah, 0x01
+    je      .cancel
+    cmp     al, 0x1B
+    je      .cancel
+    cmp     al, 0x2B
+    je      .plus
+    cmp     al, 0x2D
+    je      .minus
+    cmp     ah, 0x4E
+    je      .plus
+    cmp     ah, 0x4A
+    je      .minus
+    jmp     .loop
+.up:
+    mov     al, [V_SEL]
+    or      al, al
+    jnz     .updec
+    mov     al, 4
+.updec:
+    dec     al
+    mov     [V_SEL], al
+    call    setup_items
+    jmp     .loop
+.down:
+    mov     al, [V_SEL]
+    inc     al
+    cmp     al, 4
+    jb      .downset
+    xor     al, al
+.downset:
+    mov     [V_SEL], al
+    call    setup_items
+    jmp     .loop
+.plus:
+    mov     dh, 1
+    call    setup_change
+    call    setup_items
+    jmp     .loop
+.minus:
+    xor     dh, dh
+    call    setup_change
+    call    setup_items
+    jmp     .loop
+.save:
+    mov     al, [V_EDIT]
+    mov     cl, 0x40
+    call    cmos_write
+    mov     al, [V_EDIT+1]
+    mov     cl, 0x41
+    call    cmos_write
+    mov     al, [V_EDIT+2]
+    mov     cl, 0x43
+    call    cmos_write
+    mov     al, [V_EDIT+3]
+    mov     cl, 0x44
+    call    cmos_write
+.cancel:
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Repaints the four editable rows; the selected row is a reverse video bar.
+setup_items:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    mov     byte [V_COUNT], 0
+.next:
+    mov     al, [V_COUNT]
+    cmp     al, 4
+    jae     .done
+    mov     bl, [V_SEL]
+    mov     bh, 0x07
+    cmp     al, bl
+    jne     .attr
+    mov     bh, 0x70
+.attr:
+    mov     dh, al
+    add     dh, 5
+    mov     dl, 2
+    mov     al, ' '
+    mov     bl, bh
+    mov     cx, 76
+    call    vid_fill
+    mov     al, [V_COUNT]
+    xor     ah, ah
+    mov     cl, 4
+    shl     ax, cl
+    add     ax, item_labels - ROMBASE
+    mov     si, ax
+    mov     dh, [V_COUNT]
+    add     dh, 5
+    mov     dl, 4
+    call    vid_puts_at
+    call    setup_value_text
+    mov     si, V_VALBUF
+    mov     dh, [V_COUNT]
+    add     dh, 5
+    mov     dl, 22
+    mov     bl, bh
+    call    tt_at
+    mov     si, V_VALBUF
+    call    print_ram
+    inc     byte [V_COUNT]
+    jmp     .next
+.done:
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Builds the value cell of item [V_COUNT] as a NUL-terminated string in V_VALBUF.
+setup_value_text:
+    push    ax
+    push    cx
+    push    si
+    push    di
+    mov     al, [V_COUNT]
+    cmp     al, 0
+    je      .boot
+    cmp     al, 1
+    je      .timeout
+    cmp     al, 2
+    je      .speed
+    mov     al, [V_EDIT+3]
+    or      al, al
+    jz      .ideoff
+    mov     si, txt_on - ROMBASE
+    jmp     .copy
+.ideoff:
+    mov     si, txt_off - ROMBASE
+    jmp     .copy
+.boot:
+    mov     al, [V_EDIT]
+    xor     ah, ah
+    cmp     al, 2
+    jbe     .bootrow
+    xor     al, al
+.bootrow:
+    mov     cl, 6
+    mul     cl
+    add     ax, boot_names - ROMBASE
+    mov     si, ax
+    jmp     .copy
+.timeout:
+    mov     al, [V_EDIT+1]
+    cmp     al, 9
+    jbe     .timeok
+    mov     al, 9
+.timeok:
+    add     al, '0'
+    mov     [V_VALBUF], al
+    mov     byte [V_VALBUF+1], ' '
+    mov     byte [V_VALBUF+2], 's'
+    mov     byte [V_VALBUF+3], 0
+    jmp     .done
+.speed:
+    mov     al, [V_EDIT+2]
+    cmp     al, 3
+    jbe     .speedok
+    mov     al, 3
+.speedok:
+    add     al, '0'
+    mov     [V_VALBUF], al
+    mov     byte [V_VALBUF+1], 0
+    jmp     .done
+.copy:
+    mov     di, V_VALBUF
+    call    txt_copy
+.done:
+    pop     di
+    pop     si
+    pop     cx
+    pop     ax
+    ret
+
+; DH = 1 steps the selected value up, DH = 0 steps it down; the value folds at
+; the ends of its range.
+setup_change:
+    push    ax
+    push    bx
+    push    cx
+    mov     bl, [V_SEL]
+    xor     bh, bh
+    mov     cl, cs:[item_max - ROMBASE + bx]
+    mov     al, [V_EDIT+bx]
+    or      dh, dh
+    jz      .down
+    inc     al
+    cmp     al, cl
+    jbe     .store
+    xor     al, al
+    jmp     .store
+.down:
+    or      al, al
+    jz      .wrap
+    dec     al
+    jmp     .store
+.wrap:
+    mov     al, cl
+.store:
+    mov     [V_EDIT+bx], al
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; =============================================================================
+; Boot menu
+; =============================================================================
+; Returns AL = 1 for the HY486 16-bit path or 2 for the HYN32 kernel.
+boot_menu:
+    push    bx
+    push    cx
+    push    dx
+    call    menu_screen
+    cmp     byte [V_SECLEFT], 0         ; a zero timeout skips the countdown
+    je      .timeout
+    mov     ah, 0x00
+    int     0x1A
+    mov     [V_TICKS], dx
+.loop:
+    call    key_peek
+    or      ax, ax
+    jnz     .key
+    mov     ah, 0x00
+    int     0x1A
+    mov     ax, dx
+    sub     ax, [V_TICKS]
+    cmp     ax, 18                      ; one second of the 18.2 Hz clock
+    jb      .idle
+    mov     [V_TICKS], dx
+    dec     byte [V_SECLEFT]
+    jz      .timeout
+    call    menu_count
+    jmp     .loop
+.idle:
+    sti
+    hlt
+    jmp     .loop
+.timeout:
+    mov     al, 1                       ; the countdown ends on the default entry
+    jmp     .out
+.key:
+    cmp     ah, 0x48
+    je      .up
+    cmp     ah, 0x50
+    je      .down
+    cmp     al, '1'
+    je      .one
+    cmp     al, '2'
+    je      .two
+    cmp     ah, 0x02
+    je      .one
+    cmp     ah, 0x03
+    je      .two
+    cmp     al, 0x1B
+    je      .escape
+    cmp     al, 0x0D
+    je      .enter
+    cmp     ah, 0x1C
+    je      .enter
+    jmp     .loop
+.up:
+    mov     byte [V_SEL], 1
+    call    menu_items
+    jmp     .loop
+.down:
+    mov     byte [V_SEL], 2
+    call    menu_items
+    jmp     .loop
+.one:
+    mov     al, 1
+    jmp     .out
+.two:
+    mov     al, 2
+    jmp     .out
+.escape:
+    mov     al, 1                       ; ESC takes the configured default
+    jmp     .out
+.enter:
+    mov     al, [V_SEL]
+.out:
+    pop     dx
+    pop     cx
+    pop     bx
+    ret
+
+menu_screen:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    call    vga_mode3
+    mov     byte [V_BR0], 6
+    mov     byte [V_BR1], 14
+    mov     byte [V_BC0], 8
+    mov     byte [V_BC1], 71
+    mov     byte [V_UIATTR], 0x07
+    call    box_draw
+    mov     dh, 8
+    call    box_rule
+    mov     dh, 11
+    call    box_rule
+    mov     si, msg_menu - ROMBASE
+    mov     dh, 7
+    mov     dl, 10
+    mov     bl, 0x70
+    call    line_at
+    mov     si, msg_menudef - ROMBASE
+    mov     dh, 12
+    mov     dl, 10
+    mov     bl, 0x07
+    call    line_at
+    mov     si, msg_menukeys - ROMBASE
+    mov     dh, 13
+    mov     dl, 10
+    mov     bl, 0x07
+    call    line_at
+    mov     byte [V_SEL], 1
+    call    menu_items
+    mov     cl, 0x41
+    call    cmos_read
+    cmp     al, 9
+    jbe     .secok
+    mov     al, 3
+.secok:
+    mov     [V_SECLEFT], al
+    call    menu_count
+    mov     dh, 0
+    mov     dl, 0
+    mov     bl, 0x07
+    call    tt_at
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Repaints the two target rows; the selected one is drawn in reverse video.
+menu_items:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    mov     bl, 0x07
+    cmp     byte [V_SEL], 1
+    jne     .row1attr
+    mov     bl, 0x70
+.row1attr:
+    mov     al, ' '
+    mov     dh, 9
+    mov     dl, 10
+    mov     cx, 60
+    call    vid_fill
+    mov     si, msg_item1 - ROMBASE
+    mov     dh, 9
+    mov     dl, 12
+    call    vid_puts_at
+    mov     bl, 0x07
+    cmp     byte [V_SEL], 2
+    jne     .row2attr
+    mov     bl, 0x70
+.row2attr:
+    mov     al, ' '
+    mov     dh, 10
+    mov     dl, 10
+    mov     cx, 60
+    call    vid_fill
+    mov     si, msg_item2 - ROMBASE
+    mov     dh, 10
+    mov     dl, 12
+    call    vid_puts_at
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Repaints the countdown cell from V_SECLEFT.
+menu_count:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    mov     si, msg_count - ROMBASE
+    mov     dh, 12
+    mov     dl, 40
+    mov     bl, 0x0F
+    call    line_at
+    mov     al, [V_SECLEFT]
+    add     al, '0'
+    call    tt
+    mov     si, msg_secs - ROMBASE
+    call    print_rom
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; =============================================================================
+; Boot target selection
+; =============================================================================
+boot_choose:
+    mov     cl, 0x40
+    call    cmos_read
+    cmp     al, 2
+    je      boot_hyn32
+    cmp     al, 1
+    je      boot_hy486
+    mov     cl, 0x42
+    call    cmos_read
+    cmp     al, 1
+    je      boot_hy486                  ; fast boot, AUTO resolves to HY486
+    call    boot_menu
+    cmp     al, 2
+    je      boot_hyn32
+
+boot_hy486:
+    mov     dh, 18
+    mov     dl, 2
+    mov     bl, 0x07
+    call    tt_at
+    mov     si, msg_booting - ROMBASE
+    call    print_rom
+    int     0x19
+
+boot_hyn32:
+    call    boot32_stage
+    mov     si, V_FNAME
+    call    hy32_load
+    cmp     al, 2
+    je      .nofile
+    cmp     al, 3
+    je      .badxfer
+    mov     si, msg_err1 - ROMBASE
+    jmp     .report
+.nofile:
+    mov     si, msg_err2 - ROMBASE
+    jmp     .report
+.badxfer:
+    mov     si, msg_err3 - ROMBASE
+.report:
+    mov     dh, 18
+    mov     dl, 2
+    mov     bl, 0x0F
+    call    tt_at
+    call    print_rom
+    jmp     int18
+
+; Loader inputs for the built-in HYN32 target.
+boot32_stage:
+    push    ax
+    push    cx
+    push    si
+    push    di
+    push    es
+    xor     ax, ax
+    mov     es, ax
+    mov     di, V_FNAME
+    mov     si, name_hyn32 - ROMBASE
+    mov     cx, 6
+    cs rep movsw
+    mov     dword [V_LOADDEST], 0x00100000
+    mov     dword [V_LOADESP], 0
+    pop     es
+    pop     di
+    pop     si
+    pop     cx
+    pop     ax
+    ret
+
+; =============================================================================
+; 32-bit HYFS loader and the INT 15h trampoline (KERNEL-CONTRACT 2.2)
+; =============================================================================
+; INT 15h AH=C0h: DS:SI = 12-byte name, EBX = destination linear address,
+; EBP = initial ESP.  Never returns on success.  On failure AL = 1 (no HYFS),
+; 2 (no such file) or 3 (transfer error), CF set, still in real mode.
+int15_boot32:
+    mov     dword [V_LOADDEST], ebx
+    mov     dword [V_LOADESP], ebp
+    mov     bp, sp
+    mov     ax, [bp]                    ; the caller's DS, first word on the stack
+    mov     bx, ds
+    mov     ds, ax
+    push    es
+    xor     ax, ax
+    mov     es, ax
+    mov     di, V_FNAME
+    mov     cx, 6
+    cld
+    rep     movsw                       ; 12 name bytes into low memory
+    pop     es
+    mov     ds, bx
+    call    hy32_normalize
+    mov     si, V_FNAME
+    call    hy32_load
+    mov     byte [V_FLAGS], 1
+    jmp     int15_ret
+
+; Upper-cases [V_FNAME] in place and turns the space padding into NUL padding,
+; so a caller may hand over either spelling.
+hy32_normalize:
+    push    ax
+    push    cx
+    push    di
+    mov     di, V_FNAME
+    mov     cx, 12
+.loop:
+    mov     al, [di]
+    cmp     al, 0x20
+    ja      .upper
+    xor     al, al
+    jmp     .store
+.upper:
+    call    up_al
+.store:
+    mov     [di], al
+    inc     di
+    dec     cx
+    jnz     .loop
+    pop     di
+    pop     cx
+    pop     ax
+    ret
+
+; AL = upper case of AL when it is an ASCII lower case letter.
+up_al:
+    cmp     al, 'a'
+    jb      .done
+    cmp     al, 'z'
+    ja      .done
+    sub     al, 32
+.done:
+    ret
+
+; CF = 1 when the 12-byte directory name at DS:SI matches [V_FNAME]; both sides
+; compare case-insensitively and stop at the first NUL.
+name_eq:
+    push    ax
+    push    bx
+    push    cx
+    push    si
+    push    di
+    mov     di, V_FNAME
+    mov     cx, 12
+.loop:
+    mov     al, [si]
+    call    up_al
+    mov     bl, al
+    mov     al, [di]
+    call    up_al
+    cmp     al, bl
+    jne     .no
+    or      bl, bl
+    jz      .yes
+    inc     si
+    inc     di
+    dec     cx
+    jnz     .loop
+.yes:
+    stc
+    jmp     .out
+.no:
+    clc
+.out:
+    pop     di
+    pop     si
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; CX = sector count, ES:DI = buffer, [V_LBA] = first sector.  Leaves [V_LBA] on
+; the sector after the transfer.  CF = 1 on a disk error.
+hyfs_read:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    push    di
+    push    es
+    mov     byte [V_DAP], 0x10
+    mov     word [V_DAP+1], 0
+    mov     [V_DAP+2], cx
+    mov     [V_DAP+4], di
+    mov     ax, es
+    mov     [V_DAP+6], ax
+    mov     ax, [V_LBA]
+    mov     [V_DAP+8], ax
+    mov     ax, [V_LBA+2]
+    mov     [V_DAP+10], ax
+    mov     word [V_DAP+12], 0
+    mov     word [V_DAP+14], 0
+    mov     ax, [V_LBA]
+    add     ax, cx
+    mov     [V_LBA], ax
+    mov     ax, [V_LBA+2]
+    adc     ax, 0
+    mov     [V_LBA+2], ax
+    mov     si, V_DAP
+    mov     dl, 0x80
+    mov     ah, 0x42
+    int     0x13
+    pop     es
+    pop     di
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; DS = 0, [V_FNAME] = name, [V_LOADDEST] / [V_LOADESP] = entry state.
+; Returns AL = 1 (no HYFS), 2 (no such file) or 3 (transfer error).
+hy32_load:
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    push    di
+    push    es
+    mov     dword [V_LBA], 1
+    mov     cx, 1
+    xor     ax, ax
+    mov     es, ax
+    mov     di, SB_BUF
+    call    hyfs_read
+    jc      .nohyfs
+    cmp     word [SB_BUF], 0x5948       ; "HY"
+    jne     .nohyfs
+    cmp     word [SB_BUF+2], 0x5346     ; "FS"
+    jne     .nohyfs
+    mov     eax, [SB_BUF+0x10]          ; directory start sector
+    mov     [V_LBA], eax
+    mov     cx, [SB_BUF+0x14]           ; directory sectors
+    or      cx, cx
+    jz      .nohyfs
+    cmp     cx, 8
+    jbe     .dirok
+    mov     cx, 8
+.dirok:
+    xor     ax, ax
+    mov     es, ax
+    mov     di, DIR_BUF
+    call    hyfs_read
+    jc      .badsize
+    mov     ax, cx
+    mov     cl, 9
+    shl     ax, cl
+    add     ax, DIR_BUF
+    mov     [V_COUNT], ax
+    mov     si, DIR_BUF
+.scan:
+    cmp     si, [V_COUNT]
+    jae     .nofile
+    cmp     byte [si], 0
+    je      .skip
+    call    name_eq
+    jc      .found
+.skip:
+    add     si, 32
+    jmp     .scan
+.nofile:
+    mov     al, 2
+    jmp     .fail
+.found:
+    mov     eax, [si+0x0C]              ; first cluster
+    mov     edx, [si+0x10]              ; size
+    or      edx, edx
+    jz      .badsize
+    cmp     edx, IMG_MAX
+    ja      .badsize
+    mov     [V_LOADSIZE], edx
+    shl     eax, 2                      ; cluster -> first sector
+    mov     [V_LBA], eax
+    mov     eax, edx
+    add     eax, 511
+    shr     eax, 9
+    mov     [V_LOADSEC], ax
+    mov     word [V_LOADSEG], 0x1000
+.read:
+    mov     cx, [V_LOADSEC]
+    or      cx, cx
+    jz      .loaded
+    cmp     cx, 32
+    jbe     .chunk
+    mov     cx, 32
+.chunk:
+    mov     ax, [V_LOADSEG]
+    mov     es, ax
+    xor     di, di
+    call    hyfs_read
+    jc      .badsize
+    mov     ax, [V_LOADSEG]
+    add     ax, 0x400
+    mov     [V_LOADSEG], ax
+    sub     [V_LOADSEC], cx
+    jmp     .read
+.loaded:
+    call    hy32_prepare
+    cli
+    mov     eax, 0x00000011             ; PE on, CD/NW/ET as the contract wants
+    mov     cr0, eax
+    db      0x66, 0xEA                  ; jmp dword 0x08:hy32_pm
+    dd      hy32_pm
+    dw      0x08
+.nohyfs:
+    mov     al, 1
+    jmp     .fail
+.badsize:
+    mov     al, 3
+.fail:
+    pop     es
+    pop     di
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    ret
+
+; Fills the bootinfo block at 0x8F00, copies the flat GDT to 0x9800 and loads
+; GDTR/IDTR; interrupts are still enabled here and CLI follows.
+hy32_prepare:
+    push    ax
+    push    cx
+    push    si
+    push    di
+    push    es
+    mov     word [LOAD_INFO+0x00], 0x5948     ; 'H','Y'
+    mov     word [LOAD_INFO+0x02], 0x314E     ; 'N','1'
+    mov     dword [LOAD_INFO+0x04], 1         ; version
+    mov     eax, [V_LOADDEST]
+    mov     [LOAD_INFO+0x08], eax
+    mov     eax, [V_LOADESP]
+    or      eax, eax
+    jnz     .esp
+    mov     eax, 0x0009F000
+.esp:
+    mov     [LOAD_INFO+0x0C], eax
+    mov     dword [LOAD_INFO+0x10], 0x80      ; boot drive
+    mov     dword [LOAD_INFO+0x14], 640       ; conventional KB
+    movzx   eax, word [V_E820CNT]
+    mov     [LOAD_INFO+0x18], eax
+    mov     dword [LOAD_INFO+0x1C], 0x00009000
+    mov     dword [LOAD_INFO+0x20], 2         ; boot target: HYN32
+    movzx   eax, byte [V_WMODE]
+    mov     [LOAD_INFO+0x24], eax
+    mov     dword [LOAD_INFO+0x28], 0x0200    ; BIOS v2.00
+    mov     eax, [V_LOADSIZE]
+    mov     [LOAD_INFO+0x2C], eax
+    xor     ax, ax
+    mov     es, ax
+    mov     si, flat_gdt - ROMBASE
+    mov     di, LOAD_GDT
+    mov     cx, 12
+    cs rep movsw
+    mov     word [V_GDTP], 0x17
+    mov     dword [V_GDTP+2], LOAD_GDT
+    lgdt    [V_GDTP]
+    mov     word [V_IDTP], 0                  ; the kernel installs its own IDT
+    mov     dword [V_IDTP+2], 0
+    lidt    [V_IDTP]
+    in      al, 0x92
+    or      al, 0x02
+    and     al, 0xFE
+    out     0x92, al
+    pop     es
+    pop     di
+    pop     si
+    pop     cx
+    pop     ax
+    ret
+
+; Null, flat 32-bit code at 0x08 and flat 32-bit data at 0x10: the same table
+; machine._writeFlatGdt installs for a hand-built protected mode program.
+flat_gdt:
+    dd 0x00000000
+    dd 0x00000000
+    dd 0x0000FFFF
+    dd 0x00CF9A00
+    dd 0x0000FFFF
+    dd 0x00CF9200
+
+bits 32
+; Reached by the far jump above: selector 0x08 is flat, so EIP is the physical
+; address of this code inside the ROM.
+hy32_pm:
+    mov     ax, 0x10
+    mov     ds, ax
+    mov     es, ax
+    mov     fs, ax
+    mov     gs, ax
+    mov     ss, ax
+    mov     esi, STAGE_BUF
+    mov     edi, [LOAD_INFO+0x08]
+    mov     ecx, [LOAD_INFO+0x2C]
+    add     ecx, 3
+    shr     ecx, 2
+    cld
+    rep     movsd
+    mov     esp, [LOAD_INFO+0x0C]
+    mov     ebx, LOAD_INFO
+    mov     ecx, 0x00000080
+    xor     eax, eax
+    xor     edx, edx
+    xor     esi, esi
+    xor     edi, edi
+    xor     ebp, ebp
+    push    dword 2                     ; IF=0, everything else clear
+    popfd
+    jmp     dword [LOAD_INFO+0x08]
+bits 16
+
 ; @@SERVICES@@
 
 ; =============================================================================
 ; Data
 ; =============================================================================
-msg_banner:  db "HY486 BIOS v1.00  i486DX PC", 13, 10, 0
-msg_copy:    db "(C) 2026 HY486 project - self-written 64K ROM", 13, 10, 0
-msg_cpu:     db "CPU: i486DX 32-bit, FPU present, A20 on", 13, 10, 0
-msg_ram:     db "Memory: 640K base + ", 0
-msg_ram2:    db "K above 1 MB", 13, 10, 0
-msg_dev:     db "Devices: 8259A 8254 8042 CMOS VGA ATA-PIO 16550", 13, 10, 0
+msg_banner:  db " HY486 BIOS v2.00  (C) HYN-labs", 0
+msg_base:    db "Base memory ", 0
+msg_base2:   db " KB, extended ", 0
+msg_base3:   db " KB", 0
+msg_e820:    db "E820 map ", 0
+msg_e820b:   db " entries at 0x9000, EBDA 0x9F00", 0
+msg_dev1:    db "8259A PIC ......... OK", 0
+msg_dev2:    db "8254 PIT .......... OK", 0
+msg_dev3:    db "8042 KBD .......... OK", 0
+msg_dev4:    db "CMOS RTC .......... OK", 0
+msg_dev5:    db "VGA text .......... OK", 0
+msg_dev6:    db "ATA PIO ........... OK", 0
 msg_disk:    db "Disk 80h: ", 0
 msg_hddname: db "HYN486 HDD ", 0
 msg_cyl:     db " cyl ", 0
 msg_heads:   db " heads ", 0
 msg_spt:     db " spt ", 0
-msg_sect:    db " sectors", 13, 10, 0
-msg_none:    db "no drive attached", 13, 10, 0
-msg_e820:    db "E820 map: ", 0
-msg_e820b:   db " entries at 0x9000, EBDA 0x9F00", 13, 10, 0
-msg_boot:    db "Booting from drive 80h...", 13, 10, 0
+msg_sect:    db " sectors", 0
+msg_none:    db "no drive attached", 0
+msg_prompt_post: db "Press DEL for SETUP   Press F8 for BOOT MENU", 0
+msg_booting: db "Booting HY486 16-bit shell ...", 13, 10, 0
 msg_noboot:  db "No bootable disk in drive 80h", 13, 10, 0
+
+; ---- SETUP -----------------------------------------------------------------
+msg_setup:   db "HY486 BIOS SETUP  -  CMOS CONFIGURATION", 0
+msg_setupkeys: db "Up/Down  select    +/-  change    F10  save & exit    Esc  cancel", 0
+item_labels:
+    db "Boot order     ", 0
+    db "Menu timeout   ", 0
+    db "CPU speed class", 0
+    db "IDE detect     ", 0
+item_max:
+    db 2, 9, 3, 1
+boot_names:
+    db "AUTO ", 0
+    db "HY486", 0
+    db "HYN32", 0
+txt_on:      db "ON", 0
+txt_off:     db "OFF", 0
+
+; ---- boot menu -------------------------------------------------------------
+msg_menu:    db "HY486 BOOT MENU", 0
+msg_item1:   db "[1] HY486 16-bit shell", 0
+msg_item2:   db "[2] HYN32 32-bit microkernel", 0
+msg_menudef: db "Default: HY486 16-bit shell", 0
+msg_menukeys: db "Up/Down  Enter  1/2  Esc default", 0
+msg_count:   db "Booting in ", 0
+msg_secs:    db " s", 0
+
+; ---- 32-bit loader ---------------------------------------------------------
+name_hyn32:  db "HYN32.SYS", 0, 0, 0
+msg_err1:    db "HYN32: no HYFS volume on drive 80h", 0
+msg_err2:    db "HYN32: HYN32.SYS not found in HYFS", 0
+msg_err3:    db "HYN32: image load failed", 0
 msg_monitor: db 13, 10, "HY486 ROM monitor. Type 'help' for commands.", 13, 10, 0
 msg_prompt:  db "romon> ", 0
 msg_help:    db "commands: help mem dump boot reboot ticks", 13, 10, 0

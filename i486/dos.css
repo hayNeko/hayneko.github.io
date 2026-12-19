@@ -1,0 +1,528 @@
+/* ============================================================================
+   dos.css — the standalone DOS console page (i486/dos.html), self-contained.
+   ----------------------------------------------------------------------------
+   01 tokens            07 log
+   02 reset / base      08 how to use
+   03 page head         09 footer / noscript
+   04 console frame     10 responsive
+   05 text screen       11 a11y / motion
+   06 plate + controls
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- 01 tokens */
+
+:root {
+  color-scheme: dark;
+  --bg: #05060a;
+  --bg-deep: #000000;
+  --panel: #0a0c12;
+  --panel-2: #0d1017;
+  --line: #171d29;
+  --line-strong: #27303f;
+  --line-faint: #10141c;
+  --fg: #d6deea;
+  --fg-dim: #8b97a9;
+  --fg-faint: #5a6377;
+  --green: #7dfa9a;
+  --amber: #f2c14e;
+  --red: #ff5f56;
+  --cyan: #7fd7ff;
+  --cpr: #0000aa;
+  --cpr-deep: #000044;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Courier New", monospace;
+  --radius: 3px;
+}
+
+/* ----------------------------------------------------------- 02 reset/base */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 460px at 50% -10%, rgba(0, 0, 170, 0.32), transparent 72%),
+    radial-gradient(700px 320px at 50% 108%, rgba(0, 0, 120, 0.22), transparent 70%);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: rgba(0, 0, 170, 0.55); color: #fff; }
+
+h1, h2, h3, p, dl, dt, dd, pre, ol, ul { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
+
+kbd, code {
+  font-family: var(--mono);
+  font-size: 0.94em;
+  padding: 0 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: #04060a;
+  color: #cfe0ff;
+}
+
+a { color: var(--cyan); }
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: 6px 10px;
+  background: var(--amber);
+  color: var(--bg-deep);
+  font-size: 11px;
+  text-decoration: none;
+}
+.skip-link:focus { left: 8px; top: 8px; }
+
+.wrap {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 20px 32px;
+}
+
+/* ------------------------------------------------------------- 03 page head */
+
+.page-head {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.folio {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.folio__no { color: var(--amber); }
+.folio__rule {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 46px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.page-head__title {
+  margin: 8px 0 6px;
+  font-size: clamp(19px, 3.2vw, 27px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #eef3fb;
+}
+
+.page-head__sub {
+  max-width: 88ch;
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.section { margin-top: 18px; }
+
+/* --------------------------------------------------------- 04 console frame */
+
+.dos-frame {
+  position: relative;
+  padding: clamp(7px, 1.3vw, 16px);
+  background:
+    linear-gradient(180deg, #13161e, #080a0f 62%, #05070b);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px #000,
+    0 22px 48px rgba(0, 0, 0, 0.62);
+  display: grid;
+  place-items: center;
+}
+
+.dos-screen {
+  --dos-fs: clamp(3.2px, calc((100vw - 96px) / 49), 17px);
+  position: relative;
+  z-index: 1;
+  width: min(100%, calc(80ch + 1px));
+  padding: 0;
+  overflow: hidden;
+  background: #000;
+  color: #aaaaaa;
+  font-family: var(--mono);
+  font-size: var(--dos-fs);
+  line-height: 1.2;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px #0c1a44,
+    0 0 34px rgba(0, 0, 170, 0.36),
+    inset 0 0 40px rgba(0, 0, 0, 0.8);
+}
+
+.dos-row {
+  height: 1.2em;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.dos-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.28) 0,
+    rgba(0, 0, 0, 0.28) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.55;
+}
+
+.dos-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 3px;
+  background:
+    radial-gradient(120% 90% at 50% 46%, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.dos-off {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 14px;
+  background: radial-gradient(circle at 50% 42%, rgba(0, 0, 60, 0.55), rgba(0, 0, 0, 0.92));
+  font-family: var(--mono);
+  color: #6d7b96;
+}
+.dos-off[hidden] { display: none; }
+
+.dos-off__title {
+  font-size: clamp(13px, 2.6vw, 21px);
+  letter-spacing: 0.42em;
+  color: #6f86c8;
+  text-transform: uppercase;
+  text-shadow: 0 0 16px rgba(90, 120, 255, 0.45);
+}
+
+.dos-off__hint {
+  font-size: clamp(8px, 1.3vw, 11.5px);
+  letter-spacing: 0.06em;
+  line-height: 1.75;
+}
+
+/* ---------------------------------------------------------- 05 text screen */
+
+/* CGA/VGA text palette. The renderer emits fgN/bgN per attribute run, so the
+   colours below are the only place a palette value lives on the page. */
+.fg0 { color: #000000; } .fg1 { color: #0000aa; } .fg2 { color: #00aa00; } .fg3 { color: #00aaaa; }
+.fg4 { color: #aa0000; } .fg5 { color: #aa00aa; } .fg6 { color: #aa5500; } .fg7 { color: #aaaaaa; }
+.fg8 { color: #555555; } .fg9 { color: #5555ff; } .fg10 { color: #55ff55; } .fg11 { color: #55ffff; }
+.fg12 { color: #ff5555; } .fg13 { color: #ff55ff; } .fg14 { color: #ffff55; } .fg15 { color: #ffffff; }
+
+.bg0 { background: #000000; } .bg1 { background: #0000aa; } .bg2 { background: #00aa00; } .bg3 { background: #00aaaa; }
+.bg4 { background: #aa0000; } .bg5 { background: #aa00aa; } .bg6 { background: #aa5500; } .bg7 { background: #aaaaaa; }
+.bg8 { background: #555555; } .bg9 { background: #5555ff; } .bg10 { background: #55ff55; } .bg11 { background: #55ffff; }
+.bg12 { background: #ff5555; } .bg13 { background: #ff55ff; } .bg14 { background: #ffff55; } .bg15 { background: #ffffff; }
+
+/* ------------------------------------------------------ 06 plate/controls */
+
+.dos-plate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 4px 0;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.dos-plate__brand { color: #9fb4e8; letter-spacing: 0.3em; }
+.dos-plate__spec { color: var(--fg-faint); }
+.dos-plate__meta { margin-left: auto; color: #46506a; }
+
+.dos-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 10px;
+  padding: 11px 12px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dos-bar__group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.dos-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  font-family: inherit;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c7d1e0;
+  background: linear-gradient(180deg, #161a23, #0b0e14);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.dos-btn:hover { color: #fff; border-color: #3a4a68; }
+.dos-btn:active { transform: translateY(1px); }
+.dos-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.dos-btn--accent {
+  color: #d8e4ff;
+  background: linear-gradient(180deg, #14244c, #0a1024);
+  border-color: #2b4a8f;
+}
+
+.dos-btn__led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 9px rgba(125, 250, 154, 0.85);
+  animation: dos-led 2.4s ease-in-out infinite;
+}
+
+@keyframes dos-led {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.dos-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  color: var(--fg-dim);
+}
+
+.dos-field__k {
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+
+.dos-field__u { color: #7f8ca3; font-size: 11px; min-width: 14ch; white-space: nowrap; }
+
+.dos-select,
+.dos-input {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--fg);
+  background: #04060a;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 5px 6px;
+}
+.dos-select:focus-visible,
+.dos-input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+/* 7 digits ("2000000") plus 6px padding on both sides plus the spinner a number
+   input draws — a bare ch width clips the value to "40000". */
+.dos-input { width: calc(10ch + 20px); }
+
+.dos-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.dos-check input { accent-color: #3d6bff; width: 13px; height: 13px; margin: 0; }
+
+.dos-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-left: auto;
+  font-size: 11px;
+}
+.dos-state__cell { display: flex; align-items: baseline; gap: 6px; }
+.dos-state dt {
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: var(--fg-faint);
+}
+.dos-state dd { color: #dbe4f3; }
+
+.dos-pill {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+}
+.dos-pill[data-kind="ok"] { color: var(--green); border-color: #2f6f45; }
+.dos-pill[data-kind="busy"] { color: var(--amber); border-color: #6b5a23; }
+.dos-pill[data-kind="bad"] { color: var(--red); border-color: #6d2b28; }
+.dos-pill[data-kind="off"] { color: #6a7387; border-color: var(--line); }
+
+/* ------------------------------------------------------------------ 07 log */
+
+.dos-log {
+  max-height: 208px;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 9px 11px;
+  background: #04060a;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.62;
+  color: #7f8ca3;
+  white-space: pre-wrap;
+  word-break: break-word;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.dos-log::-webkit-scrollbar { width: 9px; }
+.dos-log::-webkit-scrollbar-thumb { background: var(--line-strong); }
+
+/* ------------------------------------------------------------ 08 how to use */
+
+.dos-help {
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.dos-help__sum {
+  padding: 10px 12px;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.dos-help__sum:hover { color: var(--fg); }
+
+.dos-help__body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 18px;
+  padding: 0 12px 12px;
+}
+
+.dos-help__title {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--amber);
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.dos-help__list { margin-top: 7px; font-size: 11.5px; }
+.dos-help__list > div {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 0;
+}
+.dos-help__list dt { color: #cfe0ff; }
+.dos-help__list dd { color: var(--fg-dim); }
+
+.dos-help__foot {
+  grid-column: 1 / -1;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-faint);
+  font-size: 11.5px;
+  color: var(--fg-faint);
+}
+.dos-help__link { color: var(--cyan); text-decoration: none; }
+.dos-help__link:hover { text-decoration: underline; }
+
+/* -------------------------------------------------------- 09 footer/noscript */
+
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.site-foot__meta { margin-left: auto; color: #3f4759; }
+
+.noscript {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #6b5a23;
+  border-radius: var(--radius);
+  background: rgba(242, 193, 78, 0.08);
+  color: var(--amber);
+  font-size: 11.5px;
+}
+
+/* ---------------------------------------------------------- 10 responsive */
+
+@media (max-width: 1100px) {
+  .dos-help__body { grid-template-columns: minmax(0, 1fr); }
+  .dos-state { margin-left: 0; }
+  .dos-plate__meta { margin-left: 0; }
+}
+
+@media (max-width: 720px) {
+  .dos-bar { gap: 9px 12px; }
+  .dos-bar__group { width: 100%; }
+  .dos-bar__group:first-child .dos-btn { flex: 1 1 auto; justify-content: center; }
+  .dos-state { width: 100%; justify-content: space-between; }
+  .dos-help__list > div { grid-template-columns: 7em minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .wrap { padding: 14px 10px 24px; }
+  .page-head__sub { font-size: 12px; }
+  .dos-screen { --dos-fs: clamp(3px, calc((100vw - 56px) / 49), 12px); }
+  .dos-plate__spec { display: none; }
+  .dos-input { width: calc(9ch + 20px); }
+  .dos-log { font-size: 10.5px; max-height: 170px; }
+}
+
+/* --------------------------------------------------------- 11 a11y / motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .dos-btn__led { animation: none; }
+  .dos-btn:active { transform: none; }
+}

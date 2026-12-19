@@ -834,7 +834,7 @@
 		ctx.fillStyle = accent;
 		ctx.font = '700 76px Bahnschrift, Arial Narrow, sans-serif';
 		ctx.textAlign = 'center';
-		ctx.fillText('HAYNEKO', 0, 6);
+		ctx.fillText('ICHINOSE', 0, 6);
 		ctx.font = '400 20px Consolas, monospace';
 		ctx.fillText('FREIGHT UNIT / 22', 0, 40);
 		ctx.restore();

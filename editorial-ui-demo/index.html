@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="bordeaux">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="color-scheme" content="light dark">
+	<title>Ichinose Miku — Editorial Issue No. 01 · UI Style &amp; Interactive Specimen</title>
+	<link rel="icon" href="assets/avatar-miku.jpg">
+
+	<link rel="stylesheet" href="styles/tokens.css">
+	<link rel="stylesheet" href="styles/backdrop.css">
+	<link rel="stylesheet" href="styles/layout.css">
+	<link rel="stylesheet" href="styles/components.css">
+
+	<script src="scripts/smear-engine.js" defer></script>
+	<script src="scripts/app.js" defer></script>
+</head>
+<body>
+	<!-- =====================================================================
+	     背景视觉层: 瑞士 12 栏网格 + 四色交错叠印斜向色带 + 精密平面几何图形
+	     =================================================================== -->
+	<div class="editorial-backdrop" aria-hidden="true">
+		<div class="backdrop__grid" id="backdrop-grid"></div>
+
+		<!-- 一个叠着一个的多主题色斜向叠印色带群 -->
+		<div class="ribbon-cluster" id="ribbon-cluster">
+			<div class="ribbon ribbon--bordeaux"></div>
+			<div class="ribbon ribbon--miku"></div>
+			<div class="ribbon ribbon--prussian"></div>
+			<div class="ribbon ribbon--ochre-hatch"></div>
+			<div class="ribbon ribbon--lower-miku"></div>
+			<div class="ribbon ribbon--lower-bordeaux"></div>
+		</div>
+
+		<!-- 克制的平面构成几何层: 圆规双环、对角准线、十字准星与比例角标 -->
+		<svg class="backdrop__geo-svg" id="backdrop-geo" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+			<!-- 右上主视觉圆规细线环 -->
+			<g class="geo-orbit" stroke="currentColor" fill="none">
+				<circle cx="1094" cy="288" r="248" stroke-width="0.75" stroke-opacity="0.18" stroke-dasharray="6 8"/>
+				<circle cx="1094" cy="288" r="186" stroke-width="0.75" stroke-opacity="0.13"/>
+				<path d="M 1094 24 L 1094 56 M 1094 520 L 1094 552 M 830 288 L 862 288 M 1326 288 L 1358 288" stroke-width="0.9" stroke-opacity="0.28"/>
+			</g>
+			<g class="geo-orbit--reverse" stroke="currentColor" fill="none">
+				<circle cx="1094" cy="288" r="312" stroke-width="0.65" stroke-opacity="0.10" stroke-dasharray="2 14"/>
+				<polygon points="1094,66 1316,288 1094,510 872,288" stroke-width="0.6" stroke-opacity="0.09"/>
+			</g>
+			<!-- 左下辅助几何弧与十字准星 -->
+			<g stroke="currentColor" fill="none" stroke-opacity="0.16" stroke-width="0.8">
+				<circle cx="148" cy="760" r="140"/>
+				<circle cx="148" cy="760" r="96" stroke-dasharray="4 6"/>
+				<path d="M 96 168 H 124 M 110 154 V 182"/>
+				<path d="M 676 118 H 696 M 686 108 V 128"/>
+				<path d="M 412 812 H 432 M 422 802 V 822"/>
+			</g>
+		</svg>
+	</div>
+	<div class="backdrop__ruler-y" aria-hidden="true"></div>
+
+	<!-- =====================================================================
+	     顶部杂志索引坞 (Top Editorial Index Dock)
+	     =================================================================== -->
+	<header class="dock" id="top-dock">
+		<div class="dock__brand">
+			<button type="button" class="dock__avatar" id="avatar-switch-btn" data-tip="切换初音头像" aria-label="Switch Miku Avatar">
+				<img src="assets/avatar-miku.jpg" alt="Hatsune Miku Editorial Portrait" id="dock-avatar-img">
+			</button>
+			<div class="dock__masthead-mini">
+				<span class="dock__masthead-name">Ichinose Miku</span>
+				<span class="dock__masthead-sub">Issue No. 01</span>
+			</div>
+		</div>
+
+		<nav class="dock__nav" id="dock-nav" aria-label="Editorial Sections">
+			<span class="dock__indicator" id="dock-indicator" aria-hidden="true"></span>
+			<a class="dock__link is-active" href="#cover" data-nav="cover">
+				<span class="dock__link-no">01</span><span>Cover</span>
+			</a>
+			<a class="dock__link" href="#contents" data-nav="contents">
+				<span class="dock__link-no">02</span><span>Contents</span>
+			</a>
+			<a class="dock__link" href="#specimen-controls" data-nav="specimen-controls">
+				<span class="dock__link-no">03</span><span>Controls</span>
+			</a>
+			<a class="dock__link" href="#specimen-forms" data-nav="specimen-forms">
+				<span class="dock__link-no">04</span><span>Forms</span>
+			</a>
+			<a class="dock__link" href="#specimen-shell" data-nav="specimen-shell">
+				<span class="dock__link-no">05</span><span>Shell</span>
+			</a>
+		</nav>
+
+		<div class="dock__collapsed-bar" aria-live="polite">
+			<span id="dock-clock-mini">15:30:00</span>
+			<span>·</span>
+			<span>ITNSMK // VOL.04 NO.01</span>
+			<span>·</span>
+			<span style="color:var(--miku)">READING MODE</span>
+		</div>
+
+		<div class="dock__tools">
+			<!-- 四色主题主油墨快速切换器 -->
+			<div class="dock__swatches" role="group" aria-label="Primary Ink Accent">
+				<button type="button" class="ink-dot is-active" data-ink="bordeaux" data-tip="勃艮第红 Bordeaux" aria-label="Bordeaux Ink"></button>
+				<button type="button" class="ink-dot" data-ink="miku" data-tip="初音青 Miku Teal" aria-label="Miku Teal Ink"></button>
+				<button type="button" class="ink-dot" data-ink="prussian" data-tip="普鲁士蓝 Prussian" aria-label="Prussian Ink"></button>
+				<button type="button" class="ink-dot" data-ink="ochre" data-tip="暖赭金 Ochre" aria-label="Ochre Ink"></button>
+			</div>
+
+			<button type="button" class="dock__btn" id="open-cmd-btn" aria-label="Quick Search">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m19.5 19.5-4.2-4.2"/></svg>
+				<span>Search</span>
+				<kbd class="dock__kbd">⌘K</kbd>
+			</button>
+
+			<button type="button" class="dock__btn" id="open-drawer-btn" aria-expanded="false" aria-controls="index-drawer">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/><rect x="3" y="13" width="7" height="7"/><rect x="14" y="13" width="7" height="7"/></svg>
+				<span>Index</span>
+			</button>
+
+			<button type="button" class="dock__btn" id="theme-toggle-btn" aria-label="Switch Paper / Nocturne Edition">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" id="theme-icon-svg"><path d="M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.6 6.6 0 0 0 9.9 9.9z"/></svg>
+				<span id="theme-label-txt">Night</span>
+			</button>
+
+			<button type="button" class="dock__btn" id="dock-collapse-btn" data-tip="折叠/展开顶栏" aria-label="Collapse Dock">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 9h16M8 15h12"/></svg>
+			</button>
+		</div>
+	</header>
+
+	<!-- =====================================================================
+	     整屏目录抽屉 (Full-Screen Editorial Directory Drawer)
+	     =================================================================== -->
+	<aside class="index-drawer" id="index-drawer" aria-hidden="true">
+		<div class="wrap index-drawer__inner">
+			<div>
+				<div class="folio-bar" style="margin-bottom:22px">
+					<span class="folio-bar__issue">DIRECTORY</span>
+					<span>COMPLETE ISSUE CONTENTS &amp; APPARATUS</span>
+					<span class="folio-bar__rule"></span>
+					<button type="button" class="btn btn--sm" id="close-drawer-btn">CLOSE [ESC]</button>
+				</div>
+				<ul class="index-drawer__list">
+					<li><a class="index-drawer__row" href="#cover" data-drawer-link><span class="index-drawer__no">01</span><span class="index-drawer__title">Editorial Cover &amp; Featured Plates</span><span class="index-drawer__meta">p. 01 · Masthead</span></a></li>
+					<li><a class="index-drawer__row" href="#contents" data-drawer-link><span class="index-drawer__no">02</span><span class="index-drawer__title">Channel Index &amp; Blog Directory</span><span class="index-drawer__meta">p. 04 · 6 Channels</span></a></li>
+					<li><a class="index-drawer__row" href="#specimen-controls" data-drawer-link><span class="index-drawer__no">03</span><span class="index-drawer__title">Apparatus I — Buttons, Tabs &amp; Sliders</span><span class="index-drawer__meta">p. 08 · Kinetic Smear</span></a></li>
+					<li><a class="index-drawer__row" href="#specimen-forms" data-drawer-link><span class="index-drawer__no">04</span><span class="index-drawer__title">Apparatus II — Inputs, Select &amp; Switches</span><span class="index-drawer__meta">p. 14 · Typographic Forms</span></a></li>
+					<li><a class="index-drawer__row" href="#specimen-shell" data-drawer-link><span class="index-drawer__no">05</span><span class="index-drawer__title">Apparatus III — Overlays, Shell &amp; Miku Gallery</span><span class="index-drawer__meta">p. 19 · Live Terminal</span></a></li>
+				</ul>
+			</div>
+			<div class="index-drawer__aside">
+				<span class="specimen-box__code">CURATED ISSUE ARTWORK</span>
+				<img src="assets/plate-circle.jpg" alt="Hatsune Miku Ink Scroll Editorial Artwork">
+				<p style="font-size:14.5px;color:var(--ink-2)">
+					以瑞士网格与日式杂志留白重塑二次元个人博客主视觉：纯粹的衬线体与等宽体排印，四色油墨斜带交叠，辅以基于瞬时速度向量的方向性 Smear 涂抹动效。
+				</p>
+				<div class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+			</div>
+		</div>
+	</aside>
+
+	<!-- =====================================================================
+	     主刊版心内容 (Main Magazine Shell)
+	     =================================================================== -->
+	<main class="site-shell">
+		<div class="wrap">
+			<!-- 顶部刊号眉批线 -->
+			<div class="folio-bar">
+				<span class="folio-bar__issue">VOL. IV · NO. 01</span>
+				<span>ICHINOSE MIKU PERSONAL MAGAZINE — CODE, PHYSICS &amp; ANIMATION</span>
+				<span class="folio-bar__rule" aria-hidden="true"></span>
+				<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+				<span class="folio-bar__live" id="folio-live-clock">2026.12 · 15:30 UTC+8</span>
+			</div>
+
+			<!-- =============================================================
+			     01 · 重构版杂志扉页与主视觉跨页 (COVER SPREAD)
+			     =========================================================== -->
+			<section class="cover-spread" id="cover" aria-labelledby="masthead-title">
+				<div class="cover-typo">
+					<div class="cover-kicker">
+						<span>Editorial UI Reconstruction · Specimen Issue</span>
+						<span class="geo-cross" aria-hidden="true"></span>
+					</div>
+
+					<div class="cover-headline-row">
+						<p class="cover-vertical-cjk" aria-label="个人刊物 第一号 夜间印本">個人刊物・第一號・夜間印本</p>
+						<div class="cover-title-wrap">
+							<h1 class="cover-title" id="masthead-title" data-split-chars>Ichinose Miku</h1>
+							<span class="cover-title__sub-italic">
+								Notes on Physics, Code &amp; Hatsune Miku
+								<em class="cover-stamp-01">01 // ITNSMK.ED</em>
+							</span>
+						</div>
+					</div>
+
+					<p class="cover-lede" data-reveal="up">
+						深夜写完作业之后留下的代码、物理仿真与二次元手记。新版面摒弃圆角卡片与无衬线套路，以温润纸张承载勃艮第红、初音青与普鲁士蓝叠印斜带，让每一次点击与滑动都带着油墨的速度与涂抹张力。
+					</p>
+
+					<div class="cover-metrics" data-reveal="up">
+						<div class="cover-metric">
+							<span class="cover-metric__k">Typography</span>
+							<span class="cover-metric__v">Serif <em>× MONO</em></span>
+						</div>
+						<div class="cover-metric">
+							<span class="cover-metric__k">Primary Curve</span>
+							<span class="cover-metric__v">Bezier <em>(0,1,.15,1)</em></span>
+						</div>
+						<div class="cover-metric">
+							<span class="cover-metric__k">Motion Engine</span>
+							<span class="cover-metric__v">Smear <em>SVG + RISO</em></span>
+						</div>
+					</div>
+
+					<div class="cover-actions" data-reveal="up">
+						<a class="btn btn--ink" href="#specimen-controls" data-magnetic="0.2">
+							<span>Explore UI Specimen</span>
+							<span class="btn__arrow" aria-hidden="true">↓</span>
+						</a>
+						<a class="btn btn--miku" href="#kinetic-anchor" data-magnetic="0.2">
+							<span>Test Smear Track</span>
+							<span class="btn__arrow" aria-hidden="true">→</span>
+						</a>
+						<button type="button" class="btn btn--hairline" id="hero-modal-btn">
+							<span>Editorial Imprint</span>
+							<span class="btn__arrow" aria-hidden="true">↗</span>
+						</button>
+					</div>
+				</div>
+
+				<!-- 右侧 5 栏: 初音未来精选杂志图版 + 4 图版实时 Smear 切换器 -->
+				<div class="cover-plate-col" data-reveal="right">
+					<figure class="plate-frame">
+						<span class="plate-ribbon-tag" id="hero-plate-tag">FIG. 01 // URBAN BALCONY</span>
+						<div class="plate-stage" id="hero-plate-stage" title="点击放大检视图版 (Open Lightbox)">
+							<div class="plate-stage__wipe" aria-hidden="true"></div>
+							<img src="assets/plate-balcony.jpg" alt="Hatsune Miku overlooking Tokyo skyline" id="hero-plate-img">
+						</div>
+						<figcaption class="plate-caption">
+							<span class="plate-caption__title" id="hero-plate-caption">Afternoon balcony over Tokyo — desaturated celadon &amp; concrete.</span>
+							<span class="plate-caption__code" id="hero-plate-meta">39.01 // CLICK TO ZOOM</span>
+						</figcaption>
+
+						<div class="plate-switcher" id="hero-plate-switcher" role="tablist" aria-label="Switch Cover Artwork">
+							<span class="plate-switcher__indicator" id="plate-sw-indicator" aria-hidden="true"></span>
+							<button type="button" class="plate-switcher__btn is-active" role="tab" aria-selected="true" data-plate-idx="0">01 Balcony</button>
+							<button type="button" class="plate-switcher__btn" role="tab" aria-selected="false" data-plate-idx="1">02 Scroll</button>
+							<button type="button" class="plate-switcher__btn" role="tab" aria-selected="false" data-plate-idx="2">03 Plum</button>
+							<button type="button" class="plate-switcher__btn" role="tab" aria-selected="false" data-plate-idx="3">04 Eclipse</button>
+						</div>
+					</figure>
+				</div>
+			</section>
+
+			<!-- =============================================================
+			     02 · 杂志目次区 (EDITORIAL TABLE OF CONTENTS)
+			     =========================================================== -->
+			<section class="ed-section" id="contents" aria-labelledby="toc-heading">
+				<header class="ed-section__head" data-reveal="up">
+					<div class="ed-section__title-group">
+						<span class="ed-section__eyebrow"><span class="geo-cross"></span> 02 // Table of Contents</span>
+						<h2 class="ed-section__title" id="toc-heading">Issue Channels &amp; Features</h2>
+					</div>
+					<p class="ed-section__desc">
+						主站六大核心栏目的杂志化目次重构。切换右侧分类标签可观察指示块的水平拉伸 Smear；将指针掠过条目可唤出带惯性斜切的悬浮图版预览。
+					</p>
+				</header>
+
+				<div class="toc-toolbar" data-reveal="up">
+					<div class="seg" data-segmented id="toc-filter-seg" role="tablist" aria-label="Filter Contents">
+						<span class="seg__indicator" aria-hidden="true"></span>
+						<button type="button" class="seg__btn is-active" data-toc-cat="all">All (06)</button>
+						<button type="button" class="seg__btn" data-toc-cat="systems">Systems</button>
+						<button type="button" class="seg__btn" data-toc-cat="physics">Physics &amp; 3D</button>
+						<button type="button" class="seg__btn" data-toc-cat="archive">Archive</button>
+					</div>
+					<span class="mono" style="font-size:11.5px;letter-spacing:0.16em;color:var(--ink-3)" id="toc-count-readout">
+						SHOWING 06 OF 06 ENTRIES
+					</span>
+				</div>
+
+				<ol class="toc-list" id="toc-list" data-reveal="up">
+					<li class="toc-item" data-cat="archive" data-preview="assets/plate-plum.jpg" data-preview-label="01 // STORAGE ARCHIVE">
+						<a class="toc-row" href="#specimen-shell" data-toc-jump="storage">
+							<span class="toc-row__no">01</span>
+							<span class="toc-row__name">Storage</span>
+							<span class="toc-row__desc">地图、C++ 头文件与 Intel 80386 程序员参考手册归档——诚实标注每一份文件的存续状态。</span>
+							<span class="toc-row__tag">~/storage</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+					<li class="toc-item" data-cat="physics" data-preview="assets/plate-circle.jpg" data-preview-label="02 // PHYSICS &amp; ARCH32S">
+						<a class="toc-row" href="#specimen-controls" data-toc-jump="labs">
+							<span class="toc-row__no">02</span>
+							<span class="toc-row__name">Labs &amp; Physics</span>
+							<span class="toc-row__desc">受力运动、牛顿第二定律、透镜光路与波动光学交互仿真，以及页内运行的 Arch32S 虚拟机。</span>
+							<span class="toc-row__tag">~/labs</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+					<li class="toc-item" data-cat="systems" data-preview="assets/plate-eclipse.jpg" data-preview-label="03 // ITNSMK-SH 1.0">
+						<a class="toc-row" href="#live-terminal-box" data-toc-jump="terminal">
+							<span class="toc-row__no">03</span>
+							<span class="toc-row__name">Terminal Shell</span>
+							<span class="toc-row__desc">真正可执行的浏览器命令行：表达式计算、哈希编码、Cron 解析与站点油墨主题实时指令。</span>
+							<span class="toc-row__tag">~/terminal</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+					<li class="toc-item" data-cat="archive" data-preview="assets/plate-balcony.jpg" data-preview-label="04 // NEIGHBORHOOD">
+						<a class="toc-row" href="#specimen-forms" data-toc-jump="links">
+							<span class="toc-row__no">04</span>
+							<span class="toc-row__name">Friendly Links</span>
+							<span class="toc-row__desc">刻意保持精简的友链名录。如果你也在认真经营一处值得阅读的角落，随时写信交换印记。</span>
+							<span class="toc-row__tag">~/links</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+					<li class="toc-item" data-cat="physics" data-preview="assets/plate-circle.jpg" data-preview-label="05 // THREE.JS SCENE">
+						<a class="toc-row" href="#gallery-anchor" data-toc-jump="cabin">
+							<span class="toc-row__no">05</span>
+							<span class="toc-row__name">Forest Cabin</span>
+							<span class="toc-row__desc">松林深处亮着炉火的原木小屋。拖拽环视视角，在黄昏、深夜与晨雾三套天光之间自由切换。</span>
+							<span class="toc-row__tag">3D / WebGL</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+					<li class="toc-item" data-cat="systems" data-preview="assets/plate-eclipse.jpg" data-preview-label="06 // 80486DX EMULATOR">
+						<a class="toc-row" href="#live-terminal-box" data-toc-jump="i486">
+							<span class="toc-row__no">06</span>
+							<span class="toc-row__name">i486DX Computer</span>
+							<span class="toc-row__desc">运行在单标签页里的完整 80486DX 个人计算机：自写 BIOS、HYFS 磁盘、微内核与实时反汇编 IDE。</span>
+							<span class="toc-row__tag">x86 / BIOS</span>
+							<span class="toc-row__arrow" aria-hidden="true">↗</span>
+						</a>
+					</li>
+				</ol>
+			</section>
+
+			<!-- =============================================================
+			     03 · 交互版式标本页 I: 按钮、分段滑块、游标参数滑块与 Smear 试验台
+			     =========================================================== -->
+			<section class="ed-section" id="specimen-controls" aria-labelledby="spec-1-heading">
+				<header class="ed-section__head" data-reveal="up">
+					<div class="ed-section__title-group">
+						<span class="ed-section__eyebrow"><span class="geo-dots"></span> 03 // Interactive Apparatus I</span>
+						<h2 class="ed-section__title" id="spec-1-heading">Buttons, Segmented Rails &amp; Vernier Sliders</h2>
+					</div>
+					<p class="ed-section__desc">
+						所有按钮均配备斜向油墨扫入、磁吸微位移与按压墨迹扩散；分段器与参数滑块直接接入实时页面令牌与方向性 Smear 涂抹引擎。
+					</p>
+				</header>
+
+				<div class="specimen-grid">
+					<!-- §A-1 按钮体系 -->
+					<article class="specimen-box" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§A-1 · Triggers</span>
+								<h3 class="specimen-box__title">Editorial Button Hierarchy</h3>
+							</div>
+							<span class="specimen-box__hint">Hover · Press · Magnetic</span>
+						</div>
+
+						<div class="control-row">
+							<button type="button" class="btn btn--ink" data-magnetic="0.22" data-toast-trigger="Primary Ink Action — 已触发主油墨印记动作。">
+								<span>Primary Ink</span>
+								<span class="btn__arrow">→</span>
+							</button>
+							<button type="button" class="btn btn--accent" data-magnetic="0.22" data-toast-trigger="Active Accent — 随顶栏四色油墨同步切换。">
+								<span>Accent Stamp</span>
+							</button>
+							<button type="button" class="btn btn--miku" data-magnetic="0.22" data-toast-trigger="01 Miku Edition — 初音青斜切印章响应成功。">
+								<span>01 · Miku Cut</span>
+							</button>
+						</div>
+
+						<div class="control-row">
+							<button type="button" class="btn" id="async-compile-btn">
+								<span id="async-compile-txt">Async Typeset</span>
+								<span class="btn__arrow">↻</span>
+							</button>
+							<button type="button" class="btn btn--hairline" data-toast-trigger="Hairline Link — 极简底线生长反馈。">
+								<span>Hairline Link</span>
+								<span class="btn__arrow">↗</span>
+							</button>
+							<button type="button" class="btn btn--danger btn--sm" id="reset-all-btn">
+								<span>Reset Spec</span>
+							</button>
+							<button type="button" class="btn btn--sm" disabled>
+								<span>Locked Plate</span>
+							</button>
+						</div>
+
+						<div class="specimen-box__head" style="margin-top:4px">
+							<span class="specimen-box__code">Geometric Tool Icons (With Tooltips)</span>
+							<span class="specimen-box__hint" id="tool-state-readout">ACTIVE TOOLS: 02</span>
+						</div>
+						<div class="control-row">
+							<button type="button" class="icon-btn is-toggled" data-tool-toggle="Bookmark" data-tip="收藏本期 Bookmark" aria-label="Bookmark">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+							</button>
+							<button type="button" class="icon-btn is-toggled" data-tool-toggle="CropMarks" data-tip="裁切角标 Crop Marks" aria-label="Crop Marks">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 2v16h16M2 6h16v16"/></svg>
+							</button>
+							<button type="button" class="icon-btn" data-tool-toggle="SoundPulse" data-tip="合成音律 Vocaloid Pulse" aria-label="Vocaloid Pulse">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg>
+							</button>
+							<button type="button" class="icon-btn" data-tool-toggle="ShareLink" data-tip="复制引用 Copy Citation" id="copy-cite-btn" aria-label="Copy Citation">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="9" y="9" width="11" height="11"/><path d="M5 15H4V4h11v1"/></svg>
+							</button>
+						</div>
+					</article>
+
+					<!-- §A-2 分段滑动切换器 + 实时排印模式预览 -->
+					<article class="specimen-box" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§A-2 · FLIP Segmented Rail</span>
+								<h3 class="specimen-box__title">Long-Span Smear Tabs</h3>
+							</div>
+							<span class="specimen-box__hint">Click Distant Tabs</span>
+						</div>
+
+						<p style="font-size:14.5px;color:var(--ink-2)">
+							建议跨距离点击最左与最右分段项：底部浓墨滑块将以 <code>cubic-bezier(0, 1, .15, 1)</code> 瞬间弹射，伴随水平拉伸、轴向高斯模糊与双色油墨残影，落位瞬间恢复锐利。
+						</p>
+
+						<div class="seg" data-segmented id="specimen-mode-seg" style="overflow-x:auto;max-width:100%">
+							<span class="seg__indicator" aria-hidden="true"></span>
+							<button type="button" class="seg__btn is-active" data-spec-tab="serif">01 Serif</button>
+							<button type="button" class="seg__btn" data-spec-tab="mono">02 Mono</button>
+							<button type="button" class="seg__btn" data-spec-tab="overprint">03 Overprint</button>
+							<button type="button" class="seg__btn" data-spec-tab="bezier">04 Bezier</button>
+						</div>
+
+						<div id="spec-tab-panel" style="padding:16px;border:1px solid var(--line);background:var(--paper-1);min-height:118px">
+							<span class="mono" style="font-size:10.5px;letter-spacing:0.2em;color:var(--miku)" id="spec-tab-kicker">MODE 01 // HIGH-CONTRAST EDITORIAL SERIF</span>
+							<p style="margin-top:6px;font-size:18px;color:var(--ink-0)" id="spec-tab-body">
+								“Typography is two-dimensional architecture, based on experience and imagination, and guided by rules and readability.”
+							</p>
+						</div>
+					</article>
+
+					<!-- §B-1 连续游标滑块 (实时控制页面背景斜带、Smear 增益与刊头字距!) -->
+					<article class="specimen-box specimen-box--wide" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§B-1 · Vernier Continuous Sliders (Live Page Controls)</span>
+								<h3 class="specimen-box__title">Interactive Sliders with Velocity-Tilted Readout Flags</h3>
+							</div>
+							<span class="specimen-box__hint">快速左右拖拽体验游标旗标的倾斜拉伸与拖影</span>
+						</div>
+
+						<div class="specimen-grid" style="gap:22px var(--col-gap)">
+							<div style="grid-column:span 6" class="slider-stack">
+								<!-- Slider 1: 斜带角度 -->
+								<div class="ed-slider" data-ed-slider>
+									<div class="ed-slider__head">
+										<label class="ed-slider__label" for="slider-angle">01 · Diagonal Ribbon Angle (背景叠印斜带倾角)</label>
+										<output class="ed-slider__val" id="out-angle">-31°</output>
+									</div>
+									<div class="ed-slider__rail-wrap">
+										<div class="ed-slider__ticks"></div>
+										<div class="ed-slider__track">
+											<div class="ed-slider__fill"></div>
+										</div>
+										<div class="ed-slider__thumb-visual">
+											<div class="ed-slider__flag">-31°</div>
+											<div class="ed-slider__knob"></div>
+										</div>
+										<input class="ed-slider__input" id="slider-angle" type="range" min="-48" max="-12" step="1" value="-31" data-unit="°">
+									</div>
+								</div>
+
+								<!-- Slider 2: Smear 运动涂抹强度增益 -->
+								<div class="ed-slider" data-ed-slider>
+									<div class="ed-slider__head">
+										<label class="ed-slider__label" for="slider-smear">02 · Smear Intensity Gain (全局动态涂抹倍率)</label>
+										<output class="ed-slider__val" id="out-smear">1.00×</output>
+									</div>
+									<div class="ed-slider__rail-wrap">
+										<div class="ed-slider__ticks"></div>
+										<div class="ed-slider__track">
+											<div class="ed-slider__fill"></div>
+										</div>
+										<div class="ed-slider__thumb-visual">
+											<div class="ed-slider__flag">1.00×</div>
+											<div class="ed-slider__knob"></div>
+										</div>
+										<input class="ed-slider__input" id="slider-smear" type="range" min="0" max="2.4" step="0.05" value="1" data-unit="×" data-decimals="2">
+									</div>
+								</div>
+							</div>
+
+							<div style="grid-column:span 6" class="slider-stack">
+								<!-- Slider 3: 斜带油墨浓度 -->
+								<div class="ed-slider" data-ed-slider>
+									<div class="ed-slider__head">
+										<label class="ed-slider__label" for="slider-density">03 · Overprint Ink Opacity (背景斜带油墨浓度)</label>
+										<output class="ed-slider__val" id="out-density">100%</output>
+									</div>
+									<div class="ed-slider__rail-wrap">
+										<div class="ed-slider__ticks"></div>
+										<div class="ed-slider__track">
+											<div class="ed-slider__fill"></div>
+										</div>
+										<div class="ed-slider__thumb-visual">
+											<div class="ed-slider__flag">100%</div>
+											<div class="ed-slider__knob"></div>
+										</div>
+										<input class="ed-slider__input" id="slider-density" type="range" min="15" max="160" step="5" value="100" data-unit="%">
+									</div>
+								</div>
+
+								<!-- Slider 4: 刊头大标题字距步进滑块 -->
+								<div class="ed-slider" data-ed-slider>
+									<div class="ed-slider__head">
+										<label class="ed-slider__label" for="slider-track">04 · Masthead Tracking (扉页主刊头字距)</label>
+										<output class="ed-slider__val" id="out-track">-0.042em</output>
+									</div>
+									<div class="ed-slider__rail-wrap">
+										<div class="ed-slider__ticks"></div>
+										<div class="ed-slider__track">
+											<div class="ed-slider__fill"></div>
+										</div>
+										<div class="ed-slider__thumb-visual">
+											<div class="ed-slider__flag">-0.042em</div>
+											<div class="ed-slider__knob"></div>
+										</div>
+										<input class="ed-slider__input" id="slider-track" type="range" min="-0.072" max="0.036" step="0.006" value="-0.042" data-unit="em" data-decimals="3">
+									</div>
+								</div>
+							</div>
+						</div>
+					</article>
+
+					<!-- §B-2 Smear 动力学直观弹射与拖拽试验台 -->
+					<article class="specimen-box specimen-box--wide" id="kinetic-anchor" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§B-2 · Kinetic Smear Calibration Track</span>
+								<h3 class="specimen-box__title">Real-Time Velocity Stretch, Directional Blur &amp; Dual-Ink Wake</h3>
+							</div>
+							<span class="specimen-box__hint" id="kinetic-telemetry">VELOCITY: 0.00 px/ms · RESTING SHARP</span>
+						</div>
+
+						<div class="kinetic-stage" id="kinetic-stage" aria-label="Click track or drag puck to test motion smear">
+							<div class="kinetic-stage__axis"></div>
+							<div class="kinetic-puck" id="kinetic-puck">
+								<span class="kinetic-puck__dot"></span>
+								<span>01 · MIKU // SMEAR PUCK</span>
+							</div>
+						</div>
+
+						<div class="control-row" style="justify-content:space-between">
+							<div class="control-row">
+								<button type="button" class="btn btn--sm" data-puck-pos="0.02">← Origin (2%)</button>
+								<button type="button" class="btn btn--sm" data-puck-pos="0.34">Third (34%)</button>
+								<button type="button" class="btn btn--sm" data-puck-pos="0.68">Golden (68%)</button>
+								<button type="button" class="btn btn--sm btn--ink" data-puck-pos="0.98">Apex Launch (98%) →</button>
+							</div>
+							<button type="button" class="btn btn--sm btn--miku" id="puck-shuttle-btn">
+								<span>Auto Shuttle ×3</span>
+							</button>
+						</div>
+					</article>
+				</div>
+			</section>
+
+			<!-- =============================================================
+			     04 · 交互版式标本页 II: 输入框、搜索过滤、自定义下拉、开关与单复选
+			     =========================================================== -->
+			<section class="ed-section" id="specimen-forms" aria-labelledby="spec-2-heading">
+				<header class="ed-section__head" data-reveal="up">
+					<div class="ed-section__title-group">
+						<span class="ed-section__eyebrow"><span class="geo-cross"></span> 04 // Interactive Apparatus II</span>
+						<h2 class="ed-section__title" id="spec-2-heading">Typographic Inputs, Custom Select &amp; Switches</h2>
+					</div>
+					<p class="ed-section__desc">
+						表单控件全部采用等宽字体输入与双色聚焦基线生长反馈；拨动开关与单选组内置 FLIP 位移涂抹；稿纸线文本域还原纸本书写秩序。
+					</p>
+				</header>
+
+				<div class="specimen-grid">
+					<!-- §C-1 文本输入框、校验框、实时标签搜索与稿纸多行域 -->
+					<article class="specimen-box" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§C-1 · Textual Inputs</span>
+								<h3 class="specimen-box__title">Fields, Live Filter &amp; Manuscript Area</h3>
+							</div>
+							<span class="specimen-box__hint">Focus · Type · Verify</span>
+						</div>
+
+						<div class="form-stack">
+							<!-- 1. 带前缀与计数的标题输入 -->
+							<div class="ed-field">
+								<div class="ed-field__top">
+									<label class="ed-field__label" for="input-handle">Author Handle <span class="req">*</span></label>
+									<span class="ed-field__count" id="handle-count">9 / 32</span>
+								</div>
+								<div class="ed-input-wrap">
+									<span class="ed-input__prefix">@</span>
+									<input class="ed-input" id="input-handle" type="text" maxlength="32" value="itnsmk_01" placeholder="editorial_id">
+									<button type="button" class="ed-input__clear is-visible" data-clear-for="input-handle" aria-label="Clear">CLR</button>
+								</div>
+							</div>
+
+							<!-- 2. 带实时校验态的电邮输入 -->
+							<div class="ed-field">
+								<div class="ed-field__top">
+									<label class="ed-field__label" for="input-email">Dispatch Address (电邮校验测试)</label>
+									<button type="button" class="btn btn--hairline" id="verify-email-btn" style="padding:0;font-size:10.5px">VERIFY ↗</button>
+								</div>
+								<div class="ed-input-wrap is-valid" id="email-wrap">
+									<span class="ed-input__prefix">✉</span>
+									<input class="ed-input" id="input-email" type="email" value="haydenwong825@gmail.com" placeholder="reader@magazine.jp">
+								</div>
+								<span class="ed-field__feedback is-ok" id="email-feedback">✓ VALIDATED · DISPATCH READY FOR ISSUE 02</span>
+							</div>
+
+							<!-- 3. 实时筛选芯片的搜索输入框 -->
+							<div class="ed-field">
+								<div class="ed-field__top">
+									<label class="ed-field__label" for="input-chip-filter">Instant Specimen Tag Filter</label>
+									<span class="ed-field__count" id="chip-match-count">8 TAGS</span>
+								</div>
+								<div class="ed-input-wrap">
+									<span class="ed-input__prefix">⌕</span>
+									<input class="ed-input" id="input-chip-filter" type="search" placeholder="输入 miku / serif / smear / i486 实时过滤下方标签...">
+								</div>
+								<div class="chip-cloud" id="specimen-chips" style="margin-top:4px">
+									<button type="button" class="ed-chip is-active" data-tag="miku-01">#MIKU-01</button>
+									<button type="button" class="ed-chip" data-tag="serif-display">#SERIF-DISPLAY</button>
+									<button type="button" class="ed-chip" data-tag="monospace">#MONOSPACE</button>
+									<button type="button" class="ed-chip is-active" data-tag="smear-svg">#SMEAR-SVG</button>
+									<button type="button" class="ed-chip" data-tag="bordeaux-ink">#BORDEAUX-INK</button>
+									<button type="button" class="ed-chip" data-tag="swiss-grid">#SWISS-GRID</button>
+									<button type="button" class="ed-chip" data-tag="arch32s-vm">#ARCH32S-VM</button>
+									<button type="button" class="ed-chip" data-tag="i486dx-pc">#I486DX-PC</button>
+								</div>
+							</div>
+
+							<!-- 4. 稿纸横线多行文本域 -->
+							<div class="ed-field">
+								<div class="ed-field__top">
+									<label class="ed-field__label" for="input-notes">Marginalia &amp; Colophon Note</label>
+									<span class="ed-field__count" id="notes-count">74 CHARS</span>
+								</div>
+								<div class="ed-input-wrap">
+									<textarea class="ed-textarea" id="input-notes">Everything here was typeset late at night, between physics problem sets and Vocaloid playlists.</textarea>
+								</div>
+							</div>
+						</div>
+					</article>
+
+					<!-- §C-2 自定义下拉菜单、机械拨动开关、复选框与滑动单选组 -->
+					<article class="specimen-box" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§C-2 · Selectors &amp; Detents</span>
+								<h3 class="specimen-box__title">Custom Dropdown, Switches &amp; Radios</h3>
+							</div>
+							<span class="specimen-box__hint">All Live-Wired</span>
+						</div>
+
+						<!-- 自定义下拉选择框 (真实改变纸张底色质感!) -->
+						<div class="ed-field">
+							<span class="ed-field__label">Paper Stock &amp; Proof Edition (自定义弹出菜单)</span>
+							<div class="ed-select" id="paper-select">
+								<button type="button" class="ed-select__trigger" aria-haspopup="listbox" aria-expanded="false">
+									<span id="paper-select-label">01 · Warm Ivory Rag (象牙暖纸 · 默认)</span>
+									<span class="ed-select__chevron" aria-hidden="true">▾</span>
+								</button>
+								<div class="ed-select__menu" role="listbox">
+									<button type="button" class="ed-select__opt is-selected" role="option" data-paper="ivory">
+										<span>Warm Ivory Rag (象牙暖纸)</span><small>#F4F0E8 · 120GSM</small>
+									</button>
+									<button type="button" class="ed-select__opt" role="option" data-paper="sand">
+										<span>Vintage Sand Cotton (古典暖沙纸)</span><small>#ECE3D3 · 140GSM</small>
+									</button>
+									<button type="button" class="ed-select__opt" role="option" data-paper="celadon">
+										<span>Miku Celadon Mist (初音青瓷浅纸)</span><small>#E6F0EE · PROOF</small>
+									</button>
+									<button type="button" class="ed-select__opt" role="option" data-paper="dark">
+										<span>Nocturne Carbon Ink (夜间墨底印本)</span><small>#171A22 · NIGHT</small>
+									</button>
+								</div>
+							</div>
+						</div>
+
+						<!-- 机械拨动开关组 (实时开关背景网格、几何层与夜读版!) -->
+						<div class="toggle-list">
+							<div class="ed-toggle-row" data-switch-row="grid">
+								<div class="ed-toggle-row__text">
+									<b>12-Column Swiss Reference Grid</b>
+									<span>SWISS_GRID_LINES // 切换背景十二栏印刷细线</span>
+								</div>
+								<button type="button" class="ed-switch" role="switch" aria-checked="true" id="sw-grid">
+									<span class="ed-switch__thumb"></span>
+								</button>
+							</div>
+
+							<div class="ed-toggle-row" data-switch-row="geo">
+								<div class="ed-toggle-row__text">
+									<b>Geometric Compass &amp; Crosshairs</b>
+									<span>ARCHITECTURAL_SVG // 切换圆规双环与十字准星</span>
+								</div>
+								<button type="button" class="ed-switch" role="switch" aria-checked="true" id="sw-geo">
+									<span class="ed-switch__thumb"></span>
+								</button>
+							</div>
+
+							<div class="ed-toggle-row" data-switch-row="dark">
+								<div class="ed-toggle-row__text">
+									<b>Nocturne Ink Edition</b>
+									<span>DARK_EDITION_WIPE // 斜向四色擦除切换夜读版</span>
+								</div>
+								<button type="button" class="ed-switch" role="switch" aria-checked="false" id="sw-dark">
+									<span class="ed-switch__thumb"></span>
+								</button>
+							</div>
+						</div>
+
+						<!-- 方形几何复选框 -->
+						<div class="ed-field" style="margin-top:4px">
+							<span class="ed-field__label">Editorial Print Features (Checkboxes)</span>
+							<div class="check-grid">
+								<label class="ed-check">
+									<input type="checkbox" checked id="chk-ribbons">
+									<span class="ed-check__box"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+									<span>Diagonal Overprint Ribbons</span>
+								</label>
+								<label class="ed-check">
+									<input type="checkbox" checked id="chk-float-preview">
+									<span class="ed-check__box"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+									<span>TOC Hover Preview Card</span>
+								</label>
+								<label class="ed-check">
+									<input type="checkbox" checked id="chk-ruler">
+									<span class="ed-check__box"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+									<span>Margin Millimeter Ruler</span>
+								</label>
+								<label class="ed-check">
+									<input type="checkbox" id="chk-high-smear">
+									<span class="ed-check__box"><svg viewBox="0 0 16 16" fill="none"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+									<span>Hyper-Smear Boost (1.85×)</span>
+								</label>
+							</div>
+						</div>
+
+						<!-- 带垂直 Smear 指示条的单选列表 -->
+						<div class="ed-field" style="margin-top:4px">
+							<span class="ed-field__label">Motion Curve Profile (Gliding Radio Group)</span>
+							<div class="ed-radios" id="curve-radios" role="radiogroup" aria-label="Easing Profile">
+								<span class="ed-radios__bar" id="curve-radio-bar" aria-hidden="true"></span>
+								<div class="ed-radio is-active" role="radio" aria-checked="true" tabindex="0" data-curve="cubic-bezier(0, 1, 0.15, 1)">
+									<span class="ed-radio__title">Explosive Launch &amp; Long Settle</span>
+									<span class="ed-radio__code">cubic-bezier(0, 1, .15, 1)</span>
+								</div>
+								<div class="ed-radio" role="radio" aria-checked="false" tabindex="0" data-curve="cubic-bezier(0.14, 1, 0.28, 1)">
+									<span class="ed-radio__title">Silk Editorial Glide</span>
+									<span class="ed-radio__code">cubic-bezier(.14, 1, .28, 1)</span>
+								</div>
+								<div class="ed-radio" role="radio" aria-checked="false" tabindex="0" data-curve="cubic-bezier(0.18, 1.24, 0.32, 1)">
+									<span class="ed-radio__title">Tactile Detent Recoil</span>
+									<span class="ed-radio__code">cubic-bezier(.18, 1.24, .32, 1)</span>
+								</div>
+							</div>
+						</div>
+					</article>
+				</div>
+			</section>
+
+			<!-- =============================================================
+			     05 · 交互版式标本页 III: 浮层通知、实时终端、四幅初音图版画廊与规格表
+			     =========================================================== -->
+			<section class="ed-section" id="specimen-shell" aria-labelledby="spec-3-heading">
+				<header class="ed-section__head" data-reveal="up">
+					<div class="ed-section__title-group">
+						<span class="ed-section__eyebrow"><span class="geo-dots"></span> 05 // Interactive Apparatus III</span>
+						<h2 class="ed-section__title" id="spec-3-heading">Overlays, Live Shell &amp; Curated Miku Plates</h2>
+					</div>
+					<p class="ed-section__desc">
+						模态弹窗、右侧高速 Smear 飞入的 Toast 消息栈、可真实执行站点命令的迷你终端，以及专门为本期甄选的四幅杂志风初音未来高清图版。
+					</p>
+				</header>
+
+				<div class="specimen-grid">
+					<!-- §D-1 弹窗、Toast 消息栈与刻度进度条 -->
+					<article class="specimen-box specimen-box--4" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§D-1 · Overlays</span>
+								<h3 class="specimen-box__title">Dialogs &amp; Smear Toasts</h3>
+							</div>
+						</div>
+
+						<span class="ed-field__label">Spawn 4-Ink Editorial Toasts</span>
+						<div class="control-row">
+							<button type="button" class="btn btn--sm" data-spawn-toast="bordeaux">Bordeaux</button>
+							<button type="button" class="btn btn--sm" data-spawn-toast="miku">Miku Teal</button>
+							<button type="button" class="btn btn--sm" data-spawn-toast="prussian">Prussian</button>
+							<button type="button" class="btn btn--sm" data-spawn-toast="ochre">Ochre Gold</button>
+						</div>
+
+						<span class="ed-field__label" style="margin-top:6px">Modal &amp; Drawer Triggers</span>
+						<div class="control-row">
+							<button type="button" class="btn btn--ink btn--sm" id="open-imprint-modal-btn">Imprint Modal</button>
+							<button type="button" class="btn btn--sm" id="open-cmd-btn-2">Command (⌘K)</button>
+						</div>
+
+						<div class="ed-field" style="margin-top:auto">
+							<div class="ed-field__top">
+								<span class="ed-field__label">Typesetting Buffer Meter</span>
+								<span class="ed-field__count" id="meter-val-txt">68%</span>
+							</div>
+							<div class="ed-meter"><i id="demo-meter-bar" style="--w:68%"></i></div>
+							<div class="control-row" style="margin-top:6px">
+								<button type="button" class="btn btn--sm" data-meter-delta="-20">-20%</button>
+								<button type="button" class="btn btn--sm" data-meter-delta="20">+20%</button>
+								<button type="button" class="btn btn--sm" id="meter-rand-btn">Randomize</button>
+							</div>
+						</div>
+					</article>
+
+					<!-- §D-2 实时可交互迷你终端 itnsmk-sh -->
+					<article class="specimen-box specimen-box--8" id="live-terminal-box" data-reveal="up">
+						<div class="specimen-box__head">
+							<div>
+								<span class="specimen-box__code">§D-2 · Interactive Command Shell</span>
+								<h3 class="specimen-box__title">itnsmk-sh · Live Editorial Console</h3>
+							</div>
+							<span class="specimen-box__hint">Type or Click Chips</span>
+						</div>
+
+						<div class="ed-term">
+							<div class="ed-term__bar">
+								<span>itnsmk@editorial-01: ~/demo</span>
+								<span>UTF-8 · MONOSPACE · INTERACTIVE</span>
+							</div>
+							<div class="ed-term__body" id="term-output" aria-live="polite"></div>
+							<form class="ed-term__input-row" id="term-form" autocomplete="off">
+								<span class="ed-term__ps1">itnsmk@issue01:~$</span>
+								<input class="ed-term__input" id="term-input" type="text" spellcheck="false" placeholder="输入 help, miku, neofetch, theme, accent miku, smear 1.8 ...">
+							</form>
+							<div class="ed-term__chips">
+								<button type="button" class="ed-term__chip" data-term-cmd="help">help</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="neofetch">neofetch</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="miku">miku</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="accent miku">accent miku</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="accent bordeaux">accent bordeaux</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="theme">theme</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="smear 1.9">smear 1.9</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="ribbon -38">ribbon -38</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="calc (39*100)+1">calc 3901</button>
+								<button type="button" class="ed-term__chip" data-term-cmd="clear">clear</button>
+							</div>
+						</div>
+					</article>
+				</div>
+
+				<!-- 4 幅初音未来杂志精选图版画廊 -->
+				<div style="margin-top:clamp(32px,4vw,52px)" id="gallery-anchor" data-reveal="up">
+					<div class="folio-bar" style="margin-bottom:20px">
+						<span>CURATED ACG EDITORIAL PLATES — CLICK ANY PLATE TO OPEN LIGHTBOX</span>
+						<span class="folio-bar__rule"></span>
+						<span>04 PLATES · LOCAL HIGH-RES</span>
+					</div>
+					<div class="gallery-strip">
+						<article class="art-card" data-lightbox-idx="0">
+							<div class="art-card__media"><img src="assets/plate-balcony.jpg" alt="Fig 01 Tokyo Balcony Hatsune Miku"></div>
+							<span class="art-card__no">FIG. 01 // DAYLIGHT</span>
+							<h3 class="art-card__title">Urban Balcony Overlook</h3>
+							<span class="art-card__sub">Celadon &amp; Concrete · 16:10</span>
+						</article>
+						<article class="art-card" data-lightbox-idx="1">
+							<div class="art-card__media"><img src="assets/plate-circle.jpg" alt="Fig 02 Ink Circle Scroll Hatsune Miku"></div>
+							<span class="art-card__no">FIG. 02 // GEOMETRY</span>
+							<h3 class="art-card__title">Enso Circle &amp; Red Plum</h3>
+							<span class="art-card__sub">Ivory Rice Paper · Bordeaux Seal</span>
+						</article>
+						<article class="art-card" data-lightbox-idx="2">
+							<div class="art-card__media"><img src="assets/plate-plum.jpg" alt="Fig 03 Minimalist Architectural Frame Hatsune Miku"></div>
+							<span class="art-card__no">FIG. 03 // MINIMAL</span>
+							<h3 class="art-card__title">White Plum &amp; Timber Grid</h3>
+							<span class="art-card__sub">Negative Space · Serene Ink</span>
+						</article>
+						<article class="art-card" data-lightbox-idx="3">
+							<div class="art-card__media"><img src="assets/plate-eclipse.jpg" alt="Fig 04 Eclipse Nocturne Hatsune Miku"></div>
+							<span class="art-card__no">FIG. 04 // NOCTURNE</span>
+							<h3 class="art-card__title">Eclipse Ring &amp; Night Ink</h3>
+							<span class="art-card__sub">Carbon Black · Luminous Teal</span>
+						</article>
+					</div>
+				</div>
+
+				<!-- 可点击表头排序的杂志设计系统规格表 -->
+				<div class="specimen-box specimen-box--wide" style="margin-top:clamp(28px,3.6vw,44px)" data-reveal="up">
+					<div class="specimen-box__head">
+						<div>
+							<span class="specimen-box__code">§D-3 · Sortable Data Table</span>
+							<h3 class="specimen-box__title">Editorial System Specification Index</h3>
+						</div>
+						<span class="specimen-box__hint">点击任意列头可排序 (Click Column Headers to Sort)</span>
+					</div>
+					<div style="overflow-x:auto">
+						<table class="ed-table" id="spec-table">
+							<thead>
+								<tr>
+									<th data-sort-col="0">No. ↕</th>
+									<th data-sort-col="1">Apparatus Module ↕</th>
+									<th data-sort-col="2">Typography / Curve Token ↕</th>
+									<th data-sort-col="3">Color Channel ↕</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr>
+									<td class="mono">01</td>
+									<td>Diagonal Overprint Backdrop</td>
+									<td class="mono">rotate(-31deg) · multiply / screen</td>
+									<td class="mono" style="color:var(--bordeaux)">BORDEAUX × MIKU × PRUSSIAN</td>
+								</tr>
+								<tr>
+									<td class="mono">02</td>
+									<td>Directional SVG Motion Blur</td>
+									<td class="mono">feGaussianBlur(vx·6.2, vy·6.2)</td>
+									<td class="mono" style="color:var(--miku)">ZERO-RESIDUAL AT REST</td>
+								</tr>
+								<tr>
+									<td class="mono">03</td>
+									<td>Explosive Launch FLIP Rail</td>
+									<td class="mono">cubic-bezier(0, 1, 0.15, 1) · 480ms</td>
+									<td class="mono" style="color:var(--prussian)">RISO DUAL-INK WAKE</td>
+								</tr>
+								<tr>
+									<td class="mono">04</td>
+									<td>Editorial Dual-Font Hierarchy</td>
+									<td class="mono">Georgia/Songti Serif + Tabular Mono</td>
+									<td class="mono" style="color:var(--ochre)">WARM IVORY #F4F0E8</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</section>
+
+			<!-- =============================================================
+			     版权印记页尾 (COLOPHON FOOTER)
+			     =========================================================== -->
+			<footer class="colophon-footer" data-reveal="up">
+				<div class="colophon-grid">
+					<blockquote class="colophon-quote">
+						“Everything here was made at night, after the homework was finished — set in serif and monospace, printed with four overlapping inks.”
+					</blockquote>
+					<dl class="colophon-dl">
+						<div class="colophon-dl__row"><dt>Publication</dt><dd>Ichinose Miku Personal Magazine · UI Specimen Demo</dd></div>
+						<div class="colophon-dl__row"><dt>Inks</dt><dd>Bordeaux #800020 · Miku #137A77 · Prussian #003153 · Ochre #966B1B</dd></div>
+						<div class="colophon-dl__row"><dt>Motion</dt><dd><code>cubic-bezier(0, 1, 0.15, 1)</code> + Velocity Smear Engine</dd></div>
+						<div class="colophon-dl__row"><dt>Contact</dt><dd><a class="btn btn--hairline" style="padding:0" href="mailto:haydenwong825@gmail.com">haydenwong825@gmail.com ↗</a></dd></div>
+					</dl>
+				</div>
+				<div class="colophon-bar">
+					<span>© ICHINOSE MIKU · STANDALONE DEMO FOLDER (<code>editorial-ui-demo/</code>)</span>
+					<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+					<button type="button" class="btn btn--hairline" id="back-to-top-btn">BACK TO MASTHEAD ↑</button>
+				</div>
+			</footer>
+		</div>
+	</main>
+
+	<!-- 杂志目次指针跟随缩略图卡 -->
+	<div class="toc-float-preview" id="toc-float-preview" aria-hidden="true">
+		<img src="assets/plate-balcony.jpg" alt="" id="toc-float-img">
+		<div class="toc-float-preview__cap">
+			<span id="toc-float-label">01 // ARCHIVE</span>
+			<span>INSPECT ↗</span>
+		</div>
+	</div>
+
+	<!-- =====================================================================
+	     模态框 1: 刊物版权与订阅对话框 (Editorial Imprint Modal)
+	     =================================================================== -->
+	<div class="ed-modal-backdrop" id="imprint-modal" role="dialog" aria-modal="true" aria-labelledby="imprint-modal-title" aria-hidden="true">
+		<div class="ed-modal">
+			<div class="ed-modal__head">
+				<div>
+					<span class="specimen-box__code">COLOPHON &amp; SUBSCRIPTION</span>
+					<h3 class="specimen-box__title" id="imprint-modal-title">Ichinose Quarterly · Issue No. 01</h3>
+				</div>
+				<button type="button" class="ed-modal__close" data-close-modal>ESC</button>
+			</div>
+			<p style="font-size:15.5px;color:var(--ink-2);margin-bottom:18px">
+				这是一份独立于原站根目录之外的全新杂志风 UI 交互样板。所有按钮、滑块、输入框、下拉选择器、机械开关、模态窗与 Smear 动态涂抹均已实装就绪。
+			</p>
+			<div class="ed-field" style="margin-bottom:18px">
+				<label class="ed-field__label" for="modal-sub-input">Reader Dispatch Note</label>
+				<div class="ed-input-wrap">
+					<span class="ed-input__prefix">›</span>
+					<input class="ed-input" id="modal-sub-input" type="text" placeholder="留下你的刊物反馈或订阅邮箱...">
+				</div>
+			</div>
+			<div class="control-row" style="justify-content:flex-end">
+				<button type="button" class="btn btn--sm" data-close-modal>Cancel</button>
+				<button type="button" class="btn btn--ink btn--sm" id="modal-confirm-btn">Stamp &amp; Dispatch →</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- =====================================================================
+	     模态框 2: 快捷键命令与全局检索面板 (⌘K Command & Jump Palette)
+	     =================================================================== -->
+	<div class="ed-modal-backdrop" id="cmd-modal" role="dialog" aria-modal="true" aria-labelledby="cmd-modal-title" aria-hidden="true">
+		<div class="ed-modal">
+			<div class="ed-modal__head">
+				<div>
+					<span class="specimen-box__code">QUICK JUMP &amp; ACTIONS · ⌘K</span>
+					<h3 class="specimen-box__title" id="cmd-modal-title">Editorial Command Index</h3>
+				</div>
+				<button type="button" class="ed-modal__close" data-close-modal>ESC</button>
+			</div>
+			<div class="ed-input-wrap" style="margin-bottom:14px">
+				<span class="ed-input__prefix">⌕</span>
+				<input class="ed-input" id="cmd-search-input" type="text" placeholder="搜索章节或动作: slider / smear / miku / dark / terminal ...">
+			</div>
+			<div id="cmd-list" style="display:flex;flex-direction:column;border-top:1px solid var(--line)">
+				<button type="button" class="ed-select__opt" data-cmd-act="goto:#cover"><span>Jump to Editorial Cover &amp; Masthead</span><small>01 · COVER</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="goto:#specimen-controls"><span>Inspect Buttons, Segmented Tabs &amp; Sliders</span><small>03 · CONTROLS</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="goto:#kinetic-anchor"><span>Launch Kinetic Smear Test Puck</span><small>SMEAR · TRACK</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="goto:#specimen-forms"><span>Inspect Typographic Inputs, Select &amp; Switches</span><small>04 · FORMS</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="accent:miku"><span>Switch Primary Ink to Hatsune Miku Teal</span><small>#137A77</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="accent:bordeaux"><span>Switch Primary Ink to Editorial Bordeaux</span><small>#800020</small></button>
+				<button type="button" class="ed-select__opt" data-cmd-act="theme:toggle"><span>Toggle Day Paper / Nocturne Dark Edition</span><small>DIAGONAL WIPE</small></button>
+			</div>
+		</div>
+	</div>
+
+	<!-- =====================================================================
+	     模态框 3: 初音未来高清图版检视灯箱 (Editorial Artwork Lightbox)
+	     =================================================================== -->
+	<div class="ed-modal-backdrop" id="lightbox-modal" role="dialog" aria-modal="true" aria-labelledby="lightbox-title" aria-hidden="true">
+		<div class="ed-modal ed-modal--wide">
+			<div class="ed-modal__head">
+				<div>
+					<span class="specimen-box__code" id="lightbox-code">FIG. 01 // EDITORIAL PLATE</span>
+					<h3 class="specimen-box__title" id="lightbox-title">Urban Balcony Overlook</h3>
+				</div>
+				<div class="control-row">
+					<button type="button" class="btn btn--sm" id="lightbox-prev">← Prev</button>
+					<button type="button" class="btn btn--sm" id="lightbox-next">Next →</button>
+					<button type="button" class="ed-modal__close" data-close-modal>ESC</button>
+				</div>
+			</div>
+			<div style="border:1px solid var(--line-strong);background:var(--paper-2);overflow:hidden">
+				<img src="assets/plate-balcony.jpg" alt="Editorial Plate Full View" id="lightbox-img" style="width:100%;max-height:66vh;object-fit:contain;margin:0 auto">
+			</div>
+		</div>
+	</div>
+
+	<!-- 右下角 Toast 消息堆栈 -->
+	<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+</body>
+</html>

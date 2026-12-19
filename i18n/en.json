@@ -67,19 +67,19 @@
 		"index.close": "Close",
 		"index.label": "Index",
 		"avatar": {
-			"tip": "Hayneko"
+			"tip": "Ichinose Miku"
 		}
 	},
 	"footer": {
 		"status": "online",
 		"text": {
-			"0": "© Hayneko. First published 10 January 2026.",
+			"0": "© Ichinose Miku. First published 10 January 2026.",
 			"1": "Set in serif. Printed on the web."
 		}
 	},
 	"games": {
 		"horizon": {
-			"title": "Hayneko Horizon",
+			"title": "Ichinose Horizon",
 			"desc": "An open-world golden-hour racer: coastal sprints, a touge climb and a drift-happy coupe on a procedural Japanese shoreline.",
 			"badge": "3D"
 		},
@@ -357,9 +357,9 @@
 			"sub": "Six places to start.",
 			"title": "Contents"
 		},
-		"title": "Hayneko",
+		"title": "Ichinose Miku",
 		"cover": {
-			"kicker": "Hayneko",
+			"kicker": "Ichinose Miku",
 			"issue": "No. 01",
 			"cjk": "A PERSONAL MAGAZINE",
 			"lede": "A student, a keyboard, and a long-running argument with physics. This is where the results are kept.",
@@ -509,7 +509,8 @@
 			"card": {
 				"title": "i486DX personal computer",
 				"desc": "A whole 80486DX in a browser tab: a self-written BIOS and HYFS disk, a bootable HY486 kernel, a VGA text screen, and a Nasm-style IDE that assembles, steps and runs your own assembly on a real instruction decoder — in a dark terminal page of its own.",
-				"open": "Open the machine"
+				"open": "Open the machine",
+				"dos": "DOS console"
 			}
 		}
 	},
@@ -605,16 +606,16 @@
 		"indexHint": "Tab completes, ↑ recalls"
 	},
 	"title": {
-		"horizon": "Hayneko Horizon · Hayneko",
-		"range": "Dust Range · Hayneko",
-		"default": "Hayneko — No. 01",
-		"games": "Games · Hayneko",
-		"home": "Hayneko — No. 01",
-		"lab": "Labs · Hayneko",
-		"links": "Friendly Links · Hayneko",
-		"storage": "Storage · Hayneko",
-		"terminal": "Terminal · Hayneko",
-		"vm": "Arch32S VM · Hayneko"
+		"horizon": "Ichinose Horizon · Ichinose Miku",
+		"range": "Dust Range · Ichinose Miku",
+		"default": "Ichinose Miku — No. 01",
+		"games": "Games · Ichinose Miku",
+		"home": "Ichinose Miku — No. 01",
+		"lab": "Labs · Ichinose Miku",
+		"links": "Friendly Links · Ichinose Miku",
+		"storage": "Storage · Ichinose Miku",
+		"terminal": "Terminal · Ichinose Miku",
+		"vm": "Arch32S VM · Ichinose Miku"
 	},
 	"boot": {
 		"sub": "A personal magazine about code, physics and animation."

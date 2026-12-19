@@ -1,272 +1,147 @@
 /* ============================================================================
-   motion.css — 交互反馈与入场编排的视觉实现
-   目标: 位移时出现"干净利落的拖影", 停下来立刻清晰。
+   motion.css — 全站微交互反馈与 Smear 入场视觉层 (严格 Zero Layout Shift)
+   · 彻底移除一切 padding-left / width / height 悬停过渡, 杜绝文字重排换行
+   · 墨迹按压涟漪强制绝对定位与负层级 (z-index: -1), 绝不撑开按钮或遮挡文字
    ========================================================================== */
 
 .file-row,
-.dock-menu__item { position: relative; overflow: hidden; }
-.card > *,
-.btn > * { position: relative; z-index: 1; }
+.dock-menu__item,
+.term-suggest button {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+}
 
-/* ------------------------------------------------------------- 按下: 墨迹扩散 */
-/* 不是霓虹圆环, 是纸上一小片摊开的淡墨 */
-.fx-ripple {
-	position: absolute;
-	z-index: 0;
+/* ------------------------------------------------------------- 按下: 油墨涟漪 */
+.fx-ripple,
+.ink-ripple {
+	position: absolute !important;
+	z-index: -1;
 	border-radius: 50%;
 	pointer-events: none;
-	background: radial-gradient(circle,
-		rgba(var(--accent-rgb), 0.16) 0%,
-		rgba(var(--accent-rgb), 0.07) 44%,
-		rgba(var(--accent-rgb), 0) 70%);
+	background: radial-gradient(
+		circle,
+		rgba(var(--accent-rgb), 0.22) 0%,
+		rgba(var(--miku-rgb), 0.10) 46%,
+		transparent 72%
+	);
 	transform: scale(0);
-	animation: fx-ripple-out 560ms var(--ease-out) forwards;
+	animation: fx-ripple-out 560ms var(--ease-launch) forwards;
 }
 @keyframes fx-ripple-out {
-	0%   { transform: scale(0); opacity: 0.9; }
+	0%   { transform: scale(0); opacity: 0.95; }
 	100% { transform: scale(1); opacity: 0; }
 }
 
-/* ---------------------------------------------------------------------------
-   统一的悬停 / 按下反馈
-   印刷品的反馈 = 位移, 不是缩放。所以改成"内容右移", 按下回弹一点。
-   --------------------------------------------------------------------------- */
-
-.btn {
-	transition: color var(--dur-2) ease, border-color var(--dur-2) ease,
-		padding-left 340ms var(--ease-smear), transform 140ms var(--ease-pop);
+/* ------------------------------------------------------------- 图标微动作 */
+.dock__item.is-spinning .dock__icon {
+	animation: fx-flip 440ms var(--ease-launch);
 }
-.card,
-.sim-card,
-.profile-card,
-.avatar-card {
-	transition: border-color var(--dur-3) ease, color var(--dur-3) ease,
-		padding-left 340ms var(--ease-smear), transform 200ms var(--ease-pop);
-}
-.file-row {
-	transition: background var(--dur-2) ease, color var(--dur-2) ease;
-}
-.term-suggest button {
-	transition: color var(--dur-2) ease, background var(--dur-2) ease, transform 200ms var(--ease-pop);
-}
-.badge {
-	transition: border-color var(--dur-2) ease, color var(--dur-2) ease, transform 200ms var(--ease-pop);
-}
-.dock-menu.is-open .dock-menu__item:hover { transition-delay: 0s, 0s, 0s, 0s, 0s; }
-
-/* --- 悬停 --- */
-/* 改版: 悬停不再位移。印刷品的反馈来自"这一行被选中了" ——
-   底色、细线换色、文字换色, 元素本身留在格子里不动。 */
-.card:hover,
-.sim-card:hover,
-.term-suggest button:hover,
-.badge:hover,
-.btn:hover { transform: none; }
-.file-row:hover { transform: none; }
-.dock__item:hover,
-.dock__item:focus-visible { transform: none; }
-.dock__avatar:hover { transform: none; }
-
-/* --- 按下 --- */
-/* 按下才允许极小的位移(比露在纸上的压痕), 悬停坚决不动 */
-.btn:active { transform: translateY(1px); }
-.card:active,
-.sim-card:active { transform: none; }
-.term-suggest button:active { transform: none; }
-.badge:active { transform: none; }
-.file-row:active { background: var(--accent-soft); }
-.dock__item:active { transform: none; }
-.dock__avatar:active { transform: none; }
-.nav-item:active { transform: none; }
-
-/* ------------------------------------------------------------- 图标小动作 */
-/* 主题按钮: 不是转圈, 是"翻页"一样的轻微翻转 */
-.dock__item.is-spinning .dock__icon { animation: fx-flip 420ms var(--ease-smear); }
 @keyframes fx-flip {
 	0%   { transform: rotate(0deg) scaleX(1); }
-	45%  { transform: rotate(-3deg) scaleX(0.42); }
-	70%  { transform: rotate(1deg) scaleX(1.06); }
+	45%  { transform: rotate(-4deg) scaleX(0.38); }
+	72%  { transform: rotate(1.5deg) scaleX(1.05); }
 	100% { transform: rotate(0deg) scaleX(1); }
 }
 
-.dock__avatar.is-clicked img { animation: fx-avatar 420ms var(--ease-smear); }
+.dock__avatar.is-clicked img {
+	animation: fx-avatar 420ms var(--ease-launch);
+}
 @keyframes fx-avatar {
-	0%   { transform: scale(1) translateY(0); }
-	40%  { transform: scale(0.94) translateY(-3px); }
-	70%  { transform: scale(1.02) translateY(0); }
-	100% { transform: scale(1) translateY(0); }
+	0%   { transform: scale(1); }
+	40%  { transform: scale(0.92); }
+	75%  { transform: scale(1.04); }
+	100% { transform: scale(1); }
 }
 
-/* ------------------------------------------------------------- 换版: 纸张擦除 */
-.theme-wipe {
-	position: fixed;
-	inset: 0;
-	z-index: 9800;
-	pointer-events: none;
-	transform: scaleY(0);
-	transition: transform 420ms var(--nav-ease), opacity 320ms ease;
-	will-change: transform, opacity;
-}
-.theme-wipe[data-to="light"] { background: #f1ece2; }
-.theme-wipe[data-to="dark"]  { background: #15120d; }
-.theme-wipe.is-active { transform: scaleY(1); }
-.theme-wipe.is-out { opacity: 0; }
-/* 前沿: 一条本期油墨色细线, 不加辉光 */
-.theme-wipe::after {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	height: 2px;
-	background: var(--accent);
-}
-.theme-wipe[data-to="light"]::after { bottom: -1px; }
-.theme-wipe[data-to="dark"]::after { top: -1px; }
-
-/* ------------------------------------------------------------- 翻页: 一道纸带 */
+/* ------------------------------------------------------------- 路由翻页纸带 */
 .fx-sweep {
 	position: fixed;
 	left: 0;
 	right: 0;
 	top: 0;
-	height: 24vh;
+	height: 22vh;
 	z-index: 9600;
 	pointer-events: none;
-	background: linear-gradient(to bottom,
+	background: linear-gradient(
+		to bottom,
 		transparent,
-		rgba(var(--accent-rgb), 0.05) 46%,
-		transparent);
-	animation: fx-sweep-down 480ms var(--ease-out) forwards;
+		rgba(var(--accent-rgb), 0.055) 45%,
+		rgba(var(--miku-rgb), 0.04) 65%,
+		transparent
+	);
+	animation: fx-sweep-down 500ms var(--ease-launch) forwards;
 	will-change: transform, opacity;
 }
 @keyframes fx-sweep-down {
-	0%   { transform: translateY(-28vh) scaleY(1.2); opacity: 0; }
-	14%  { opacity: 1; }
-	100% { transform: translateY(106vh) scaleY(0.9); opacity: 0; }
+	0%   { transform: translateY(-26vh) scaleY(1.22); opacity: 0; }
+	16%  { opacity: 1; }
+	100% { transform: translateY(105vh) scaleY(0.9); opacity: 0; }
 }
 
-/* ------------------------------------------------------------- 链接下划线 */
+/* ------------------------------------------------------------- 链接渐进底线 */
 .colophon__inner a,
-.profile-row__val a,
-.dock-menu__item b {
-	background-image: linear-gradient(currentColor, currentColor);
+.profile-row__val a {
+	background-image: linear-gradient(var(--accent), var(--accent));
 	background-size: 0% 1px;
 	background-position: 0 100%;
 	background-repeat: no-repeat;
-	transition: background-size 340ms var(--ease-smear), color var(--dur-2) ease;
+	transition: background-size 360ms var(--ease-launch), color var(--dur-fast) ease;
 }
 .colophon__inner a:hover,
-.profile-row__val a:hover { background-size: 100% 1px; }
+.profile-row__val a:hover {
+	background-size: 100% 1px;
+}
 
-html.reduce-motion .fx-ripple,
-html.reduce-motion .fx-sweep,
-html.reduce-motion .theme-wipe { display: none; }
-
-/* ------------------------------------------------------------- 主题按钮双图标 */
+/* ------------------------------------------------------------- 主题双图标过渡 */
 .dock__icon--dual { position: relative; }
 .dock__icon--dual svg {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
-	transition: transform 480ms var(--ease-smear), opacity 300ms ease;
+	transition: transform 480ms var(--ease-launch), opacity 280ms ease;
 }
-[data-theme="dark"] .dock__icon--dual .icon-sun { opacity: 0; transform: rotate(-90deg) scaleX(0.3); }
+[data-theme="dark"] .dock__icon--dual .icon-sun  { opacity: 0; transform: rotate(-90deg) scaleX(0.3); }
 [data-theme="dark"] .dock__icon--dual .icon-moon { opacity: 1; transform: none; }
 [data-theme="light"] .dock__icon--dual .icon-moon { opacity: 0; transform: rotate(90deg) scaleX(0.3); }
-[data-theme="light"] .dock__icon--dual .icon-sun { opacity: 1; transform: none; }
+[data-theme="light"] .dock__icon--dual .icon-sun  { opacity: 1; transform: none; }
 
 /* ============================================================================
-   入场编排 (motion.js 的 entrance() 驱动)
+   入场编排 (motion.js 驱动, 动画结束后 filter 完全归零)
    ========================================================================== */
-
-/* 只有 JS 可用且非降级时才隐藏未入场的元素 —— 否则没有动画时内容会消失 */
 html.fx-ready [data-smear]:not(.is-revealed) { opacity: 0; }
 
-/* ------------------------------------------------------------- 标题逐字 */
 .fx-char {
 	display: inline-block;
-	/* backwards 而不是 both: 跑完就把元素交还给 CSS 本身的状态。
-	   用 both 的话末尾关键帧一直挂着 filter, 每个字都是合成层, 标题会发糊。 */
-	animation: fx-char-in 500ms var(--ease-smear) backwards;
+	animation: fx-char-in 540ms var(--ease-launch) backwards;
 	animation-delay: calc(var(--ci, 0) * 26ms);
 }
-/*
- * 逐字入场带明确的横向拉伸(scaleX 1.34 → 1), 配合 blur ——
- * 这就是"文字在移动/动画过程中拖影更明显、看上去被拉长"的来源。
- * 只用 transform + filter, 不动 layout, 低帧率屏上也不会抖。
- */
 @keyframes fx-char-in {
-	0%   { opacity: 0; transform: translateX(0.34em) skewX(-9deg) scaleX(1.34); filter: blur(5px); }
-	48%  { opacity: 1; transform: translateX(-0.06em) skewX(2deg) scaleX(0.98); filter: blur(1.6px); }
-	74%  { transform: translateX(0.02em) skewX(-0.6deg) scaleX(1.01); filter: blur(0.4px); }
+	0%   { opacity: 0; transform: translate3d(0.32em, -0.14em, 0) skewX(-11deg) scaleX(1.36); filter: blur(5.5px); }
+	50%  { opacity: 1; transform: translate3d(-0.04em, 0, 0) skewX(1.8deg) scaleX(0.985); filter: blur(1.2px); }
 	100% { opacity: 1; transform: none; filter: none; }
 }
 
-/* ------------------------------------------------------------- 栏目线 */
-.section__head,
 .page-head { position: relative; }
-.section__head::after,
 .page-head::after {
 	content: "";
 	position: absolute;
 	left: 0;
 	bottom: -1px;
-	width: 100%;
-	height: 1px;
-	background: var(--accent);
+	width: 120px;
+	height: 2.5px;
+	background: linear-gradient(90deg, var(--accent) 68%, var(--miku-vivid) 68%);
 	transform: scaleX(0);
 	transform-origin: left center;
-	transition: transform 620ms var(--ease-smear) 100ms;
-	opacity: 0.9;
+	transition: transform 620ms var(--ease-launch) 80ms;
 }
-.section__head.is-revealed::after,
 .page-head.is-revealed::after { transform: scaleX(1); }
 
-/* ------------------------------------------------------------- 大标题落版 */
-/* 标题自己不做滤镜动画(会糊), 让下面那条线跑 */
-.page-head__title { transform-origin: left center; }
-
-/* ------------------------------------------------------------- 卡片高光 */
-/* 印刷品没有"跟随指针的高光"。只保留一层极淡的底色, 用可插值的透明度。 */
-.card::after,
-.sim-card::after,
-.profile-card::after,
-.avatar-card::after,
-.file-list::after,
-.term-window::after { content: none; }
-
-/* 按钮扫光同样取消 */
-.btn::after { content: none; }
-.btn::before { content: none; }
-
+html.reduce-motion .fx-ripple,
+html.reduce-motion .ink-ripple,
+html.reduce-motion .fx-sweep,
+html.reduce-motion .theme-diagonal-wipe { display: none; }
 html.reduce-motion [data-smear]:not(.is-revealed) { opacity: 1; }
 html.reduce-motion .fx-char { animation: none; opacity: 1; filter: none; }
-html.reduce-motion .section__head::after,
 html.reduce-motion .page-head::after { transform: scaleX(1); }
-
-/* ------------------------------------------------------------- 描边光圈 */
-/* 旧的 conic-gradient 沿边跑光已删除 —— 那是科技风的语言。
-   现在悬停只用细线换色与位移, 见各组件自己的 :hover。 */
-.badge::before,
-.term-suggest button::before { content: none; }
-
-/* ============================================================================
-   位移中的运动模糊
-   任何"会动"的过渡(transform / padding-left / top / left)一开始,
-   motion.js 就给元素加上 .is-moving, 过渡结束再摘掉;
-   模糊量由 motion.js 每帧按实测速度写进 --fx-move-blur。
-   ========================================================================== */
-.is-moving {
-	filter: blur(var(--fx-move-blur, 0px));
-	--fx-move-max: 1.1px;
-}
-/* 小图标 / 小标签: 模糊给紧一点, 免得一悬停就"脏" */
-.dock__item.is-moving,
-.badge.is-moving,
-.term-suggest button.is-moving { --fx-move-max: 0.8px; }
-/* 大块内容: 位移更远, 允许更明显的拖影 */
-.card.is-moving,
-.sim-card.is-moving,
-.file-row.is-moving,
-.btn.is-moving { --fx-move-max: 1.6px; }

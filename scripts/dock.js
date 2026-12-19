@@ -1,19 +1,16 @@
 /**
- * dock.js — 底部程序坞
+ * dock.js — 顶部杂志索引坞 + 整屏目录页(带初音图版预览) + 四色油墨选单与全局搜索
  *
- * 沿用旧站 macOS Dock 的结构与交互(头像 + 图标按钮 + tooltip + 点击弹出菜单),
- * 视觉与动效换成新的终端语言:
- *   - 展开/收起走与顶栏同一套 CSS 时序(--nav-dur / --nav-ease), 不会多停留一拍;
- *   - 菜单项用 --i 依次错位入场;
- *   - 点击头像迸发粒子;
- *   - 语言 / 主题 / 搜索 都是真的可用。
+ * 改进要点:
+ *   1. 色调切换改用统一的端正方形色票按钮 (#dock-ink) + 精致弹出四色油墨选单 (#dock-menu-ink),
+ *      彻底消除原本拥挤旋转菱形色块与 45° 倾斜裁切提示框的问题;
+ *   2. 顶栏导航底部配备真实 FLIP + Smear 滑动油墨指示条 (#dock-active-bar);
+ *   3. 整屏目录页右侧联动展示 6 大栏目的初音未来杂志图版, 且全程 0 Layout Shift。
  */
 (function (global) {
 	'use strict';
 
 	var doc = global.document;
-
-	/* ------------------------------------------------------------ 图标 */
 
 	var ICONS = {
 		home: '<path d="M3 10.6 12 3l9 7.6V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
@@ -24,17 +21,14 @@
 		globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/>',
 		moon: '<path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/>',
 		sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
-		code: '<path d="M8.5 6.5 2.5 12l6 5.5"/><path d="M15.5 6.5 21.5 12l-6 5.5"/>',
 		term: '<path d="M4 6.5 9.5 12 4 17.5"/><path d="M12.5 17.5H20"/>',
 		search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.6-4.6"/>',
-		image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.6" cy="9.4" r="1.6"/><path d="m21 15.5-4.6-4.6L5.5 21"/>',
 		github: '<path d="M9 19.5c-4.5 1.4-4.5-2.3-6.3-2.8m12.6 5.2v-3.6a3 3 0 0 0-.9-2.4c2.9-.3 5.9-1.4 5.9-6.4a4.8 4.8 0 0 0-1.3-3.4 4.5 4.5 0 0 0-.1-3.3s-1.1-.3-3.6 1.3a12.2 12.2 0 0 0-6.6 0C6.2 2.5 5.1 2.8 5.1 2.8a4.5 4.5 0 0 0-.1 3.3A4.8 4.8 0 0 0 3.7 9.5c0 5 2.9 6.1 5.8 6.4a3 3 0 0 0-.9 2.3V21"/>',
 		instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1"/>',
 		mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
 		doc: '<path d="M14 2.5H6.5A1.5 1.5 0 0 0 5 4v16a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 20V7.5z"/><path d="M14 2.5V7.5h5"/><path d="M8.5 12.5h7M8.5 16h5"/>',
-		external: '<path d="M14 3.5h6.5V10"/><path d="M20.5 3.5 11 13"/><path d="M18.5 14v5.5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19.5V8a1.5 1.5 0 0 1 1.5-1.5H11"/>',
 		check: '<path d="m4.5 12.5 5 5 10-11"/>',
-		grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+		grid: '<rect x="3" y="3" width="7.5" height="7.5"/><rect x="13.5" y="3" width="7.5" height="7.5"/><rect x="3" y="13.5" width="7.5" height="7.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5"/>',
 		gamepad: '<path d="M8 8.2h8a4.6 4.6 0 0 1 4.5 5.5l-.8 3.2a2.35 2.35 0 0 1-4.2 1l-.9-1.1H9.4l-.9 1.1a2.35 2.35 0 0 1-4.2-1l-.8-3.2A4.6 4.6 0 0 1 8 8.2z"/><path d="M7.4 11.2v2.6M6.1 12.5h2.6"/><circle cx="16" cy="11.4" r=".95"/><circle cx="17.8" cy="13.4" r=".95"/>'
 	};
 
@@ -49,8 +43,6 @@
 		return '<span class="dock__icon' + (cls ? ' ' + cls : '') + '">' + svg(name) + '</span>';
 	}
 
-	/* ------------------------------------------------------------ 结构定义 */
-
 	var GITHUB = 'https://github.com/hayNeko';
 	var INSTAGRAM = 'https://www.instagram.com/hayneko_dword/';
 	var EMAIL = 'haydenwong825@gmail.com';
@@ -61,7 +53,6 @@
 		{ href: 'pages/labs/phy-lens/', key: 'sim.lens', icon: 'search' },
 		{ href: 'pages/labs/phy-wave/', key: 'sim.wave', icon: 'grid' },
 		{ href: 'pages/labs/dse-physics/', key: 'sim.dse', icon: 'flask' },
-		/* 自写 i486DX 计算机: 独立页面, 新开标签页 */
 		{ href: 'i486/index.html', key: 'i486.card', icon: 'term' }
 	];
 
@@ -73,30 +64,36 @@
 		{ code: 'ko', label: '한국어' }
 	];
 
-	/* 顶栏按钮: id / 图标 / i18n key / 行为 */
-	/*
-	 * 目录页的六栏。顺序与页码就是这一期的目次。
-	 * label/desc 只是 HTML 兜底文本, 真正显示的是 titleKey/descKey(语言包)。
-	 */
-	var NAV = [
-		{ id: '01', route: 'home', icon: 'home', label: 'Home', desc: 'Contents',
-			titleKey: 'nav.item.home.label', descKey: 'nav.item.home.desc' },
-		{ id: '02', route: 'terminal', icon: 'term', label: 'Terminal', desc: 'A shell that works',
-			titleKey: 'nav.item.terminal.label', descKey: 'nav.item.terminal.desc' },
-		{ id: '03', route: 'storage', icon: 'box', label: 'Storage', desc: 'The archive',
-			titleKey: 'nav.item.storage.label', descKey: 'nav.item.storage.desc' },
-		{ id: '04', route: 'labs', icon: 'flask', label: 'Labs', desc: 'Simulations & VM',
-			titleKey: 'nav.item.lab.label', descKey: 'nav.item.lab.desc' },
-		{ id: '05', route: 'games', icon: 'gamepad', label: 'Games', desc: 'Playable',
-			titleKey: 'nav.item.games.label', descKey: 'nav.item.games.desc' },
-		{ id: '06', route: 'links', icon: 'link', label: 'Friendly Links', desc: 'Elsewhere',
-			titleKey: 'nav.item.links.label', descKey: 'nav.item.links.desc' }
+	var INKS = [
+		{ id: 'bordeaux', label: 'Editorial Bordeaux', sub: '勃艮第红 · #800020', cls: 'ink-chip--bordeaux' },
+		{ id: 'miku',     label: 'Hatsune Miku Teal',  sub: '初音青 · #137A77',   cls: 'ink-chip--miku' },
+		{ id: 'prussian', label: 'Prussian Deep Blue', sub: '普鲁士蓝 · #003153', cls: 'ink-chip--prussian' },
+		{ id: 'ochre',    label: 'Vintage Ochre Gold', sub: '暖赭金 · #966B1B',   cls: 'ink-chip--ochre' }
 	];
 
-	/* 顶栏(索引条)上的按钮: 前六个是栏目本身, 后面是工具。
-	   tip 只给图标看不出含义的那几个, 栏目图标本身已经说明问题。 */
+	var NAV = [
+		{ id: '01', route: 'home', icon: 'home', label: 'Home', desc: 'Contents',
+			titleKey: 'nav.item.home.label', descKey: 'nav.item.home.desc',
+			plate: 'medias/editorial/plate-01-balcony.jpg', plateCode: 'FIG. 01 // COVER' },
+		{ id: '02', route: 'terminal', icon: 'term', label: 'Terminal', desc: 'A shell that works',
+			titleKey: 'nav.item.terminal.label', descKey: 'nav.item.terminal.desc',
+			plate: 'medias/editorial/plate-07-win95.jpg', plateCode: 'FIG. 07 // SHELL' },
+		{ id: '03', route: 'storage', icon: 'box', label: 'Storage', desc: 'The archive',
+			titleKey: 'nav.item.storage.label', descKey: 'nav.item.storage.desc',
+			plate: 'medias/editorial/plate-03-plum.jpg', plateCode: 'FIG. 03 // ARCHIVE' },
+		{ id: '04', route: 'labs', icon: 'flask', label: 'Labs', desc: 'Simulations & VM',
+			titleKey: 'nav.item.lab.label', descKey: 'nav.item.lab.desc',
+			plate: 'medias/editorial/plate-08-dyson.jpg', plateCode: 'FIG. 08 // PHYSICS' },
+		{ id: '05', route: 'games', icon: 'gamepad', label: 'Games', desc: 'Playable',
+			titleKey: 'nav.item.games.label', descKey: 'nav.item.games.desc',
+			plate: 'medias/editorial/plate-09-studio.jpg', plateCode: 'FIG. 09 // ARCADE' },
+		{ id: '06', route: 'links', icon: 'link', label: 'Friendly Links', desc: 'Elsewhere',
+			titleKey: 'nav.item.links.label', descKey: 'nav.item.links.desc',
+			plate: 'medias/editorial/plate-11-dusk.jpg', plateCode: 'FIG. 11 // LINKS' }
+	];
+
 	var navItems = NAV.map(function (n) {
-		return { id: n.route, icon: n.icon, key: n.titleKey, act: 'route:' + n.route };
+		return { id: n.route, icon: n.icon, key: n.titleKey, act: 'route:' + n.route, tip: true, tipKey: n.titleKey };
 	});
 
 	var ITEMS = navItems.concat([
@@ -104,26 +101,27 @@
 		{ id: 'index', icon: 'grid', key: 'dock.index.label', act: 'index', tip: true, tipKey: 'dock.index.tip' },
 		{ id: 'search', icon: 'search', key: 'dock.search', act: 'menu:search', tip: true, tipKey: 'dock.search' },
 		{ id: 'contact', icon: 'chat', key: 'dock.contact', act: 'menu:contact', tip: true, tipKey: 'dock.contact' },
+		{ id: 'ink', swatch: true, key: 'dock.index.edition', act: 'menu:ink', tip: true, tipKey: 'dock.index.edition' },
 		{ id: 'language', icon: 'globe', key: 'dock.language', act: 'menu:language', tip: true, tipKey: 'dock.language' },
 		{ id: 'theme', icon: 'moon', key: 'dock.theme', act: 'theme', dual: true, tip: true, tipKey: 'dock.theme' }
 	]);
 
-	/* ------------------------------------------------------------ 构建 */
-
 	function itemHTML(item) {
 		if (item.sep) {
-			return '<span class="dock__sep' + (item.avatar ? ' dock__sep--avatar' : '') + '"' +
-				(item.compact ? ' data-compact-hide' : '') + ' aria-hidden="true"></span>';
+			return '<span class="dock__sep" aria-hidden="true"></span>';
 		}
-		/* 主题按钮放两个图标, 用 CSS 交叉淡入淡出 —— 切换主题时不会"啪"地换一个图形 */
-		var inner = item.dual
-			? '<span class="dock__icon dock__icon--dual">' + svg('moon', 'icon-moon') + svg('sun', 'icon-sun') + '</span>'
-			: icon(item.icon);
+		var inner;
+		if (item.dual) {
+			inner = '<span class="dock__icon dock__icon--dual">' + svg('moon', 'icon-moon') + svg('sun', 'icon-sun') + '</span>';
+		} else if (item.swatch) {
+			inner = '<span class="dock-ink-swatch" aria-hidden="true"><i></i></span>';
+		} else {
+			inner = icon(item.icon);
+		}
 
 		var idx = ITEMS.indexOf(item);
 		return '<button type="button" class="dock__item" id="dock-' + item.id + '" data-dock="' + item.id + '"' +
 			' style="--di:' + (idx < 0 ? 0 : idx) + '"' +
-			(item.compact ? ' data-compact-hide' : '') +
 			(item.tip ? ' data-tip="" i18n-attr="data-tip" i18n-key="' + item.tipKey + '"' : '') +
 			' aria-label="" i18n-attr="aria-label" i18n-key="' + item.key + '">' +
 			inner + '</button>';
@@ -138,19 +136,23 @@
 			attrs += ' type="button"';
 		}
 		if (row.locale) attrs += ' data-locale="' + row.locale + '"';
+		if (row.ink) attrs += ' data-accent-pick="' + row.ink + '"';
 		if (row.act) attrs += ' data-menu-act="' + row.act + '"';
-		/* 注意: i18n-key 只挂在内层 <b> 上。
-		   如果外层容器也带同一个 key, i18n 引擎会给"没有自己的文本节点"的元素
-		   在最前面插入一个文本节点, 结果是标签重复渲染两遍。 */
 		if (row.aria) attrs += ' aria-label="" i18n-attr="aria-label" i18n-key="' + row.key + '"';
 
-		var body = icon(row.icon || 'doc');
-		body += '<span class="dock-menu__text">';
+		var lead = row.inkClass
+			? '<span class="ink-chip ' + row.inkClass + '" aria-hidden="true"></span>'
+			: icon(row.icon || 'doc');
+
+		var body = lead + '<span class="dock-menu__text">';
 		body += '<b' + (row.key ? ' i18n-key="' + row.key + '"' : '') + '>' + (row.label || '') + '</b>';
 		if (row.sub) body += '<small' + (row.subKey ? ' i18n-key="' + row.subKey + '"' : '') + '>' + row.sub + '</small>';
 		body += '</span>';
-		body += '<span class="dock-menu__arrow" aria-hidden="true">' + (row.arrow || '›') + '</span>';
-		if (row.locale) body += '<span class="check" aria-hidden="true">' + icon('check') + '</span>';
+		if (row.locale || row.ink) {
+			body += '<span class="check" aria-hidden="true">' + icon('check') + '</span>';
+		} else {
+			body += '<span class="dock-menu__arrow" aria-hidden="true">' + (row.arrow || '›') + '</span>';
+		}
 
 		return '<' + tag + attrs + '>' + body + '</' + tag + '>';
 	}
@@ -170,7 +172,6 @@
 
 		var labMenu = menuHTML('labs', 'dock.menu.lab.title', '~/labs',
 			[{
-				/* 站内页面: 走路由, 不新开标签页 */
 				href: '#/labs-vm', act: 'route:labs-vm', icon: 'term',
 				key: 'lab.vm.menu.title', subKey: 'lab.vm.menu.desc', sub: '', arrow: '›'
 			}].concat(SIMS.map(function (s) {
@@ -187,7 +188,12 @@
 
 		var langMenu = menuHTML('language', 'dock.menu.language.title', 'LANG',
 			LANGS.map(function (l) {
-				return { locale: l.code, icon: 'globe', label: l.label, arrow: '' };
+				return { locale: l.code, icon: 'globe', label: l.label };
+			}));
+
+		var inkMenu = menuHTML('ink', 'dock.index.edition', 'OVERPRINT INK',
+			INKS.map(function (ink) {
+				return { ink: ink.id, inkClass: ink.cls, label: ink.label, sub: ink.sub };
 			}));
 
 		var searchMenu = menuHTML('search', 'dock.menu.search.title', 'global', [],
@@ -198,9 +204,8 @@
 					'</div><div id="dock-search-results"></div>'
 			});
 
-		/* 目录页: 六个栏目 + 版次色标, 排版像一本刊的目次页 */
 		var indexRows = NAV.map(function (n) {
-			return '<a class="dock-index__item" href="#' + n.id + '" data-route="' + n.route + '">' +
+			return '<a class="dock-index__item" href="#/' + n.route + '" data-route="' + n.route + '" data-idx-plate="' + n.plate + '" data-idx-code="' + n.plateCode + '">' +
 				'<span class="dock-index__no">' + n.id + '</span>' +
 				'<span class="dock-index__body">' +
 				'<span class="dock-index__label" i18n-key="' + n.titleKey + '">' + n.label + '</span>' +
@@ -213,21 +218,25 @@
 		var indexPanel = '<div class="dock-index" id="dock-index" aria-hidden="true">' +
 			'<div class="dock-index__inner">' +
 			'<div class="dock-index__head">' +
-			'<span class="dock-index__flag">Hayneko</span>' +
+			'<span class="dock-index__flag">Ichinose Miku</span>' +
 			'<span class="dock-index__issue" i18n-key="dock.index.issue">No. 01 — 2026</span>' +
 			'<span class="dock-index__rule" aria-hidden="true"></span>' +
 			'<span class="dock-index__hint" i18n-key="dock.index.hint"></span>' +
 			'</div>' +
+			'<div class="dock-index__spread">' +
 			'<nav class="dock-index__list" aria-label="" i18n-attr="aria-label" i18n-key="dock.index.aria">' + indexRows + '</nav>' +
-			/* 目录页底部把"索引条上没有的东西"补齐:
-			   版次色标、主题、语言。手机上索引条只留栏目 + 目录,
-			   这三样都在这里, 不会出现"看不到的控件"。 */
+			'<aside class="dock-index__plate" aria-hidden="true">' +
+			'<div class="dock-index__plate-media"><img src="medias/editorial/plate-01-balcony.jpg" alt="" id="dock-index-preview-img"></div>' +
+			'<div class="dock-index__plate-cap"><span id="dock-index-preview-code">FIG. 01 // COVER</span><span>ITNSMK // ISSUE 01</span></div>' +
+			'</aside>' +
+			'</div>' +
 			'<div class="dock-index__foot">' +
 			'<span class="dock-index__label-sm" i18n-key="dock.index.edition">Edition</span>' +
 			'<span class="accent-switch" role="group" aria-label="Edition colour">' +
-			'<button type="button" data-accent="bordeaux" title="bordeaux"></button>' +
-			'<button type="button" data-accent="racing" title="racing green"></button>' +
-			'<button type="button" data-accent="prussian" title="prussian blue"></button>' +
+			'<button type="button" data-accent="bordeaux">Bordeaux</button>' +
+			'<button type="button" data-accent="miku">Miku</button>' +
+			'<button type="button" data-accent="prussian">Prussian</button>' +
+			'<button type="button" data-accent="ochre">Ochre</button>' +
 			'</span>' +
 			'<button type="button" class="dock-index__act" id="dock-theme-m" data-dock="theme">' +
 			'<span class="dock__icon dock__icon--dual">' + svg('moon', 'icon-moon') + svg('sun', 'icon-sun') + '</span>' +
@@ -253,15 +262,14 @@
 			'<nav class="dock" id="dock" aria-label="" i18n-attr="aria-label" i18n-key="dock.aria">' +
 			'<button type="button" class="dock__avatar" id="dock-avatar" data-tip="" aria-expanded="true" aria-controls="dock-rail" ' +
 				'i18n-attr="data-tip" i18n-key="dock.avatar.tip">' +
-			'<img src="medias/pictures/avatarMikuHatsune1.jpg" alt="" draggable="false" class="protected-media">' +
+			'<img src="medias/editorial/avatar-miku.jpg" alt="" draggable="false" class="protected-media">' +
 			'</button>' +
 			'<div class="dock__rail" id="dock-rail">' +
+			'<span class="dock__active-bar" id="dock-active-bar" aria-hidden="true"></span>' +
 			items +
 			'<span class="dock__spacer"></span>' +
 			'</div>' +
-			'<span class="dock__status" id="dock-status"><b>online</b> <span data-dock-locale>en</span></span>' +
-			/* 收起态显示的东西: 当前时间 / 星期 / 当前页面。
-			   放在轨外面, 所以收起时它留下、"轨"消失。 */
+			'<span class="dock__status" id="dock-status"><b>01</b> · <span data-dock-locale>en</span></span>' +
 			'<div class="dock__now" aria-hidden="true">' +
 			'<span class="dock__now-time" id="dock-now-time">--:--</span>' +
 			'<span class="dock__now-sep">·</span>' +
@@ -272,11 +280,10 @@
 			'<button type="button" class="dock__toggle" id="dock-toggle" aria-expanded="true" aria-controls="dock-rail" ' +
 				'aria-label="" i18n-attr="aria-label" i18n-key="dock.index.toggle"><i></i><i></i></button>' +
 			'</nav>' +
-			labMenu + contactMenu + langMenu + searchMenu;
+			labMenu + contactMenu + langMenu + inkMenu + searchMenu;
 	}
 
 	/* ------------------------------------------------------------ 运行时 */
-
 	var root = null;
 	var dockEl = null;
 	var openMenuId = null;
@@ -285,7 +292,7 @@
 
 	function menus() { return root ? root.querySelectorAll('.dock-menu') : []; }
 
-	function closeMenus(immediate) {
+	function closeMenus() {
 		menus().forEach(function (m) {
 			if (m.classList.contains('is-open')) m.classList.remove('is-open');
 			m.setAttribute('aria-hidden', 'true');
@@ -294,12 +301,12 @@
 		if (dockEl) dockEl.classList.remove('has-open-menu');
 	}
 
-	/** 只负责打开(幂等); 点击按钮的"再点一次收起"逻辑在 toggleMenu 里 */
 	function showMenu(id) {
 		var target = doc.getElementById('dock-menu-' + id);
 		if (!target) return;
 		if (openMenuId === id) return;
-		closeMenus(true);
+		closeMenus();
+		syncInkMenu();
 
 		target.classList.add('is-open');
 		target.setAttribute('aria-hidden', 'false');
@@ -307,12 +314,10 @@
 		if (dockEl) dockEl.classList.add('has-open-menu');
 
 		var input = target.querySelector('input');
-		if (input) setTimeout(function () { input.focus(); }, 120);
+		if (input) setTimeout(function () { input.focus(); }, 100);
 	}
 
 	function toggleMenu(id) { if (openMenuId === id) closeMenus(); else showMenu(id); }
-
-	/* ---- 主题 ---- */
 
 	function currentTheme() {
 		return doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
@@ -324,20 +329,17 @@
 		try {
 			global.localStorage.setItem('preferredTheme', light ? 'light' : 'dark');
 			global.localStorage.setItem('hayneko.theme.v6', light ? 'light' : 'dark');
-		} catch (e) { /* 忽略 */ }
-		/* 改版后旧站的 dark 偏好不再沿用: 键名带版次号 */
+		} catch (e) { /* noop */ }
 		if (global.GeometryBG && global.GeometryBG.setTheme) global.GeometryBG.setTheme(!light);
 		return light ? 'light' : 'dark';
 	}
 
 	function initTheme() {
 		var saved = null;
-		try { saved = global.localStorage.getItem('hayneko.theme.v6'); } catch (e) { /* 忽略 */ }
-		/* 没有存过偏好时不要动 <html> 上的默认值 —— 默认是日读版(浅色)。 */
+		try { saved = global.localStorage.getItem('hayneko.theme.v6'); } catch (e) { /* noop */ }
 		applyTheme(saved === 'light' || saved === 'dark' ? saved : currentTheme());
 	}
 
-	/** 用户主动切换主题: 走整屏擦除过渡 + 图标旋转, 不再"啪"地一下换掉 */
 	function switchTheme(name) {
 		var current = currentTheme();
 		var next = (name === 'light' || name === 'dark') ? name : (current === 'light' ? 'dark' : 'light');
@@ -355,31 +357,28 @@
 		return next;
 	}
 
-	/* ---- 粒子 ---- */
-
-	/* 点头像时溅开的墨点: 用当前版次的油墨色 + 一点纸色, 不再是 RGB 三原色 */
-	var PARTICLE_COLORS = ['rgba(125, 37, 50, .75)', 'rgba(36, 73, 47, .7)', 'rgba(28, 63, 94, .7)', 'rgba(20, 17, 13, .55)'];
+	/* 方形四色油墨碎点粒子 */
+	var PARTICLE_COLORS = ['rgba(128, 0, 32, .78)', 'rgba(10, 186, 181, .78)', 'rgba(0, 49, 83, .75)', 'rgba(150, 107, 27, .72)'];
 
 	function burst(cx, cy) {
-		for (var i = 0; i < 16; i++) {
+		for (var i = 0; i < 14; i++) {
 			var p = doc.createElement('span');
 			p.className = 'dock-particle';
-			var size = 3 + Math.random() * 5;
-			var color = PARTICLE_COLORS[Math.floor(Math.random() * PARTICLE_COLORS.length)];
-			p.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;width:' + size + 'px;height:' + size +
-				'px;background:' + color;
+			var size = 3 + Math.random() * 4.5;
+			var color = PARTICLE_COLORS[i % PARTICLE_COLORS.length];
+			p.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;width:' + size + 'px;height:' + size + 'px;background:' + color;
 			doc.body.appendChild(p);
 			var angle = Math.random() * Math.PI * 2;
-			var dist = 26 + Math.random() * 78;
+			var dist = 26 + Math.random() * 72;
 			p.animate([
 				{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 },
 				{ transform: 'translate(calc(-50% + ' + (Math.cos(angle) * dist).toFixed(1) + 'px), calc(-50% + ' +
 					(Math.sin(angle) * dist).toFixed(1) + 'px)) scale(0.15)', opacity: 0 }
 			], {
-				duration: 320 + Math.random() * 180,
-				easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+				duration: 340 + Math.random() * 160,
+				easing: 'cubic-bezier(0, 1, 0.15, 1)',
 				fill: 'forwards'
-			}).finished.then(function () { return null; }).catch(function () { return null; }).then(function () { p.remove(); });
+			}).finished.then(function () { p.remove(); }).catch(function () { p.remove(); });
 		}
 	}
 
@@ -392,14 +391,7 @@
 		burst(rect.left + rect.width / 2, rect.top + rect.height / 2);
 	}
 
-	/* ---- 全局搜索 ----
-	 *
-	 * 索引用的是"活"的清单: 页面 / 小游戏 / 物理模拟 / 终端命令 / 资源下载 / 外链,
-	 * 小游戏与终端命令分别问 Games 与 Terminal 要, 不在这里抄一份。
-	 * 命中按"词条相关度 > 组内顺序"排, 再按分组展示 —— 空查询时列出全部,
-	 * 也就是"所有可能的结果"。
-	 */
-
+	/* ---- 全局搜索 ---- */
 	var PAGES = [
 		{ label: 'Home', key: 'dock.home', route: 'home', icon: 'home', hint: '~/home' },
 		{ label: 'Terminal', key: 'dock.terminal', route: 'terminal', icon: 'term', hint: '~/terminal' },
@@ -411,7 +403,6 @@
 		{ label: 'Links', key: 'dock.links', route: 'links', icon: 'link', hint: '~/links' }
 	];
 
-	/* 资源下载: 与 views/storage.html 保持一致(改那边记得顺手改这里) */
 	var FILES = [
 		{ label: "Intel 80386 Programmer's Reference Manual (1986)", key: 'lab.docs.i386.title', href: 'medias/files/docs/i386.pdf', icon: 'doc', hint: 'pdf · 1.0 MB' },
 		{ label: 'nlohmann/json.hpp v3.12.0 — JSON for Modern C++', href: 'medias/files/programming/nlohmann_json.hpp', icon: 'box', hint: 'hpp · 956 KB' },
@@ -425,7 +416,6 @@
 		{ label: 'Email', href: 'mailto:' + EMAIL, icon: 'mail', hint: EMAIL }
 	];
 
-	/* 分组顺序 = 展示顺序; 组标题走 i18n */
 	var SEARCH_GROUPS = [
 		{ id: 'games', key: 'dock.searchMenu.group.games' },
 		{ id: 'pages', key: 'dock.searchMenu.group.pages' },
@@ -441,54 +431,37 @@
 		});
 	}
 
-	/** 每次搜索现取: Games / Terminal 可能还没加载完, 懒着来最省心 */
 	function globalIndex() {
 		var rows = [];
-
 		PAGES.forEach(function (p) {
 			rows.push({ group: 'pages', label: p.label, key: p.key, hint: p.hint, icon: p.icon, route: p.route });
 		});
-
 		if (global.Games && global.Games.list) {
 			global.Games.list().forEach(function (g) {
 				rows.push({
 					group: 'games', label: g.title, key: 'games.' + g.id + '.title',
-					/* 说明也进索引: 游戏名是专有名词(Block Blast 各语言都写英文),
-					   只匹配名字的话中文用户搜"棋盘 / 方块 / 三块"就找不到它 */
 					extraKey: 'games.' + g.id + '.desc',
 					hint: 'play ' + g.id, icon: 'gamepad', game: g.id
 				});
 			});
 		}
-
 		SIMS.forEach(function (s) {
-			rows.push({
-				group: 'sims', label: s.key, key: 'lab.' + s.key + '.title',
-				hint: s.href, icon: s.icon, href: s.href, external: true
-			});
+			rows.push({ group: 'sims', label: s.key, key: 'lab.' + s.key + '.title', hint: s.href, icon: s.icon, href: s.href, external: true });
 		});
-
 		if (global.Terminal && global.Terminal.commands) {
 			global.Terminal.commands().forEach(function (c) {
-				rows.push({
-					group: 'commands', label: c.name, hint: c.usage, icon: 'term',
-					command: c.name
-				});
+				rows.push({ group: 'commands', label: c.name, hint: c.usage, icon: 'term', command: c.name });
 			});
 		}
-
 		FILES.forEach(function (f) {
 			rows.push({ group: 'files', label: f.label, key: f.key, hint: f.hint, icon: f.icon, href: f.href, external: true });
 		});
-
 		LINKS.forEach(function (l) {
 			rows.push({ group: 'links', label: l.label, hint: l.hint, icon: l.icon, href: l.href });
 		});
-
 		return rows;
 	}
 
-	/** 语言包就绪前不要调用 i18n.t —— 否则会刷一屏"缺少翻译"告警 */
 	function tKey(key, fallback, params) {
 		if (!i18nReady) return fallback;
 		var i18n = global.i18n;
@@ -500,7 +473,6 @@
 		return row.key ? String(tKey(row.key, row.label)) : String(row.label);
 	}
 
-	/* 精确 > 前缀 > 包含 > 说明/路径里出现 */
 	function scoreOf(row, label, q) {
 		if (!q) return 1;
 		var text = label.toLowerCase();
@@ -509,7 +481,6 @@
 		if (text.indexOf(q) !== -1) return 2;
 		if (row.hint && String(row.hint).toLowerCase().indexOf(q) !== -1) return 1.5;
 		if (row.key && String(row.key).toLowerCase().indexOf(q) !== -1) return 1.2;
-		/* 本地化的说明文字(小游戏用): 排在名字与命令之后 */
 		if (row.extraKey && String(tKey(row.extraKey, '')).toLowerCase().indexOf(q) !== -1) return 1.1;
 		return 0;
 	}
@@ -531,7 +502,6 @@
 		var box = doc.getElementById('dock-search-results');
 		if (!box) return;
 		var q = (query || '').trim().toLowerCase();
-
 		var hits = [];
 		globalIndex().forEach(function (row, i) {
 			var label = labelOf(row);
@@ -540,8 +510,7 @@
 		});
 
 		if (!hits.length) {
-			box.innerHTML = '<div class="dock-menu__empty">' +
-				esc(tKey('dock.menu.search.empty', 'No matching entry.')) + '</div>';
+			box.innerHTML = '<div class="dock-menu__empty">' + esc(tKey('dock.menu.search.empty', 'No matching entry.')) + '</div>';
 			return;
 		}
 
@@ -560,30 +529,62 @@
 			var list = byGroup[group.id];
 			if (!list || !list.length) return;
 			list.sort(function (a, b) { return b.score - a.score || a.i - b.i; });
-			html += '<div class="dock-menu__group">' + esc(tKey(group.key, group.id)) +
-				' <b>' + list.length + '</b></div>';
-			html += '<div class="dock-menu__list">' + list.map(function (hit) {
-				return hitHTML(hit, index++);
-			}).join('') + '</div>';
+			html += '<div class="dock-menu__group">' + esc(tKey(group.key, group.id)) + ' <b>' + list.length + '</b></div>';
+			html += '<div class="dock-menu__list">' + list.map(function (hit) { return hitHTML(hit, index++); }).join('') + '</div>';
 		});
-
 		box.innerHTML = html;
 	}
 
-	/* ---- 状态栏 ---- */
-
+	/* ---- 顶栏激活态与 Smear 滑动指示条 ---- */
 	function syncStatus() {
 		var el = root && root.querySelector('[data-dock-locale]');
 		if (el) el.textContent = global.i18n ? global.i18n.getLocale() : 'en';
 	}
 
-	function syncActive() {
-		var route = global.Router ? global.Router.current : null;
-		/* 当前页面靠图标本身的 is-active 配色区分(dock.css 里 .dock__item.is-active) */
+	function syncInkMenu() {
+		if (!root) return;
+		var cur = doc.documentElement.getAttribute('data-accent') || 'bordeaux';
+		if (cur === 'racing' || cur === 'green') cur = 'miku';
+		if (cur === 'red') cur = 'bordeaux';
+		if (cur === 'blue') cur = 'prussian';
+		root.querySelectorAll('[data-accent-pick]').forEach(function (btn) {
+			btn.classList.toggle('is-active', btn.getAttribute('data-accent-pick') === cur);
+		});
+		root.querySelectorAll('.accent-switch button').forEach(function (btn) {
+			btn.classList.toggle('is-active', btn.getAttribute('data-accent') === cur);
+		});
+	}
+
+	function syncActive(animate) {
+		if (!root) return;
+		var route = global.Router ? global.Router.current : 'home';
+		if (route === 'labs-vm') route = 'labs';
+		if (route === 'range' || route === 'horizon') route = 'games';
+
+		var activeBtn = null;
 		root.querySelectorAll('[data-dock]').forEach(function (btn) {
 			var id = btn.getAttribute('data-dock');
-			btn.classList.toggle('is-active', id === route);
+			var match = id === route;
+			btn.classList.toggle('is-active', match);
+			if (match) activeBtn = btn;
 		});
+
+		root.querySelectorAll('.dock-index__item').forEach(function (row) {
+			row.classList.toggle('is-active', row.getAttribute('data-route') === route);
+		});
+
+		var bar = doc.getElementById('dock-active-bar');
+		var rail = doc.getElementById('dock-rail');
+		if (bar && rail && activeBtn) {
+			var oldRect = bar.getBoundingClientRect();
+			var rRect = rail.getBoundingClientRect();
+			var bRect = activeBtn.getBoundingClientRect();
+			bar.style.left = (bRect.left - rRect.left + 8) + 'px';
+			bar.style.width = Math.max(20, bRect.width - 16) + 'px';
+			if (animate && global.Smear && global.Smear.glideBetween && oldRect.width > 0) {
+				global.Smear.glideBetween(bar, oldRect, bar.getBoundingClientRect(), { duration: 440 });
+			}
+		}
 	}
 
 	function syncLocale() {
@@ -594,14 +595,7 @@
 		syncStatus();
 	}
 
-	/* ---- 索引条收起 / 展开 ---- */
-
 	var COLLAPSE_KEY = 'hayneko.dock';
-
-	/**
-	 * 收起时轨里只剩一个头像。状态记在 localStorage 里, 刷新后保持。
-	 * 头像与右侧箭头都是开关 —— 点了不会回首页, 只切换这一条。
-	 */
 	function setCollapsed(flag, persist) {
 		var on = !!flag;
 		if (dockEl) dockEl.classList.toggle('is-collapsed', on);
@@ -609,17 +603,14 @@
 		var toggle = doc.getElementById('dock-toggle');
 		if (avatar) avatar.setAttribute('aria-expanded', on ? 'false' : 'true');
 		if (toggle) toggle.setAttribute('aria-expanded', on ? 'false' : 'true');
-		if (on) closeMenus(true);
+		if (on) closeMenus();
 		if (persist !== false) {
-			try { global.localStorage.setItem(COLLAPSE_KEY, on ? '1' : '0'); } catch (e) { /* 忽略 */ }
+			try { global.localStorage.setItem(COLLAPSE_KEY, on ? '1' : '0'); } catch (e) { /* noop */ }
 		}
 		return on;
 	}
 
-	/* ---- 收起态里的时间 / 星期 / 当前页 ---- */
-
 	var clockTimer = 0;
-
 	function tickClock() {
 		var t = doc.getElementById('dock-now-time');
 		var d = doc.getElementById('dock-now-day');
@@ -628,7 +619,7 @@
 		var hh = ('0' + now.getHours()).slice(-2);
 		var mm = ('0' + now.getMinutes()).slice(-2);
 		t.textContent = hh + ':' + mm;
-		if (d) d.textContent = '星期' + ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
+		if (d) d.textContent = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][now.getDay()];
 	}
 
 	function syncNowPath() {
@@ -644,13 +635,12 @@
 	function startClock() {
 		tickClock();
 		clearInterval(clockTimer);
-		/* 10s 轮询: 页面从后台唤醒、或跨过整分钟时也不会慢一拍 */
 		clockTimer = setInterval(tickClock, 10000);
 	}
 
 	function initCollapse() {
 		var saved = null;
-		try { saved = global.localStorage.getItem(COLLAPSE_KEY); } catch (e) { /* 忽略 */ }
+		try { saved = global.localStorage.getItem(COLLAPSE_KEY); } catch (e) { /* noop */ }
 		setCollapsed(saved === '1', false);
 	}
 
@@ -659,10 +649,7 @@
 		return setCollapsed(!on);
 	}
 
-	/* ---- 目录页(整屏) ---- */
-
 	var indexOpen = false;
-
 	function setIndex(open) {
 		var panel = doc.getElementById('dock-index');
 		if (!panel) return false;
@@ -670,42 +657,44 @@
 		panel.classList.toggle('is-open', indexOpen);
 		panel.setAttribute('aria-hidden', indexOpen ? 'false' : 'true');
 		doc.documentElement.classList.toggle('is-index-open', indexOpen);
-		if (indexOpen) closeMenus(true);
+		if (indexOpen) { closeMenus(); syncInkMenu(); }
 		return indexOpen;
 	}
 
 	function toggleIndex() { return setIndex(!indexOpen); }
 
-	/* ---- 事件 ---- */
-
 	function onClick(e) {
 		var avatar = e.target.closest && e.target.closest('#dock-avatar');
 		if (avatar) {
 			emitParticle();
-			/* 改版: 点头像不再回首页, 只把索引条收成一个头像(再点展开) */
 			toggleCollapsed();
 			return;
 		}
-
 		var toggleBtn = e.target.closest && e.target.closest('#dock-toggle');
-		if (toggleBtn) {
-			toggleCollapsed();
-			return;
-		}
+		if (toggleBtn) { toggleCollapsed(); return; }
 
 		var closeIndex = e.target.closest && e.target.closest('#dock-index-close');
-		if (closeIndex) {
-			setIndex(false);
-			return;
-		}
+		if (closeIndex) { setIndex(false); return; }
 
-		/* 目录页里的栏目: 走 hash, 由 router 接住, 点完把目录收起来 */
 		var indexLink = e.target.closest && e.target.closest('.dock-index__item[data-route]');
 		if (indexLink) {
 			e.preventDefault();
 			var target = indexLink.getAttribute('data-route');
 			setIndex(false);
 			if (global.Router) global.Router.navigate(target);
+			return;
+		}
+
+		/* 四色油墨选单点击 */
+		var inkPick = e.target.closest && e.target.closest('[data-accent-pick]');
+		if (inkPick) {
+			var chosen = inkPick.getAttribute('data-accent-pick');
+			doc.documentElement.setAttribute('data-accent', chosen);
+			try { global.localStorage.setItem('hayneko.accent.v6', chosen); } catch (err) { /* noop */ }
+			doc.dispatchEvent(new CustomEvent('accent:changed', { detail: { accent: chosen } }));
+			syncInkMenu();
+			closeMenus();
+			if (global.Toast) global.Toast.show('ink → ' + chosen, 'ok');
 			return;
 		}
 
@@ -716,8 +705,7 @@
 			return;
 		}
 
-		var searchHit = e.target.closest && e.target.closest(
-			'[data-search-route],[data-search-href],[data-search-game],[data-search-cmd]');
+		var searchHit = e.target.closest && e.target.closest('[data-search-route],[data-search-href],[data-search-game],[data-search-cmd]');
 		if (searchHit) {
 			var route = searchHit.getAttribute('data-search-route');
 			var href = searchHit.getAttribute('data-search-href');
@@ -731,8 +719,6 @@
 			return;
 		}
 
-		/* 菜单项上的动作(例如 lab 菜单里的 ~/labs/vm): 以前只有坞按钮会派发,
-		   带 data-menu-act 的条目点了没反应 —— 这里补上。 */
 		var menuAct = e.target.closest && e.target.closest('[data-menu-act]');
 		if (menuAct) {
 			e.preventDefault();
@@ -744,46 +730,21 @@
 		if (!btn) return;
 		var act = btn.getAttribute('data-dock');
 		var def = ITEMS.filter(function (i) { return i.id === act; })[0];
-		if (!def) return;
-
-		runAction(def.act);
+		if (def) runAction(def.act);
 	}
 
 	function runAction(action) {
 		if (action.indexOf('route:') === 0) {
 			closeMenus();
-			/* 这里以前会调 Motion.pop() 做个"弹跳"(fx-pop: 上移 9px + 放大到 1.2)。
-			   但其它坞按钮都只有悬停放大 / 按下缩小, 就这五个会弹, 看着不统一, 去掉了。 */
 			if (global.Router) global.Router.navigate(action.slice(6));
 			return;
 		}
-		if (action === 'index') {
-			toggleIndex();
-			return;
-		}
-		if (action === 'theme') {
-			switchTheme();
-			return;
-		}
-		if (action === 'soon') {
-			var i18n = global.i18n;
-			var msg = i18n && i18n.t ? i18n.t('dock.toast.soon') : null;
-			if (global.Toast) global.Toast.show(msg || 'Coming soon', 'warn');
-			return;
-		}
-		if (action.indexOf('link:') === 0) {
-			global.open(action.slice(5), '_blank', 'noopener');
-			return;
-		}
-		if (action.indexOf('menu:') === 0) {
-			toggleMenu(action.slice(5));
-		}
+		if (action === 'index') { toggleIndex(); return; }
+		if (action === 'theme') { switchTheme(); return; }
+		if (action.indexOf('link:') === 0) { global.open(action.slice(5), '_blank', 'noopener'); return; }
+		if (action.indexOf('menu:') === 0) toggleMenu(action.slice(5));
 	}
 
-	/* ------------------------------------------------------------ 对外 API */
-
-	/* 这些方法在脚本加载时就挂到 Dock 上 —— 不依赖 mount() 是否执行到最后,
-	   即使挂载过程中某一步出错, dock 的接口依然可用。 */
 	var API = {
 		close: function () { return closeMenus(); },
 		open: function (id) { return showMenu(id); },
@@ -799,8 +760,6 @@
 		mounted: false
 	};
 
-	/* ------------------------------------------------------------ 挂载 */
-
 	function mount(host) {
 		root = typeof host === 'string' ? doc.querySelector(host) : (host || doc.body);
 		root.insertAdjacentHTML('beforeend', buildHTML());
@@ -811,8 +770,21 @@
 		startClock();
 		syncNowPath();
 		renderSearch('');
+		syncInkMenu();
 
 		root.addEventListener('click', onClick);
+
+		/* 目录页悬停联动切换初音图版 */
+		var previewImg = doc.getElementById('dock-index-preview-img');
+		var previewCode = doc.getElementById('dock-index-preview-code');
+		root.querySelectorAll('.dock-index__item[data-idx-plate]').forEach(function (item) {
+			item.addEventListener('pointerenter', function () {
+				var p = item.getAttribute('data-idx-plate');
+				var c = item.getAttribute('data-idx-code');
+				if (previewImg && p) previewImg.src = p;
+				if (previewCode && c) previewCode.textContent = c;
+			});
+		});
 
 		var searchInput = doc.getElementById('dock-search-input');
 		if (searchInput) {
@@ -834,13 +806,15 @@
 			if (indexOpen) { setIndex(false); return; }
 			if (openMenuId != null) closeMenus();
 		});
-		doc.addEventListener('route:changed', function () {
-			syncActive();
+		doc.addEventListener('route:changed', function (e) {
+			syncActive(!(e && e.detail && e.detail.first));
 			syncNowPath();
 			setIndex(false);
 		});
+		doc.addEventListener('accent:changed', syncInkMenu);
+		global.addEventListener('resize', function () { syncActive(false); });
+
 		doc.addEventListener('i18n:applied', function () {
-			/* 再入保护: renderSearch 里若再触发 i18n 相关逻辑, 不会绕回来 */
 			if (applying) return;
 			applying = true;
 			syncLocale();
@@ -848,21 +822,19 @@
 			applying = false;
 		});
 
-		syncActive();
+		setTimeout(function () { syncActive(false); }, 50);
 		syncLocale();
-
 		API.mounted = true;
 
-		/* 翻译要等语言包就绪再跑, 否则会刷一屏"缺少翻译"的告警 */
 		var i18n = global.i18n;
 		if (i18n && i18n.apply) {
 			if (i18n.ready) {
 				i18n.ready.then(function () {
 					i18nReady = true;
-					try { i18n.apply(root); syncLocale(); renderSearch(''); } catch (err) { /* 忽略 */ }
+					try { i18n.apply(root); syncLocale(); renderSearch(''); } catch (err) { /* noop */ }
 				});
 			} else {
-				try { i18n.apply(root); } catch (err) { /* 忽略 */ }
+				try { i18n.apply(root); } catch (err) { /* noop */ }
 			}
 		}
 		return API;
@@ -878,6 +850,7 @@
 		toggle: API.toggle,
 		theme: API.theme,
 		switchTheme: API.theme,
-		burst: API.burst
+		burst: API.burst,
+		indexToggle: API.indexToggle
 	};
 })(window);

@@ -1200,3 +1200,119 @@ ol, ul { padding: 0; list-style: none; }
 /* the disk entry under the cursor in the files panel */
 .files > li.is-sel { background: rgba(125, 250, 154, 0.08); }
 .files > li.is-sel .file__name { color: var(--green); }
+
+/* ===========================================================================
+   22 32-bit console — the HYN32 panel under the memory dump. The static shell
+   already reads "no kernel"; ui.js only fills the log, the task table and the
+   counter line once I486.HYN32 answers.
+   ========================================================================= */
+
+.wb-panel--k32 { flex: 0 0 auto; min-height: 232px; max-height: 330px; height: 252px; }
+
+/* the panel body is a column: log on top, the task table takes the slack and
+   one stats line stays pinned underneath */
+.k32 {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  padding: 6px 9px 8px;
+}
+
+.k32__log {
+  flex: 0 0 auto;
+  height: 78px;
+  margin: 0;
+  padding: 4px 6px;
+  overflow: auto;
+  border: 1px solid var(--line-faint);
+  background: var(--bg-deep);
+  color: var(--fg-dim);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.k32__log:focus-visible { outline: 1px solid var(--amber); outline-offset: -1px; }
+
+.k32__tasks {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line-faint);
+  background: var(--panel);
+}
+
+/* the columns belong to the 32-byte kernel record, not to the cell text */
+.k32__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.k32__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 2px 5px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--fg-ghost);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-align: left;
+}
+.k32__table td {
+  overflow: hidden;
+  padding: 1px 5px;
+  color: var(--fg-dim);
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k32__table th:nth-child(1),
+.k32__table td:nth-child(1) { width: 5ch; }
+.k32__table th:nth-child(3),
+.k32__table td:nth-child(3) { width: 8ch; }
+.k32__table th:nth-child(4),
+.k32__table td:nth-child(4) { width: 4ch; }
+.k32__table th:nth-child(5),
+.k32__table td:nth-child(5) { width: 6ch; }
+.k32__table td:nth-child(2) { color: var(--fg); }
+.k32__table tr.is-running td { color: var(--green); }
+.k32__table tr.is-empty td { color: var(--fg-ghost); letter-spacing: 0.06em; }
+
+.k32__foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.k32__stats {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-faint);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k32__open {
+  flex: 0 0 auto;
+  color: var(--cyan);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.k32__open:hover,
+.k32__open:focus-visible { color: var(--green); text-decoration: underline; }

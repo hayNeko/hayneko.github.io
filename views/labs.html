@@ -1,9 +1,10 @@
-<!-- views/labs.html -->
+<!-- views/labs.html — 杂志重构版实验室目录 + 初音物理主题精选图版 -->
 <header class="page-head">
 	<div class="folio">
 		<span class="folio__no">04</span>
 		<span i18n-key="nav.item.lab.label">Labs</span>
 		<span class="folio__rule" aria-hidden="true"></span>
+		<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 		<span>~/labs</span>
 	</div>
 	<h1 class="page-head__title" data-smear="drop" data-fx-split><span data-fx-text i18n-key="lab.heading">Labs</span></h1>
@@ -12,11 +13,15 @@
 	</p>
 </header>
 
-<figure class="banner" data-smear>
-	<img class="protected-media" src="medias/pictures/3098338858_4u5we98gbluwxjrxclaegzfsyng599k_after.png" alt="" draggable="false">
-	<figcaption class="banner__cap wrap">
+<figure class="ed-banner" data-smear>
+	<span class="ed-banner__tag">FIG. 08 // DYSON SPHERE &amp; OPTICS</span>
+	<div class="ed-banner__media" data-plate-open="7">
+		<img class="protected-media" src="medias/editorial/plate-08-dyson.jpg" alt="Orbital Mechanics &amp; Hatsune Miku" draggable="false">
+	</div>
+	<figcaption class="ed-banner__cap">
 		<b i18n-key="lab.banner.label">Plate 02</b>
 		<span i18n-key="lab.banner.cap">Autumn, a temple garden, and water that keeps moving — the same thing the simulations do, only slower.</span>
+		<span>CLICK TO INSPECT ↗</span>
 	</figcaption>
 </figure>
 
@@ -25,10 +30,9 @@
 		<article class="sim-card" data-smear>
 			<div class="sim-card__preview" aria-hidden="true">
 				<svg viewBox="0 0 200 80" preserveAspectRatio="none">
-					<rect x="16" y="14" width="112" height="52" rx="3" fill="none" stroke="currentColor" stroke-opacity=".6" stroke-width="1.3"/>
+					<rect x="16" y="14" width="112" height="52" fill="none" stroke="currentColor" stroke-opacity=".6" stroke-width="1.3"/>
 					<path d="M24 24h30M24 32h64M24 40h44M24 48h58M24 56h26" stroke="currentColor" stroke-opacity=".45" stroke-width="1.1"/>
-					<path d="M36 40l0 0" stroke="currentColor" stroke-width="2"/>
-					<rect x="140" y="18" width="44" height="44" rx="3" fill="none" stroke="currentColor" stroke-opacity=".75" stroke-width="1.3"/>
+					<rect x="140" y="18" width="44" height="44" fill="none" stroke="currentColor" stroke-opacity=".75" stroke-width="1.3"/>
 					<path d="M150 30h9M150 40h16M150 50h12" stroke="currentColor" stroke-opacity=".7" stroke-width="1.6"/>
 				</svg>
 			</div>
@@ -36,7 +40,7 @@
 			<h3 class="sim-card__title" i18n-key="lab.vm.card.title">Arch32S virtual machine</h3>
 			<p class="sim-card__body" i18n-key="lab.vm.card.desc">The Python simulator from HaynekoArch32VM_python, ported to the page: create a VM in the terminal, run a single instruction, and watch registers, memory and the current instruction live.</p>
 			<div class="sim-card__foot">
-				<a class="btn btn--sm" href="#/labs-vm" data-route="labs-vm">
+				<a class="btn btn--sm btn--ink" href="#/labs-vm" data-route="labs-vm">
 					<span i18n-key="lab.vm.card.open">Open the debugger</span><span class="btn__arrow" aria-hidden="true">›</span>
 				</a>
 				<span class="badge badge--blue">v1.0</span>
@@ -76,7 +80,7 @@
 				</svg>
 			</div>
 			<span class="sim-card__idx">03 / DYNAMICS</span>
-			<h3 class="sim-card__title" i18n-key="lab.sim.ntlaw2.title">Newton's second law</h3>
+			<h3 class="sim-card__title" i18n-key="lab.sim.ntlaw2.title">Newton&#39;s second law</h3>
 			<p class="sim-card__body" i18n-key="lab.sim.ntlaw2.desc">Change mass and applied force, watch F = ma fall out of the numbers.</p>
 			<div class="sim-card__foot">
 				<a class="btn btn--sm" href="pages/labs/phy-ntlaw2/" target="_blank" rel="noopener noreferrer">
@@ -132,20 +136,7 @@
 
 		<article class="sim-card" data-smear>
 			<div class="sim-card__preview" aria-hidden="true">
-				<svg viewBox="0 0 200 80" preserveAspectRatio="none">
-					<line x1="8" y1="70" x2="192" y2="70" stroke="currentColor" stroke-opacity=".3" stroke-width="1"/>
-					<path d="M32 68V43l26-16 26 16v25" fill="none" stroke="currentColor" stroke-opacity=".75" stroke-width="1.4"/>
-					<path d="M25 44L58 24l33 20" fill="none" stroke="currentColor" stroke-opacity=".9" stroke-width="1.5"/>
-					<path d="M38 68V48h17v20M64 68V48h17v20" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/>
-					<rect x="40" y="50" width="13" height="9" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".65" stroke-width="1"/>
-					<rect x="66" y="50" width="13" height="9" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".65" stroke-width="1"/>
-					<path d="M58 68V53h5v15" fill="none" stroke="currentColor" stroke-opacity=".9" stroke-width="1.3"/>
-					<path d="M124 68V22M114 39l10-11 10 11M114 54l10-11 10 11M114 68l10-11 10 11" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/>
-					<path d="M156 68V35l9-7 9 7v33" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2"/>
-					<rect x="163" y="48" width="7" height="7" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-opacity=".6" stroke-width="1"/>
-					<circle cx="174" cy="18" r="7" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.2"/>
-					<path d="M60 14h14M60 18h8" stroke="currentColor" stroke-opacity=".25" stroke-width="1"/>
-				</svg>
+				<img class="protected-media" src="medias/editorial/plate-12-harbor.jpg" alt="" loading="lazy">
 			</div>
 			<span class="sim-card__idx">06 / SCENE</span>
 			<h3 class="sim-card__title" i18n-key="lab.sim.cabin.title">Forest cabin</h3>
@@ -173,7 +164,7 @@
 			<h3 class="sim-card__title" i18n-key="lab.sim.dse.card.title">DSE physics lab · chapter III waves</h3>
 			<p class="sim-card__body" i18n-key="lab.sim.dse.card.desc">Twelve draggable experiments on waves — travelling and standing waves, refraction and total internal reflection, lenses, double slits, gratings, polarisation, echoes and pipes — each with live readouts, above a full formula sheet.</p>
 			<div class="sim-card__foot">
-				<a class="btn btn--sm" href="pages/labs/dse-physics/" target="_blank" rel="noopener noreferrer">
+				<a class="btn btn--sm btn--miku" href="pages/labs/dse-physics/" target="_blank" rel="noopener noreferrer">
 					<span i18n-key="lab.sim.dse.card.open">Open the lab</span><span class="btn__arrow" aria-hidden="true">↗</span>
 				</a>
 				<span class="badge badge--red">v1.0</span>
@@ -182,26 +173,35 @@
 
 		<article class="sim-card" data-smear>
 			<div class="sim-card__preview" aria-hidden="true">
-				<svg viewBox="0 0 200 80" preserveAspectRatio="none">
-					<rect x="10" y="12" width="118" height="56" rx="2" fill="none" stroke="currentColor" stroke-opacity=".75" stroke-width="1.3"/>
-					<path d="M18 20h58M18 29h92M18 38h46M18 47h74M18 56h38" stroke="currentColor" stroke-opacity=".4" stroke-width="1.1"/>
-					<rect x="140" y="18" width="48" height="44" rx="2" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.3"/>
-					<path d="M148 28h10M148 36h22M148 44h14" stroke="currentColor" stroke-opacity=".7" stroke-width="1.5"/>
-					<path d="M128 40h12" stroke="currentColor" stroke-opacity=".6" stroke-width="1.2"/>
-				</svg>
+				<img class="protected-media" src="medias/editorial/plate-07-win95.jpg" alt="" loading="lazy">
 			</div>
 			<span class="sim-card__idx">08 / I486DX</span>
 			<h3 class="sim-card__title" i18n-key="lab.i486.card.title">i486DX personal computer</h3>
-			<p class="sim-card__body" i18n-key="lab.i486.card.desc">A whole 80486DX in a browser tab: a self-written BIOS and HYFS disk, a bootable HY486 kernel, a VGA text screen, and a Nasm-style IDE that assembles, steps and runs your own assembly on a real instruction decoder &mdash; in a dark terminal page of its own.</p>
+			<p class="sim-card__body" i18n-key="lab.i486.card.desc">A whole 80486DX in a browser tab: a self-written BIOS and HYFS disk, a bootable HY486 kernel, a VGA text screen, and a Nasm-style IDE that assembles, steps and runs your own assembly on a real instruction decoder — in a dark terminal page of its own.</p>
 			<div class="sim-card__foot">
-				<a class="btn btn--sm" href="i486/index.html" target="_blank" rel="noopener noreferrer">
-					<span i18n-key="lab.i486.card.open">Open the machine</span><span class="btn__arrow" aria-hidden="true">&#8599;</span>
+				<a class="btn btn--sm btn--ink" href="i486/index.html" target="_blank" rel="noopener noreferrer">
+					<span i18n-key="lab.i486.card.open">Open the machine</span><span class="btn__arrow" aria-hidden="true">↗</span>
 				</a>
-				<span class="badge badge--blue">v1.0</span>
+				<a class="btn btn--sm" href="i486/dos.html" target="_blank" rel="noopener noreferrer">
+					<span i18n-key="lab.i486.card.dos">DOS console</span><span class="btn__arrow" aria-hidden="true">↗</span>
+				</a>
+				<span class="badge badge--blue">v2.0</span>
 			</div>
 		</article>
 	</div>
 </section>
+
+<!-- 双联杂志插画图版 -->
+<div class="editorial-duo" data-smear>
+	<figure class="editorial-duo__card" data-plate-open="9">
+		<div class="editorial-duo__media"><img class="protected-media" src="medias/editorial/plate-10-dome.jpg" alt="Concrete Rotunda &amp; White Doves" loading="lazy"></div>
+		<figcaption class="editorial-duo__cap"><span>PLATE 10 // TURBINE ROTUNDA</span><span>ZOOM ↗</span></figcaption>
+	</figure>
+	<figure class="editorial-duo__card" data-plate-open="3">
+		<div class="editorial-duo__media"><img class="protected-media" src="medias/editorial/plate-04-halo.jpg" alt="Daylight Golden Halo" loading="lazy"></div>
+		<figcaption class="editorial-duo__cap"><span>PLATE 04 // HARMONIC RING</span><span>ZOOM ↗</span></figcaption>
+	</figure>
+</div>
 
 <section class="section">
 	<header class="section__head">
@@ -213,7 +213,7 @@
 		<div class="file-row">
 			<span class="file-row__mark" aria-hidden="true">-r-</span>
 			<span class="file-row__main">
-				<a class="file-row__name" href="medias/files/docs/i386.pdf" target="_blank" rel="noopener noreferrer">Intel 80386 Programmer's Reference Manual (1986)</a>
+				<a class="file-row__name" href="medias/files/docs/i386.pdf" target="_blank" rel="noopener noreferrer">Intel 80386 Programmer&#39;s Reference Manual (1986)</a>
 				<span class="file-row__meta" i18n-key="lab.docs.i386.desc">The manual that explains why x86 looks the way it does.</span>
 			</span>
 			<span class="file-row__act">PDF</span>

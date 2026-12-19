@@ -54,9 +54,12 @@
 		return ROUTES[raw] ? raw : FALLBACK;
 	}
 
+	var VIEW_VER = '20261219f';
+
 	function load(partial) {
 		if (cache.has(partial)) return cache.get(partial);
-		var p = global.fetch(partial, { credentials: 'same-origin' }).then(function (res) {
+		var sep = partial.indexOf('?') === -1 ? '?' : '&';
+		var p = global.fetch(partial + sep + 'v=' + VIEW_VER, { credentials: 'same-origin', cache: 'no-cache' }).then(function (res) {
 			if (!res.ok) throw new Error('HTTP ' + res.status);
 			return res.text();
 		});

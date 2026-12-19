@@ -958,7 +958,7 @@
 		root.add(backWall);
 		var screen = new THREE.Mesh(
 			new THREE.PlaneGeometry(20, 7.5),
-			new THREE.MeshBasicMaterial({ map: HZ.textures.banner('HAYNEKO', 'HORIZON FESTIVAL', ['#ff4d2e', '#ffb340', '#182135']), toneMapped: false })
+			new THREE.MeshBasicMaterial({ map: HZ.textures.banner('ICHINOSE', 'HORIZON FESTIVAL', ['#ff4d2e', '#ffb340', '#182135']), toneMapped: false })
 		);
 		screen.position.set(58.6, 7.4, 8);
 		screen.rotation.y = -Math.PI / 2;
@@ -1535,8 +1535,8 @@
 		var defs = [
 			{ at: [748, 250], title: 'NAGISA', sub: 'COAST ROAD', color: '#ffb340' },
 			{ at: [-506, -138], title: 'KIRI', sub: 'TOUGE PASS', color: '#ff6a45' },
-			{ at: [418, 585], title: 'FESTIVAL', sub: 'HAYNEKO HORIZON', color: '#45e0c2' },
-			{ at: [300, -400], title: '88.3', sub: 'HAYNEKO FM', color: '#ffd166' }
+			{ at: [418, 585], title: 'FESTIVAL', sub: 'ICHINOSE HORIZON', color: '#45e0c2' },
+			{ at: [300, -400], title: '88.3', sub: 'ICHINOSE FM', color: '#ffd166' }
 		];
 		for (var i = 0; i < defs.length; i++) {
 			var d = defs[i];

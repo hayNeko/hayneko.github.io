@@ -10,7 +10,7 @@
 
 .game-grid {
 	display: grid;
-	gap: 16px;
+	gap: var(--col-gap);
 	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
@@ -20,29 +20,32 @@
 	flex-direction: column;
 	gap: 12px;
 	padding: 22px;
-	border: 1px solid var(--line);
-	border-radius: var(--radius);
-	background: linear-gradient(180deg, rgba(14, 20, 28, 0.88), rgba(8, 12, 18, 0.8));
+	border: 1px solid var(--line-strong);
+	border-radius: 0;
+	background: var(--paper-0);
 	overflow: hidden;
-	transition: border-color var(--dur-3) ease, transform var(--dur-3) var(--ease-out), background var(--dur-3) ease;
+	transition: border-color var(--dur-mid) ease, transform 380ms var(--ease-launch), background-color var(--dur-mid) ease;
 }
 [data-theme="light"] .game-card {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(246, 249, 252, 0.88));
+	background: var(--paper-0);
 }
-.game-card:hover { border-color: var(--line-strong); }
+.game-card:hover {
+	border-color: var(--ink-0);
+	transform: translate3d(0, -3px, 0);
+}
 .game-card::before {
 	content: "";
 	position: absolute;
 	top: 0; left: 0; right: 0;
-	height: 1px;
-	background: var(--grad-rgb);
-	opacity: 0;
-	transform: scaleX(0.2);
+	height: 2.5px;
+	background: linear-gradient(90deg, var(--accent) 65%, var(--miku-vivid) 65%);
+	opacity: 1;
+	transform: scaleX(0);
 	transform-origin: left center;
-	transition: opacity var(--dur-3) ease, transform var(--dur-4) var(--ease-smear);
+	transition: transform 380ms var(--ease-launch);
 }
-.game-card:hover::before { opacity: 0.9; transform: scaleX(1); }
-.game-card.is-active::before { opacity: 0.55; transform: scaleX(1); }
+.game-card:hover::before,
+.game-card.is-active::before { transform: scaleX(1); }
 .game-card--soon { opacity: 0.78; }
 .game-card--soon:hover { transform: none; }
 
@@ -50,25 +53,36 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 96px;
+	height: 112px;
 	border: 1px solid var(--line);
-	border-radius: var(--radius-sm);
-	background: rgba(3, 5, 8, 0.55);
+	border-radius: 0;
+	background: var(--paper-2);
 	overflow: hidden;
 }
-[data-theme="light"] .game-card__preview { background: rgba(240, 244, 248, 0.9); }
+[data-theme="light"] .game-card__preview { background: var(--paper-2); }
 .game-card__preview svg { width: 100%; height: 100%; display: block; }
 .game-card__art {
 	font-family: var(--font-mono);
-	font-size: 12.5px;
+	font-size: 12px;
 	line-height: 1.25;
 	color: var(--fg-ghost);
 	white-space: pre;
 }
 
-.game-card__idx { font-size: 13px; letter-spacing: 0.18em; color: var(--fg-ghost); }
-.game-card__title { font-size: 17.5px; letter-spacing: 0.01em; }
-.game-card__body { flex: 1 1 auto; font-size: 14px; line-height: 1.75; color: var(--fg-faint); }
+.game-card__idx {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--accent);
+}
+.game-card__title {
+	font-family: var(--font-serif);
+	font-size: 23px;
+	letter-spacing: -0.015em;
+	color: var(--ink-0);
+}
+.game-card__body { flex: 1 1 auto; font-size: 14.5px; line-height: 1.76; color: var(--fg-dim); }
 .game-card__foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ------------------------------------------------------------- 机台分组 */

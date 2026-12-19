@@ -29,6 +29,40 @@ function bootMachine(ramMB) {
   return m;
 }
 
+/* The POST screen is on the glass only during its own window, so a test that
+   looks at it stops the machine there instead of running to the boot menu. */
+function postScreen(ramMB) {
+  var m = new I486.Machine({ ramMB: ramMB || 32 });
+  var steps = 0;
+  while (steps < POST_STEPS) {
+    m.run(2000);
+    steps += 2000;
+    if (hasLine(m.screen.getScreenText(), 'Press DEL for SETUP')) break;
+  }
+  m.run(4000);                      /* let the last row finish printing */
+  return { machine: m, text: m.screen.getScreenText(), cells: m.vga.text };
+}
+
+function hasLine(text, needle) {
+  return indexOfLine(text, needle) >= 0;
+}
+
+/* Runs in slices until the needle is on the glass or the budget is spent. */
+function runUntilScreen(m, needle, budget) {
+  var steps = 0;
+  while (steps < (budget || 400000)) {
+    if (hasLine(m.screen.getScreenText(), needle)) return steps;
+    m.run(2000);
+    steps += 2000;
+  }
+  return -1;
+}
+
+function indexOfLine(text, needle) {
+  for (var i = 0; i < text.length; i++) if (text[i].indexOf(needle) >= 0) return i;
+  return -1;
+}
+
 function assemble16(lines, origin) {
   var r = A.assemble(lines.join('\n'), { bits: 16, origin: origin === undefined ? 0x100 : origin });
   if (r.ok !== true) throw new Error('test program failed to assemble: ' + JSON.stringify(r.errors.slice(0, 3)));
@@ -125,11 +159,25 @@ harness.suite('power on', function () {
   });
 
   harness.test('banner, memory size and device table reach the screen', function () {
-    var text = m.screen.getScreenText();
-    assert(text[0].indexOf('HY486 BIOS') === 0, 'banner first, got ' + JSON.stringify(text[0]));
-    assert(screenHas(m, 'Memory: 640K base + 31744K above 1 MB'), 'memory line');
-    assert(screenHas(m, 'Devices: 8259A 8254 8042 CMOS VGA ATA-PIO 16550'), 'device table');
-    assert(screenHas(m, 'E820 map: 4 entries at 0x9000'), 'E820 report');
+    var post = postScreen(32);
+    var text = post.text;
+    eq(text[0].charCodeAt(0), 0xC9, 'double line frame opens the title bar');
+    eq(text[0].charCodeAt(79), 0xBB, 'and closes it on the right');
+    eq((post.cells[0] >>> 8) & 0xFF, 0x07, 'frame glyphs stay grey on black');
+    eq((post.cells[79] >>> 8) & 0xFF, 0x07, 'both frame corners alike');
+    eq((post.cells[80] >>> 8) & 0xFF, 0x07, 'the side bar of the banner row is a frame glyph');
+    eq((post.cells[82] >>> 8) & 0xFF, 0x70, 'the banner row itself is reverse video');
+    eq((post.cells[90] >>> 8) & 0xFF, 0x70, 'across the whole bar');
+    assert(text[1].indexOf('HY486 BIOS v2.00  (C) HYN-labs') >= 0, 'banner, got ' + JSON.stringify(text[1]));
+    assert(hasLine(text, 'Base memory 640 KB, extended 31744 KB'), 'memory self test');
+    assert(hasLine(text, 'E820 map 4 entries at 0x9000'), 'E820 report');
+    ['8259A PIC', '8254 PIT', '8042 KBD', 'CMOS RTC', 'VGA text', 'ATA PIO'].forEach(function (name) {
+      var line = indexOfLine(text, name);
+      assert(line > 0, name + ' device row');
+      assert(text[line].indexOf('OK') > 0, name + ' reports OK');
+    });
+    assert(hasLine(text, 'Press DEL for SETUP'), 'DEL prompt');
+    assert(hasLine(text, 'Press F8 for BOOT MENU'), 'F8 prompt');
   });
 
   harness.test('a diskless boot falls back to the ROM monitor', function () {
@@ -882,16 +930,20 @@ harness.suite('machine api', function () {
     eq(s.pendingVector, -1, 'no interrupt owed to the CPU');
   });
 
-  harness.test('reboot restarts POST and clears the screen', function () {
+  harness.test('reboot restarts POST and repaints the screen', function () {
     var m = bootMachine();
     m.setKey(0x1E, true);
     m.run(40000);
     m.reboot();
-    eq(m.screen.getScreenText()[0], '', 'the screen is blank again');
     eq(m.state().cs, 0xF000, 'back at the reset vector segment');
-    assert(m.state().eip >= 0xFFF0 || m.instructions >= 0, 'reset state restored');
-    m.run(POST_STEPS);
-    assert(screenHas(m, 'HY486 BIOS'), 'POST ran again');
+    eq(m.state().eip, 0xFFF0, 'reset state restored');
+    var steps = 0;
+    while (steps < POST_STEPS && !screenHas(m, 'HY486 BIOS v2.00')) {
+      m.run(2000);
+      steps += 2000;
+    }
+    assert(screenHas(m, 'HY486 BIOS v2.00'), 'POST ran again');
+    eq(m.state().cs, 0xF000, 'still inside the ROM');
   });
 
   harness.test('loadDiskImage attaches the master drive', function () {
@@ -925,8 +977,12 @@ harness.suite('machine api', function () {
   harness.test('the contract bios option assembles the ROM once', function () {
     var m = new I486.Machine({ ramMB: 8, bios: I486.BIOS.source });
     eq(m.rom.bytes.length, 65536, 'ROM built from the supplied source');
-    m.run(POST_STEPS);
-    assert(screenHas(m, 'HY486 BIOS'), 'the supplied BIOS boots');
+    var steps = 0;
+    while (steps < POST_STEPS && !screenHas(m, 'HY486 BIOS v2.00')) {
+      m.run(1000);
+      steps += 1000;
+    }
+    assert(screenHas(m, 'HY486 BIOS v2.00'), 'the supplied BIOS boots');
     assert(m.rom.symbols.has('post'), 'symbols survive the build');
   });
 
@@ -989,6 +1045,56 @@ harness.suite('machine api', function () {
     a.run(1000);
     eq(b.instructions, 0, 'the second machine has not started');
     eq(b.cpu.cycles, 0, 'the second machine has no cycles');
+  });
+});
+
+/* ----------------------------------------------------- boot configuration -- */
+
+harness.suite('boot configuration', function () {
+  harness.test('setBootTarget writes CMOS 0x40 without rebooting', function () {
+    var m = bootMachine();
+    eq(m.setBootTarget('hyn32'), m, 'the setter chains');
+    eq(m.cmos.ram[0x40], 2, 'HYN32 is 2');
+    eq(m.setBootTarget('hy486'), m, 'chains again');
+    eq(m.cmos.ram[0x40], 1, 'HY486 is 1');
+    m.setBootTarget(0);
+    eq(m.cmos.ram[0x40], 0, 'AUTO is 0');
+    harness.throws(function () { m.setBootTarget('os2'); }, 'an unknown target is refused');
+  });
+
+  harness.test('boot({target}) names the target and skips the menu', function () {
+    var m = new I486.Machine({ ramMB: 8 });
+    m.boot({ target: 'hyn32' });
+    eq(m.cmos.ram[0x40], 2, 'CMOS 0x40 holds the target');
+    eq(m.cmos.ram[0x42], 1, 'fast boot set');
+    eq(m.state().eip, 0xFFF0, 'the reset vector restarts POST');
+    m.run(40000);
+    eq(m.cmos.ram[0x40], 2, 'a warm reboot keeps the battery backed byte');
+    eq(m.cmos.ram[0x41], 0, 'and the rest of the cell as it was');
+    m.boot({ target: 'auto' });
+    eq(m.cmos.ram[0x40], 0, 'AUTO is written back');
+    eq(m.cmos.ram[0x42], 0, 'and the fast boot byte cleared');
+    m.setBootTarget('hyn32');
+    m.powerOn();
+    eq(m.cmos.ram[0x40], 2, 'a power cycle keeps the battery backed byte as well');
+  });
+
+  harness.test('bootMenuKey queues the DEL the boot UI reads', function () {
+    var m = new I486.Machine({ ramMB: 8 });
+    m.bootMenuKey('del');
+    assert(runUntilScreen(m, 'Boot order', 400000) > 0, 'the SETUP screen opened');
+    assert(screenHas(m, 'HY486 BIOS SETUP'), 'the SETUP banner is there');
+    harness.throws(function () { m.bootMenuKey('hyper'); }, 'an unknown key is refused');
+  });
+
+  harness.test('a halted CPU advances the PIT instead of one cycle per step', function () {
+    var m = bootMachine();
+    eq(m.state().halted, true, 'the ROM monitor waits in INT 16h');
+    var before = m.bus.read32(0x046C);
+    m.run(10000);
+    var after = m.bus.read32(0x046C);
+    assert(after - before > 20, 'ticks advanced during the idle wait: ' + (after - before));
+    assert(after - before < 60, 'but the tick rate still matches the PIT: ' + (after - before));
   });
 });
 

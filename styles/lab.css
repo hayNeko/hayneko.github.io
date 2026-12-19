@@ -14,7 +14,7 @@ body {
 	font-family: var(--font);
 }
 
-/* 顶上一条极淡的 12 栏格线, 与主站同一套网格语言 */
+/* 顶上 12 栏格线 + 杂志多色叠印斜带呼应层 */
 body::before {
 	content: "";
 	position: fixed;
@@ -23,6 +23,28 @@ body::before {
 	z-index: 0;
 	background-image: repeating-linear-gradient(to right,
 		var(--line-faint) 0 1px, transparent 1px calc(100% / 12));
+}
+body::after {
+	content: "";
+	position: fixed;
+	top: -12vh;
+	right: -18vw;
+	width: 76vw;
+	height: 220px;
+	pointer-events: none;
+	z-index: 0;
+	background:
+		linear-gradient(180deg,
+			rgba(var(--bordeaux-rgb), 0.12) 0 38%,
+			rgba(var(--miku-vivid-rgb), 0.13) 30% 72%,
+			rgba(var(--prussian-rgb), 0.12) 66% 100%);
+	border-top: 1px solid rgba(var(--bordeaux-rgb), 0.34);
+	border-bottom: 1.5px solid rgba(var(--prussian-rgb), 0.38);
+	transform: rotate(-31deg);
+	mix-blend-mode: multiply;
+}
+[data-theme="dark"] body::after {
+	mix-blend-mode: screen;
 }
 
 /* ---------------------------------------------------------------- 顶栏 */
@@ -36,6 +58,7 @@ body::before {
 }
 
 .lab-head {
+	position: relative;
 	display: flex;
 	align-items: baseline;
 	gap: 10px;
@@ -48,6 +71,15 @@ body::before {
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	color: var(--fg-faint);
+}
+.lab-head::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: -1px;
+	width: 112px;
+	height: 2.5px;
+	background: linear-gradient(90deg, var(--bordeaux) 0 40%, var(--miku-vivid) 40% 75%, var(--prussian) 75% 100%);
 }
 
 .lab-head__glyph { display: none; }
@@ -163,18 +195,18 @@ input[type="range"]::-webkit-slider-runnable-track {
 input[type="range"]::-webkit-slider-thumb {
 	-webkit-appearance: none;
 	appearance: none;
-	width: 12px;
-	height: 12px;
-	margin-top: -5px;
-	border-radius: 50%;
+	width: 11px;
+	height: 19px;
+	margin-top: -8.5px;
+	border-radius: 0;
 	background: var(--accent);
-	border: none;
-	transition: transform 140ms var(--ease-pop);
+	border: 1.5px solid var(--ink-0);
+	transition: transform 220ms var(--ease-launch), background-color 140ms ease;
 }
-input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
+input[type="range"]:hover::-webkit-slider-thumb { transform: scaleY(1.14); }
 input[type="range"]::-moz-range-track { height: 2px; background: var(--line-strong); }
 input[type="range"]::-moz-range-thumb {
-	width: 12px; height: 12px; border: none; border-radius: 50%; background: var(--accent);
+	width: 11px; height: 19px; border: 1.5px solid var(--ink-0); border-radius: 0; background: var(--accent);
 }
 
 label { color: var(--fg-dim); font-size: 14.5px; }

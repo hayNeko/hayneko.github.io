@@ -67,19 +67,19 @@
 		"index.close": "닫기",
 		"index.label": "차례",
 		"avatar": {
-			"tip": "Hayneko"
+			"tip": "Ichinose Miku"
 		}
 	},
 	"footer": {
 		"status": "온라인",
 		"text": {
-			"0": "© Hayneko. 2026년 1월 10일 창간.",
+			"0": "© Ichinose Miku. 2026년 1월 10일 창간.",
 			"1": "세리프로 조판해 웹에 인쇄합니다."
 		}
 	},
 	"games": {
 		"horizon": {
-			"title": "Hayneko Horizon",
+			"title": "Ichinose Horizon",
 			"desc": "황혼의 오픈 월드 레이서. 해안 스프린트, 도게 힐클라임, 드리프트를 즐기는 쿠페가 절차적으로 생성된 일본 해안선을 달립니다.",
 			"badge": "3D"
 		},
@@ -357,9 +357,9 @@
 			"sub": "여섯 갈래 입구.",
 			"title": "차례"
 		},
-		"title": "Hayneko",
+		"title": "Ichinose Miku",
 		"cover": {
-			"kicker": "Hayneko",
+			"kicker": "Ichinose Miku",
 			"issue": "제1호",
 			"cjk": "코드 · 물리 · 애니메이션",
 			"lede": "학생 하나, 키보드 한 대, 그리고 물리와의 끝나지 않는 논쟁. 결과는 여기에 둡니다.",
@@ -509,7 +509,8 @@
 			"card": {
 				"title": "i486DX 개인용 컴퓨터",
 				"desc": "브라우저 탭 안에서 통째로 도는 80486DX. 직접 작성한 BIOS와 HYFS 디스크, 부팅 가능한 HY486 커널, VGA 텍스트 화면, 그리고 작성한 어셈블리를 바로 어셈블·단계 실행하는 IDE를 어두운 터미널 스타일의 독립 페이지로 담았습니다.",
-				"open": "머신 열기"
+				"open": "머신 열기",
+				"dos": "DOS 콘솔"
 			}
 		}
 	},
@@ -605,16 +606,16 @@
 		"indexHint": "Tab 자동완성, ↑ 이전 명령"
 	},
 	"title": {
-		"horizon": "하이네코 호라이즌 · Hayneko",
-		"range": "Dust Range · Hayneko",
-		"default": "Hayneko — 제1호",
-		"games": "게임 · Hayneko",
-		"home": "Hayneko — 제1호",
-		"lab": "연구실 · Hayneko",
-		"links": "링크 · Hayneko",
-		"storage": "저장소 · Hayneko",
-		"terminal": "터미널 · Hayneko",
-		"vm": "Arch32S VM · Hayneko"
+		"horizon": "이치노세 호라이즌 · Ichinose Miku",
+		"range": "Dust Range · Ichinose Miku",
+		"default": "Ichinose Miku — 제1호",
+		"games": "게임 · Ichinose Miku",
+		"home": "Ichinose Miku — 제1호",
+		"lab": "연구실 · Ichinose Miku",
+		"links": "링크 · Ichinose Miku",
+		"storage": "저장소 · Ichinose Miku",
+		"terminal": "터미널 · Ichinose Miku",
+		"vm": "Arch32S VM · Ichinose Miku"
 	},
 	"boot": {
 		"sub": "코드와 물리, 애니메이션에 관한 개인지."

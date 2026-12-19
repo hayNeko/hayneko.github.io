@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>i486DX — DOS console</title>
+<meta name="description" content="The whole i486DX machine as an 80x25 text display: BIOS POST, CMOS setup, the boot menu, the HYN32 32-bit microkernel or the HY486 real-mode shell, and ring-3 programs.">
+<link rel="stylesheet" href="dos.css">
+<link rel="icon" href="data:,">
+</head>
+<body class="page">
+<a class="skip-link" href="#console">Skip to the console</a>
+
+<div class="wrap">
+  <header class="page-head">
+    <div class="folio">
+      <span class="folio__no">04.3</span>
+      <span>Labs</span>
+      <span class="folio__rule" aria-hidden="true"></span>
+      <span>~/labs/i486/dos</span>
+    </div>
+    <h1 class="page-head__title">i486DX DOS console</h1>
+    <p class="page-head__sub">
+      One 640x400 text display and nothing else: the machine's VGA buffer, 80 columns by 25 rows,
+      painted character by character from the attribute bytes the guest itself wrote.
+      BIOS POST, CMOS setup, the boot menu, then the HYN32 32-bit microkernel or the HY486
+      real-mode shell — the whole boot path, from the reset vector to a ring-3 program.
+    </p>
+  </header>
+
+  <noscript>
+    <p class="noscript" role="status">
+      <strong>JavaScript is off.</strong> The display below stays dark: the machine, the BIOS ROM
+      and the HYFS disk are all assembled in this tab and never shipped as files.
+    </p>
+  </noscript>
+
+  <main id="main">
+    <section class="section dos" id="console" data-dos="root" aria-label="i486DX DOS console">
+
+      <div class="dos-frame">
+        <div class="dos-screen" data-dos="screen" role="img" aria-label="VGA text mode 3 screen, 80 columns by 25 rows"></div>
+        <div class="dos-off" data-dos="off">
+          <p class="dos-off__title">POWER ON</p>
+          <p class="dos-off__hint">The display is dark and the machine is latched.<br>
+            Press <kbd>POWER</kbd> to run POST from <code>0xF000:0xFFF0</code>,<br>
+            or <kbd>SETUP</kbd> to go straight into the CMOS screen.</p>
+        </div>
+        <span class="dos-scan" aria-hidden="true"></span>
+        <span class="dos-curtain" aria-hidden="true"></span>
+      </div>
+
+      <div class="dos-plate">
+        <span class="dos-plate__brand" aria-hidden="true">HY-486DX</span>
+        <span class="dos-plate__spec">VGA text 3 · 80x25 · 640x400 · CP437 · 8x16 cell</span>
+        <span class="dos-plate__meta">33 MHz · 32 MB · HYFS</span>
+      </div>
+
+      <div class="dos-bar" role="group" aria-label="Machine controls">
+        <span class="dos-bar__group">
+          <button type="button" class="dos-btn dos-btn--power" data-dos="power" title="Power on / off — the machine latches when off">
+            <span class="dos-btn__led" aria-hidden="true"></span>POWER
+          </button>
+          <button type="button" class="dos-btn" data-dos="reset" title="Hardware RESET pin — CPU returns to 0xF000:0xFFF0, RAM is kept">RESET</button>
+          <button type="button" class="dos-btn dos-btn--accent" data-dos="boot" title="Build the boot media and run POST">BOOT</button>
+          <button type="button" class="dos-btn" data-dos="setup" title="Latch DEL and reboot straight into CMOS SETUP — works at any speed">SETUP</button>
+        </span>
+
+        <span class="dos-bar__group">
+          <label class="dos-field" for="dos-target">
+            <span class="dos-field__k">boot target</span>
+            <select class="dos-select" id="dos-target" data-dos="boot-target" aria-label="Boot target written to CMOS 0x40">
+              <option value="auto" selected>auto · menu</option>
+              <option value="hy486">hy486 · 16-bit</option>
+              <option value="hyn32">hyn32 · 32-bit</option>
+            </select>
+          </label>
+        </span>
+
+        <span class="dos-bar__group">
+          <label class="dos-field" for="dos-speed">
+            <span class="dos-field__k">cycles/s</span>
+            <input class="dos-input" id="dos-speed" data-dos="speed" type="number" inputmode="numeric"
+                   min="1" max="2000000" step="1000" value="1200000"
+                   aria-label="CPU cycles per second, 1 to 2000000">
+            <span class="dos-field__u" id="dos-cps" data-dos="ips" aria-live="off">0 cycles/s</span>
+          </label>
+        </span>
+
+        <span class="dos-bar__group">
+          <label class="dos-check" for="dos-kb">
+            <input type="checkbox" id="dos-kb" data-dos="kb">
+            <span>capture keyboard</span>
+          </label>
+        </span>
+
+        <dl class="dos-state" aria-label="Machine state">
+          <div class="dos-state__cell">
+            <dt>MODE</dt>
+            <dd><span data-dos="mode">OFF</span></dd>
+          </div>
+          <div class="dos-state__cell">
+            <dt>EIP</dt>
+            <dd><span data-dos="eip">----:----</span></dd>
+          </div>
+          <div class="dos-state__cell">
+            <dt>TASKS</dt>
+            <dd><span data-dos="tasks">n/a</span></dd>
+          </div>
+          <div class="dos-state__cell">
+            <dt>STATUS</dt>
+            <dd><span class="dos-pill" data-dos="status" data-kind="idle" role="status" aria-live="polite">POWER ON</span></dd>
+          </div>
+        </dl>
+      </div>
+
+      <pre class="dos-log" data-dos="log" aria-live="off" aria-label="Host-side boot log"></pre>
+
+      <details class="dos-help" open>
+        <summary class="dos-help__sum">HOW TO USE</summary>
+        <div class="dos-help__body">
+          <section class="dos-help__col">
+            <h2 class="dos-help__title">keys</h2>
+            <dl class="dos-help__list">
+              <div><dt><kbd>DEL</kbd></dt><dd>opens the CMOS SETUP screen: four items, arrow keys, <kbd>+</kbd>/<kbd>-</kbd>, <kbd>F10</kbd> saves, <kbd>ESC</kbd> leaves. SETUP: press DEL during POST, or use the <kbd>SETUP</kbd> button at any speed.</dd></div>
+              <div><dt><kbd>F8</kbd></dt><dd>opens the boot menu — <code>[1] HY486</code> 16-bit shell, <code>[2] HYN32</code> 32-bit microkernel.</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>takes the highlighted menu entry; <kbd>ESC</kbd> takes the default written to CMOS <code>0x40</code>.</dd></div>
+              <div><dt><kbd>capture</kbd></dt><dd>tick <em>capture keyboard</em> first — until then the page keeps its own keys. <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> combos stay with the browser.</dd></div>
+            </dl>
+          </section>
+          <section class="dos-help__col">
+            <h2 class="dos-help__title">the prompt</h2>
+            <dl class="dos-help__list">
+              <div><dt><code>HELP</code></dt><dd>the whole command list.</dd></div>
+              <div><dt><code>DIR</code></dt><dd>the HYFS directory: <code>KERNEL.SYS</code>, <code>HELLO.COM</code>, <code>FIB.COM</code>, <code>README.TXT</code>.</dd></div>
+              <div><dt><code>TYPE FILE</code></dt><dd>print a text file on the display.</dd></div>
+              <div><dt><code>RUN HELLO.COM</code></dt><dd>loads a program and hands it the machine; <code>RUN</code> on HYN32 spawns a ring-3 task.</dd></div>
+              <div><dt><code>CLS · VER · MEM · TASKS · REBOOT</code></dt><dd>the rest of the shell.</dd></div>
+            </dl>
+          </section>
+          <section class="dos-help__col">
+            <h2 class="dos-help__title">the panel</h2>
+            <dl class="dos-help__list">
+              <div><dt><kbd>POWER</kbd></dt><dd>runs POST; pressing it again latches the machine where it stands.</dd></div>
+              <div><dt><kbd>RESET</kbd></dt><dd>the reset pin: RAM survives, the CPU jumps back to the reset vector.</dd></div>
+              <div><dt><kbd>BOOT</kbd></dt><dd>builds the HYFS image (and the HYN32 kernel when its module is on disk), then boots.</dd></div>
+              <div><dt><kbd>SETUP</kbd></dt><dd>latches DEL in the BIOS key byte and reboots into CMOS SETUP, so a cranked-up speed can never close the window on you.</dd></div>
+              <div><dt><kbd>cycles/s</kbd></dt><dd>CPU cycles per second, 1 to 2 000 000. The loop spends a cycle budget, not a step budget, so a HLT waiting loop costs the time it would take on real hardware: 1 200 000 is a 486DX-33, and a 1.75 s BIOS window really lasts 1.75 s.</dd></div>
+            </dl>
+          </section>
+          <p class="dos-help__foot">
+            The assembly IDE, the disassembler and the debugger live on
+            <a class="dos-help__link" href="index.html" data-dos="ide-link">the i486 workbench page&nbsp;→</a>
+          </p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <span>HY486 · i486DX @ 33 MHz · 32 MB RAM · VGA text mode 3</span>
+    <span class="site-foot__meta">standalone page · no network · every asset loads from this directory</span>
+  </footer>
+</div>
+
+<script defer src="lib/bus.js"></script>
+<script defer src="lib/cpu.js"></script>
+<script defer src="lib/devices.js"></script>
+<script defer src="lib/asm.js"></script>
+<script defer src="lib/disk.js"></script>
+<script defer src="lib/guest.js"></script>
+<script defer src="lib/samples.js"></script>
+<script defer src="lib/bios.js"></script>
+<script defer src="lib/machine.js"></script>
+<script defer src="lib/dos-ui.js"></script>
+</body>
+</html>

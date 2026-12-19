@@ -1,7 +1,7 @@
 # Dust Range
 
 A CS2-flavoured, single-player 5v5 bomb-defusal game that runs entirely in the
-browser. It is a self-contained insert for the Hayneko site, mounted at
+browser. It is a self-contained insert for the Ichinose Miku site, mounted at
 #/range and linked from the Games page.
 
 ## Play
