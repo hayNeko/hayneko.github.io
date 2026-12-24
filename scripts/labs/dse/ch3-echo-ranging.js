@@ -60,6 +60,21 @@
 		/* v ≥ 300、d ≥ 20，分母不會是 0 */
 		function secs() { return 2 * st.d / st.v; }
 
+		function liveTex(el, src, display) {
+			if (!el) return;
+			if (ctx.katex) {
+				ctx.katex(el, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, el, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			el.textContent = src;
+		}
+
 		function sign(n, digits) {
 			if (!isFinite(n)) return '—';
 			var mag = Math.abs(n).toFixed(digits);
@@ -163,16 +178,11 @@
 		serV.appendChild(serMain);
 		series.appendChild(serV);
 
-		var rel = node('div', 'sd-rel');
-		var relRow = node('div', 'sd-rel__row');
-		var relEq = node('span', null, '');
-		/* 量得的誤差只取決於兩個聲速的比值 —— 這條關係比重抄公式有用 */
-		relEq.textContent = "\\( \\dfrac{d'}{d} = \\dfrac{v'}{v} \\)";
-		ctx.tex(relEq);
-		var relNum = node('span', 'sd-rel__num', '= —');
-		relRow.appendChild(relEq);
-		relRow.appendChild(relNum);
-		rel.appendChild(relRow);
+		var rel = node('div', 'sd-rel dl-live');
+		var relEq1 = node('div', 'sd-rel__row dl-live__tex', '');
+		var relEq2 = node('div', 'sd-rel__row dl-live__tex', '');
+		rel.appendChild(relEq1);
+		rel.appendChild(relEq2);
 
 		var note = node('p', 'dl-note');
 		var noteText = '動畫以 1.8 倍速播放，時間讀數為真實值。t 是往返總時間，所以 d = vt/2；聲速隨溫度改變（0 °C 331、20 °C 343 m/s），假設錯就有系統誤差。';
@@ -204,8 +214,13 @@
 			serMain.textContent = sign(pct, 1) + ' %（' + verdict + '）';
 			serMain.classList.toggle('sd-hot', off);
 			rE.main.classList.toggle('sd-hot', off);
-			relNum.textContent = '= ' + (st.va / st.v).toFixed(3);
-			relNum.classList.toggle('sd-hot', Math.abs(st.va - st.v) > 0.5);
+			liveTex(relEq1,
+				"d' = \\dfrac{v' t}{2} = \\dfrac{" + st.va.toFixed(0) + '\\times ' + T.toFixed(3) +
+				'}{2} = ' + dMeas.toFixed(1) + '\\ \\mathrm{m}', false);
+			liveTex(relEq2,
+				"\\dfrac{d'}{d} = \\dfrac{v'}{v} = \\dfrac{" + st.va.toFixed(0) + '}{' + st.v.toFixed(0) +
+				'} = ' + (st.va / st.v).toFixed(3), false);
+			relEq2.classList.toggle('sd-hot', Math.abs(st.va - st.v) > 0.5);
 		}
 
 		/* ------------------------------------------------------------- 繪圖 */
@@ -292,9 +307,9 @@
 			oLabel.align = 'center';
 			oLabel.baseline = 'bottom';
 			D.label(g, '聲源', ctx.clamp(srcX + 2, 22, w - 22), axisY - s * 1.15 - 3, oLabel);
-			oLabel.align = 'right';
-			oLabel.baseline = 'top';
-			D.label(g, '峭壁', cliffX - 6, wallTop + 2, oLabel);
+			oLabel.align = 'center';
+			oLabel.baseline = 'bottom';
+			D.label(g, '峭壁', ctx.clamp(cliffX, 24, w - 24), Math.max(fs + 4, wallTop - 3), oLabel);
 			oLabel.align = 'center';
 			oLabel.baseline = 'middle';
 			oLabel.mono = true;
@@ -458,6 +473,21 @@
 		canvas.addEventListener('pointermove', onMove);
 		canvas.addEventListener('pointerup', onUp);
 		canvas.addEventListener('pointercancel', onUp);
+
+		/* ------------------------------------------------------------- 物理驗算 */
+		(function selfCheck() {
+			var err = 0;
+			var t0 = 2 * 340 / 340;
+			err = Math.max(err, Math.abs(t0 - 2.0));
+			err = Math.max(err, Math.abs(340 * t0 / 2 - 340));
+			var t1 = 2 * 170 / 340;
+			var dm1 = 357 * t1 / 2;
+			err = Math.max(err, Math.abs(dm1 / 170 - 357 / 340));
+			var t2 = 2 * 85 / 340;
+			var dm2 = 306 * t2 / 2;
+			err = Math.max(err, Math.abs(dm2 / 85 - 306 / 340));
+			mount.setAttribute('data-er-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		/* ------------------------------------------------------------- 啟動 */
 

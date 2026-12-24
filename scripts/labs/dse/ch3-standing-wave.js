@@ -23,13 +23,27 @@
 		var st = { L: 1, v: 100, n: 2 };
 		var phase = 0;
 		var dispHz = 0.5;
-		var lastTex = '';
 
 		function mk(tag, cls, text) {
 			var el = doc.createElement(tag);
 			if (cls) el.className = cls;
 			if (text != null) el.textContent = text;
 			return el;
+		}
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
 		}
 
 		/* ---------------------------------------------------------------- DOM */
@@ -83,7 +97,11 @@
 		roBox.appendChild(roHalf.row);
 		panel.appendChild(roBox);
 
-		var texEl = mk('p', 'md-formula');
+		var texEl = mk('div', 'md-formula dl-live');
+		var texA = mk('div', 'dl-live__tex', '');
+		var texB = mk('div', 'dl-live__tex', '');
+		texEl.appendChild(texA);
+		texEl.appendChild(texB);
 		panel.appendChild(texEl);
 
 		var note = mk('p', 'dl-note', '');
@@ -282,14 +300,14 @@
 
 			/* 角落的兩個小字 */
 			D.label(g, 'n = ' + n + '（' + n + ' 個波腹）', x0, Math.max(12, h * 0.10), {
-				color: C.inkFaint, size: 10, mono: true, align: 'left'
+				color: C.inkDim, size: 10, mono: true, align: 'left'
 			});
 			D.label(g, 'L = ' + L.toFixed(2) + ' m', w - 4, Math.max(12, h * 0.10), {
-				color: C.inkFaint, size: 10, mono: true, align: 'right'
+				color: C.inkDim, size: 10, mono: true, align: 'right'
 			});
 			/* f 只用來定相位, 讀數在面板; 畫面上留一個極小的真值供截圖對照 */
 			D.label(g, 'f = ' + ctx.fmt(f, 0) + ' Hz', x0, h - 11, {
-				color: C.inkFaint, size: 10, mono: true, align: 'left'
+				color: C.inkDim, size: 10, mono: true, align: 'left'
 			});
 		}
 
@@ -336,14 +354,12 @@
 
 			dispHz = Math.min(F_DISP_MAX, 0.25 * Math.pow(Math.max(f, 1) / F_REF, 0.3));
 
-			var tex = '\\( \\lambda = \\dfrac{2L}{n} = \\dfrac{2 \\times ' + st.L.toFixed(2) + '}{' + st.n +
-				'} = ' + lam.toFixed(3) + '\\ \\text{m} \\qquad f = \\dfrac{v}{\\lambda} = ' + f.toFixed(1) +
-				'\\ \\text{Hz} \\)';
-			if (tex !== lastTex) {
-				lastTex = tex;
-				texEl.textContent = tex;
-				ctx.tex(texEl);
-			}
+			liveTex(texA,
+				'\\lambda = \\dfrac{2L}{n} = \\dfrac{2\\times ' + st.L.toFixed(2) + '}{' + st.n +
+				'} = ' + lam.toFixed(3) + '\\ \\mathrm{m}', false);
+			liveTex(texB,
+				'f_n = \\dfrac{nv}{2L} = \\dfrac{' + st.n + '\\times ' + st.v.toFixed(0) + '}{2\\times ' +
+				st.L.toFixed(2) + '} = ' + f.toFixed(1) + '\\ \\mathrm{Hz}', false);
 
 			var nt = '駐波由兩列反向行波疊加而成；波節不動、波腹振幅最大。';
 			nt += '真實 f 可達 kHz，畫面以慢動作顯示。';
@@ -404,6 +420,22 @@
 		canvas.addEventListener('pointercancel', endDrag);
 
 		ctx.onResize(function () { draw(phase); });
+
+		/* ------------------------------------------------------------ 物理驗算 */
+		(function selfCheck() {
+			var err = 0;
+			var L0 = 1.0, v0 = 100;
+			var f1 = v0 / (2 * L0);
+			for (var nn = 1; nn <= N_MAX; nn++) {
+				var lam0 = 2 * L0 / nn;
+				var fn0 = v0 / lam0;
+				var k0 = nn * Math.PI / L0;
+				err = Math.max(err, Math.abs(fn0 - nn * f1));
+				err = Math.max(err, Math.abs(Math.sin(k0 * L0)));
+				err = Math.max(err, Math.abs(L0 / nn - lam0 / 2));
+			}
+			mount.setAttribute('data-st-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		/* ------------------------------------------------------------ 起跑 */
 

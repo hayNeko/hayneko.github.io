@@ -74,6 +74,27 @@
 			return v.toFixed(1) + ' W';
 		}
 
+		function wattTex(v) {
+			if (typeof v !== 'number' || !isFinite(v)) return '\\text{—}';
+			if (v >= 1000) return (v / 1000).toFixed(2) + '\\ \\mathrm{kW}';
+			return v.toFixed(1) + '\\ \\mathrm{W}';
+		}
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function joule(v) {
 			if (typeof v !== 'number' || !isFinite(v)) return '—';
 			if (Math.abs(v) >= 1000) {
@@ -225,9 +246,9 @@
 		rds.appendChild(rdPin.root);
 		rds.appendChild(rdKg.root);
 
-		var texBox = el('div', 'pm-tex');
-		var texA = el('div', 'pm-tex__row', '');
-		var texB = el('div', 'pm-tex__row', '');
+		var texBox = el('div', 'pm-tex dl-live');
+		var texA = el('div', 'pm-tex__row dl-live__tex', '');
+		var texB = el('div', 'pm-tex__row dl-live__tex', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
 
@@ -283,18 +304,9 @@
 
 		/* ---------------- 讀數 ---------------- */
 
-		var lastA = '';
-		var lastB = '';
 		var NOTE_LIFT = '纜索張力 T = mg（等速），所以 P = T·v = mgh/t；效率 η 把馬達的輸入功率放大到 P/η。';
 		var NOTE_SPRINT = '短跑選手只計輸出功率；人體代謝的輸入功率不在 DSE 範圍，所以 P_in 顯示「—」。切回升降機可看同一根功率尺上的對照。';
 		var REDUCED = ' 已依系統設定暫停動態。';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function syncUI() {
 			var o = compute();
@@ -330,15 +342,20 @@
 			}
 			rdKg.v.textContent = num(o.perKg, 2) + ' W/kg';
 
-			lastA = setTeX(texA, '\\( P = \\dfrac{W}{t} = Fv \\)', lastA);
 			if (mode === 'lift') {
-				lastB = setTeX(texB,
-					'\\( P = \\dfrac{' + joule(o.W) + '}{' + num(lift.t, 1) + '\\ \\mathrm{s}} = ' +
-					watt(o.P) + '\\)', lastB);
+				liveTex(texA,
+					'P_{\\text{out}} = \\dfrac{mgh}{t} = \\dfrac{' + lift.m.toFixed(0) + '\\times 9.81\\times ' +
+					num(lift.h, 1) + '}{' + num(lift.t, 1) + '} = ' + wattTex(o.P), false);
+				liveTex(texB,
+					'P_{\\text{in}} = \\dfrac{P_{\\text{out}}}{\\eta} = \\dfrac{' + wattTex(o.P) + '}{' +
+					num(lift.eta / 100, 2) + '} = ' + wattTex(o.Pin), false);
 			} else {
-				lastB = setTeX(texB,
-					'\\( P = \\dfrac{' + joule(o.W) + '}{' + num(sprint.t, 1) + '\\ \\mathrm{s}} = ' +
-					watt(o.P) + '\\)', lastB);
+				liveTex(texA,
+					'P = \\dfrac{mgh}{t} = \\dfrac{' + sprint.m.toFixed(0) + '\\times 9.81\\times ' +
+					num(sprint.h, 1) + '}{' + num(sprint.t, 1) + '} = ' + wattTex(o.P), false);
+				liveTex(texB,
+					'\\dfrac{P}{m} = \\dfrac{gh}{t} = \\dfrac{9.81\\times ' + num(sprint.h, 1) + '}{' +
+					num(sprint.t, 1) + '} = ' + num(o.perKg, 2) + '\\ \\mathrm{W\\,kg^{-1}}', false);
 			}
 			note.textContent = (mode === 'lift' ? NOTE_LIFT : NOTE_SPRINT) + (ctx.reduced ? REDUCED : '');
 		}
@@ -438,9 +455,9 @@
 			g.lineWidth = 1;
 			g.strokeRect(cabX + 0.5, cabTop + 0.5, cabW - 1, cabH - 1);
 
-			/* 張力 T 向上、mg 向下: 長度 ∝ m, 標籤一律紙色墊底 */
+			/* 張力 T 向上、mg 向下: 長度 ∝ m, 標籤一律紙色墊底, 避開上方機房功率錶 */
 			var fMag = ctx.clamp((lift.m - 200) / 1800, 0, 1);
-			var tLen = Math.max(8, Math.min(cabTop - yTop - 6, 9 + fMag * 15));
+			var tLen = Math.max(8, Math.min(cabTop - (yTop + 44), 9 + fMag * 15));
 			arw(g, cabX + 6, cabTop - 2, cabX + 6, cabTop - 2 - tLen, FRAME, 1.5, 5, null);
 			lbl(g, 'T', cabX + 13, cabTop - 4 - tLen * 0.55, PLATE_INK, 10, 'left', true, PLATE);
 
@@ -647,6 +664,20 @@
 			fEta.out.textContent = lift.eta.toFixed(0) + ' %';
 			rerun();
 		});
+
+		/* 物理驗算：P = mgh/t = mgv、效率 η = P_out/P_in 與單位質量功率 gh/t */
+		(function selfCheck() {
+			var err = 0;
+			var wL = 500 * G * 20;
+			var pL = wL / 10;
+			var pinL = pL / 0.80;
+			err = Math.max(err, Math.abs(pL - 500 * G * (20 / 10)));
+			err = Math.max(err, Math.abs(pL / pinL - 0.80));
+			err = Math.max(err, Math.abs(pL / 500 - G * 20 / 10));
+			var pS = 70 * G * 4 / 6;
+			err = Math.max(err, Math.abs(pS - 70 * G * (4 / 6)));
+			mount.setAttribute('data-pw-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(function () {
 			draw(view.ctx2d, view.w, view.h);

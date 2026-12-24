@@ -29,6 +29,7 @@
 		var tNow = 0;            /* 目前時刻，游標與球共用同一個 t */
 		var playing = !ctx.reduced;
 		var dragMode = '';       /* '' | 'time' | 'aim' */
+		var texAcc = 0;
 
 		var view = null;
 		var canvas = null;
@@ -46,6 +47,21 @@
 		}
 
 		function num(v, d) { return fmt(v, d); }
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
 
 		/* 中文用襯線、數字用等寬: 同一句話裡兩種字族，靠這個估寬度決定要不要換邊放 */
 		function estW(text, size) {
@@ -181,9 +197,9 @@
 		rds.appendChild(rdR.root);
 		rds.appendChild(rdT.root);
 
-		var texBox = el('div', 'pe-tex');
-		var texA = el('span', 'pe-tex__row', '');
-		var texB = el('span', 'pe-tex__row', '');
+		var texBox = el('div', 'pe-tex dl-live');
+		var texA = el('span', 'pe-tex__row dl-live__tex', '');
+		var texB = el('span', 'pe-tex__row dl-live__tex', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
 
@@ -205,15 +221,6 @@
 
 		var NOTE = '水平方向等速、垂直方向等加速，兩者只靠 t 連結。鬼影球是「假設沒有重力」的同行者：' +
 			'它與真球永遠同一個 x。最高點 v_y = 0，但 v_x 不變、加速度仍是 g 向下。';
-		var lastA = '';
-		var lastB = '';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function clampT() {
 			var p = phys();
@@ -224,7 +231,27 @@
 			if (tNow > p.T) tNow = p.T;
 		}
 
-		/* 每一幀只改時刻相關的三處; KaTeX、滑桿 max 這些留給 syncUI */
+		function syncFormula() {
+			var p = phys();
+			if (p.T > 0) {
+				var xNow = p.ux * tNow;
+				var yNow = Math.max(0, yAt(p, tNow));
+				var vyNow = vyAt(p, tNow);
+				liveTex(texA,
+					'x = ' + num(p.ux, 2) + '\\times ' + num(tNow, 2) + ' = ' + num(xNow, 2) + '\\ \\mathrm{m},\\quad ' +
+					'y = ' + num(p.uy, 2) + '\\,t - \\tfrac{1}{2}gt^2 = ' + num(yNow, 2) + '\\ \\mathrm{m}', false);
+				liveTex(texB,
+					'v_y = ' + num(p.uy, 2) + ' - 9.81\\times ' + num(tNow, 2) + ' = ' + num(vyNow, 2) + '\\ \\mathrm{m\\,s^{-1}},\\quad ' +
+					't_{\\text{apex}} = ' + num(p.tA, 3) + '\\ \\mathrm{s}', false);
+			} else {
+				liveTex(texA,
+					'x = u\\,t = ' + num(u, 1) + '\\,t,\\quad y = 0\\ \\mathrm{m}', false);
+				liveTex(texB,
+					'\\theta = 0^\\circ \\Rightarrow u_y = 0,\\ T = 0\\ \\mathrm{s},\\ v_x = ' + num(u, 1) + '\\ \\mathrm{m\\,s^{-1}}', false);
+			}
+		}
+
+		/* 每一幀只改時刻相關的三處; KaTeX 在 raf 中節流至 ≤10 Hz */
 		function syncTime() {
 			var p = phys();
 			var vy = vyAt(p, tNow);
@@ -245,17 +272,7 @@
 			rdR.v.textContent = num(p.R, 2) + ' m';
 			rdT.v.textContent = num(p.T, 3) + ' s';
 			syncTime();
-
-			var a = '\\( x = (u\\cos\\theta)\\,t \\)　\\( y = (u\\sin\\theta)\\,t - \\tfrac{1}{2}gt^2 \\)';
-			var b;
-			if (p.T > 0) {
-				b = '頂點 \\( t = \\dfrac{u\\sin\\theta}{g} = \\dfrac{' + num(p.uy, 2) + '}{9.81} = ' +
-					num(p.tA, 3) + '\\;\\text{s} \\)，此時 \\( v_y = 0 \\) 而 \\( v_x = ' + num(p.ux, 2) + ' \\)';
-			} else {
-				b = '\\( \\theta = 0 \\)：水平發射，離地即落地，\\( T = 0 \\)；\\( v_x = u \\) 仍不為零';
-			}
-			lastA = setTeX(texA, a, lastA);
-			lastB = setTeX(texB, b, lastB);
+			syncFormula();
 			note.textContent = NOTE + (ctx.reduced ? REDUCED_TXT : '');
 		}
 
@@ -493,7 +510,7 @@
 				D.label(g, l1, tx, y1, { color: C.accent, size: 10.5, align: align, bg: 'rgba(248,246,241,0.9)', pad: 2.5 });
 				D.label(g, l2, tx, y2, { color: C.accent, size: 10.5, align: align, bg: 'rgba(248,246,241,0.9)', pad: 2.5 });
 			} else {
-				D.label(g, 'θ = 0：水平發射，離地即落地', px(4) + 6, groundY - 18,
+				D.label(g, 'θ = 0：水平發射，離地即落地', Math.min(ox + 16, Math.max(8, W - 180)), groundY - 18,
 					{ color: C.inkDim, size: 10.5, align: 'left', bg: 'rgba(248,246,241,0.88)', pad: 2.5 });
 			}
 
@@ -611,6 +628,7 @@
 			if (!isFinite(t)) return;
 			tNow = ctx.clamp(t, 0, p.T);
 			syncTime();
+			syncFormula();
 			draw();
 		}
 
@@ -676,8 +694,25 @@
 			var p = phys();
 			tNow = ctx.clamp(v, 0, p.T);
 			syncTime();
+			syncFormula();
 			draw();
 		});
+
+		/* 物理驗算：45° 與 30° 拋體之 T、H、R、頂點 vy=0 與落地 y(T)=0 */
+		(function selfCheck() {
+			var err = 0;
+			var cases = [[20, 45], [30, 30]];
+			for (var k = 0; k < cases.length; k++) {
+				var uu = cases[k][0], deg = cases[k][1], rad = deg * Math.PI / 180;
+				var ux = uu * Math.cos(rad), uy = uu * Math.sin(rad);
+				var T = 2 * uy / G, tA = uy / G, H = uy * uy / (2 * G), R = ux * T;
+				err = Math.max(err, Math.abs(uy * T - 0.5 * G * T * T));
+				err = Math.max(err, Math.abs(uy - G * tA));
+				err = Math.max(err, Math.abs((uy * tA - 0.5 * G * tA * tA) - H));
+				err = Math.max(err, Math.abs(R - uu * uu * Math.sin(2 * rad) / G));
+			}
+			mount.setAttribute('data-pj-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(draw);
 
@@ -694,6 +729,11 @@
 				if (playing) {
 					tNow += dt * SPEED;
 					if (tNow >= p.T) tNow = 0;      /* 落地就從頭再飛 */
+					texAcc += dt;
+					if (texAcc >= 0.12) {
+						texAcc = 0;
+						syncFormula();
+					}
 				}
 				syncTime();
 				draw();

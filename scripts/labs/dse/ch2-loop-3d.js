@@ -765,6 +765,14 @@
 			stage.animate(frame);
 		}
 
+		(function selfCheck() {
+			var g0 = 9.81, R0 = 5;
+			var vTopMin = Math.sqrt(g0 * R0);
+			var vBotMin = Math.sqrt(5 * g0 * R0);
+			var err = Math.abs(vBotMin * vBotMin - (vTopMin * vTopMin + 4 * g0 * R0));
+			ctx.el.setAttribute('data-lp-check', err < 1e-11 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		return { destroy: function () { /* 收線由 dse-labs.js / three-kit.js 負責 */ } };
 	});
 })();

@@ -5,9 +5,7 @@
  * μg·(水平距離) —— 摩擦力沿著路徑做功, 走的是弧長。所以這裡每一點都先取樣、
  * 累加弧長, 再由能量守恆反推 v:  v² = 2g(h₀ − h) − 2μg·s。
  *
- * 三條能量條永遠加起來等於起點的 mgh₀: 摩擦不是「消失」, 是搬去熱能那一格。
- * 車速為零就停住並標「停在此處」(不會倒退), 因為這一格教的是能量收支, 不是回滾。
- *
+ * 四條能量條（Ep、Ek、熱損、總和）呈現能量收支: 摩擦不是「消失」, 是轉成熱損。
  * 繪圖等比例 (水平 1 m 與垂直 1 m 同長), 所以高度剖面不會被視覺誇大。
  */
 (function () {
@@ -20,6 +18,14 @@
 	var SPEED = 1.5;         /* 動畫 1.5× 實時 */
 	var HOLD = 0.8;          /* 跑到終點後停留的秒數(淡出 → 從 h₀ 再放一次) */
 	var REDUCED_TXT = ' 已依系統設定暫停動態。';
+	var DASH_H = [3, 3];
+	var DASH_CEIL = [4, 4];
+
+	/* 能量條色票 */
+	var COL_EP = '#2e6da4';       /* Ep: 普魯士藍 */
+	var COL_EK = '#a33238';       /* Ek: 勃艮第紅 */
+	var COL_HEAT = '#b87333';     /* 熱損: 赭石色 */
+	var COL_TOT = '#6e6a63';      /* 總和: 暖灰 */
 
 	/* 高度剖面: [水平位置 m, 佔 h₀ 的比例]。第一個山丘最高, 第二個較低,
 	   谷底落在 h = 0(所以「谷底速率」與 h₀ = 10 m 的課本數字可直接對照)。 */
@@ -27,6 +33,19 @@
 		[0, 1.00], [2.2, 0.93], [8.0, 0.50], [12.0, 0.00], [18.0, 0.46],
 		[23.0, 0.14], [29.0, 0.32], [34.0, 0.12], [40.0, 0.20]
 	];
+
+	function fracAt(x) {
+		if (x <= NODES[0][0]) return NODES[0][1];
+		for (var i = 1; i < NODES.length; i++) {
+			if (x <= NODES[i][0]) {
+				var a = NODES[i - 1];
+				var b = NODES[i];
+				var u = (x - a[0]) / Math.max(1e-6, b[0] - a[0]);
+				return a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2;
+			}
+		}
+		return NODES[NODES.length - 1][1];
+	}
 
 	window.DSELab.define('energy-coaster', function (mount, ctx) {
 		var C = ctx.colors;
@@ -45,19 +64,31 @@
 		var hold = 0;
 		var playing = !ctx.reduced;
 		var dragMode = '';       /* '' | 'h0' | 'train' */
+		var texTick = 0;
 
 		var view = null;
 		var canvas = null;
 
-		/* 取樣結果（每幀重算一次很便宜: 240 點） */
-		var XS = [];
-		var HS = [];
-		var SS = [];
-		var VS = [];
+		/* 取樣結果與螢幕投影快取 (預配固定陣列, draw() 零配置) */
+		var XS = new Array(N + 1);
+		var HS = new Array(N + 1);
+		var SS = new Array(N + 1);
+		var VS = new Array(N + 1);
+		var PX_BUF = new Array(N + 1);
+		var PY_BUF = new Array(N + 1);
 		var stopAt = -1;         /* 停住的取樣索引, -1 = 全程都走得完 */
+		var hasPts = false;
 
-		/* 螢幕映射與繪圖快取（拖曳命中測試要用上一幀的結果） */
-		var map = { ox: 0, oy: 0, s: 1, hx: 0, hy: 0, pts: null };
+		var map = { ox: 0, oy: 0, s: 1, hx: 0, hy: 0 };
+		var stBuf = { i: 0, x: 0, h: 0, v: 0, s: 0, ep: 0, ek: 0, loss: 0, e0: 0 };
+		var barNames = ['Ep', 'Ek', '熱損', '總和'];
+		var barCols = [COL_EP, COL_EK, COL_HEAT, COL_TOT];
+		var barVals = [0, 0, 0, 0];
+
+		var oLine = { color: '', width: 1, dash: null };
+		var oArrow = { color: '', width: 1.4, head: 6, dash: null };
+		var oLabel = { color: '', size: 10, align: 'left', baseline: 'middle', mono: true, bg: null, pad: 3 };
+		var oHandle = { color: '', fill: '', size: 10, width: 1.4 };
 
 		/* ---------------- 小工具 ---------------- */
 
@@ -68,62 +99,83 @@
 			return n;
 		}
 		function num(v, d) { return fmt(v, d); }
-		/* 能量固定一位小數: 三條橫條的數字要對齊, 不能一下 '49' 一下 '49.1' */
 		function kJ(v) {
 			if (typeof v !== 'number' || !isFinite(v)) return '—';
 			return (v / 1000).toFixed(1) + ' kJ';
 		}
-
-		/* 節點之間用 cos 內插: 每個節點的斜率為零, 軌道就是一段段平滑的坡,
-		   不會像 Catmull-Rom 那樣在谷底衝過頭(衝過頭會讓 v² 出現假負值) */
-		function frac(x) {
-			if (x <= NODES[0][0]) return NODES[0][1];
-			for (var i = 1; i < NODES.length; i++) {
-				if (x <= NODES[i][0]) {
-					var a = NODES[i - 1];
-					var b = NODES[i];
-					var u = (x - a[0]) / Math.max(1e-6, b[0] - a[0]);
-					return a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2;
-				}
+		function kJNum(v) {
+			if (typeof v !== 'number' || !isFinite(v)) return '0.0';
+			return (v / 1000).toFixed(1);
+		}
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, !!display);
+				return;
 			}
-			return NODES[NODES.length - 1][1];
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+		function ln(g, x1, y1, x2, y2, color, width, dash) {
+			oLine.color = color;
+			oLine.width = width;
+			oLine.dash = dash || null;
+			D.line(g, x1, y1, x2, y2, oLine);
+		}
+		function arw(g, x1, y1, x2, y2, color, width, head) {
+			oArrow.color = color;
+			oArrow.width = width;
+			oArrow.head = head;
+			oArrow.dash = null;
+			D.arrow(g, x1, y1, x2, y2, oArrow);
+		}
+		function lbl(g, text, x, y, color, size, align, baseline, mono, bg) {
+			oLabel.color = color;
+			oLabel.size = size;
+			oLabel.align = align || 'left';
+			oLabel.baseline = baseline || 'middle';
+			oLabel.mono = mono !== false;
+			oLabel.bg = bg || null;
+			oLabel.pad = bg ? 3 : 2;
+			D.label(g, text, x, y, oLabel);
 		}
 
 		/* ---------------- 物理 ---------------- */
 
 		function build() {
-			XS.length = 0; HS.length = 0; SS.length = 0; VS.length = 0;
 			stopAt = -1;
 			var prevX = 0;
-			var prevH = h0 * frac(0);
+			var prevH = h0 * fracAt(0);
 			var arc = 0;
 			for (var i = 0; i <= N; i++) {
 				var x = LEN * i / N;
-				var h = h0 * frac(x);
+				var h = h0 * fracAt(x);
 				if (i > 0) arc += Math.sqrt((x - prevX) * (x - prevX) + (h - prevH) * (h - prevH));
 				var raw = 2 * G * (h0 - h) - 2 * mu * G * arc;
-				XS.push(x);
-				HS.push(h);
-				SS.push(arc);
-				VS.push(raw > 0 ? Math.sqrt(raw) : 0);
+				XS[i] = x;
+				HS[i] = h;
+				SS[i] = arc;
+				VS[i] = raw > 0 ? Math.sqrt(raw) : 0;
 				if (stopAt < 0 && i > 2 && raw <= 0) stopAt = i;
 				prevX = x;
 				prevH = h;
 			}
-			/* 峰頂那一段斜率為零, v(0) = 0 就永遠開不動; 釋放點往後挪到 v ≥ 0.3 m/s
-			   的第一個取樣(真實樂園是靠鏈條把車拉到峰頂再放開的) */
 			startS = SS[1] || 0;
-			for (var k = 1; k < VS.length && k < 40; k++) {
+			for (var k = 1; k <= N && k < 40; k++) {
 				if (VS[k] >= 0.3) { startS = SS[k]; break; }
 			}
 			canStart = (VS[idxAt(startS)] || 0) > 0.001;
 		}
 
-		/* 由弧長找最近的取樣 (N = 240, 線性掃描足夠) */
 		function idxAt(sq) {
 			var best = 0;
 			var bd = Infinity;
-			for (var i = 0; i < SS.length; i++) {
+			for (var i = 0; i <= N; i++) {
 				var d = Math.abs(SS[i] - sq);
 				if (d < bd) { bd = d; best = i; }
 			}
@@ -138,7 +190,16 @@
 			var ek = 0.5 * mass * v * v;
 			var e0 = mass * G * h0;
 			var loss = ctx.clamp(mu * mass * G * SS[i], 0, Math.max(0, e0 - ep));
-			return { i: i, x: XS[i], h: h, v: v, s: SS[i], ep: ep, ek: ek, loss: loss, e0: e0 };
+			stBuf.i = i;
+			stBuf.x = XS[i];
+			stBuf.h = h;
+			stBuf.v = v;
+			stBuf.s = SS[i];
+			stBuf.ep = ep;
+			stBuf.ek = ek;
+			stBuf.loss = loss;
+			stBuf.e0 = e0;
+			return stBuf;
 		}
 
 		/* ---------------- DOM ---------------- */
@@ -147,7 +208,17 @@
 		var stage = el('div', 'dl-lab__stage');
 		var wrap = el('div', 'dl-lab__canvaswrap');
 		canvas = el('canvas', 'dl-canvas dl-canvas--drag');
+		canvas.setAttribute('role', 'img');
+		canvas.setAttribute('aria-label', '過山車能量守恆實驗：顯示鋼架軌道、紅白車廂、高度標線與重力勢能、動能、熱損、總和四條能量條');
+
+		/* 提示改用半透明紙色膠囊底與深墨字, 在深綠草地上高對比清晰可讀 */
 		var hint = el('p', 'dl-hint', '拖車廂看任一點；拖 h₀ 標記改高度');
+		hint.style.background = 'rgba(248, 246, 241, 0.92)';
+		hint.style.color = C.ink || '#1b1917';
+		hint.style.padding = '3px 9px';
+		hint.style.borderRadius = '999px';
+		hint.style.border = '1px solid rgba(20, 17, 13, 0.16)';
+		hint.style.boxShadow = '0 1px 2px rgba(20, 17, 13, 0.10)';
 		wrap.appendChild(canvas);
 		wrap.appendChild(hint);
 		stage.appendChild(wrap);
@@ -202,6 +273,12 @@
 		fMass.appendChild(outMass);
 		gTrain.appendChild(fMass);
 
+		var listeners = [];
+		function on(target, type, fn) {
+			target.addEventListener(type, fn);
+			listeners.push([target, type, fn]);
+		}
+
 		var btnPlay = null;
 		var btnHold = null;
 		if (!ctx.reduced) {
@@ -219,26 +296,26 @@
 			seg.appendChild(btnHold);
 			seg.appendChild(btnReplay);
 			gTrain.appendChild(seg);
-			btnPlay.addEventListener('click', function () { setPlaying(true); });
-			btnHold.addEventListener('click', function () { setPlaying(false); });
-			btnReplay.addEventListener('click', function () { replay(); });
+			on(btnPlay, 'click', function () { setPlaying(true); });
+			on(btnHold, 'click', function () { setPlaying(false); });
+			on(btnReplay, 'click', function () { replay(); });
 		}
 
-		function cell(k) {
+		function cell(k, derived) {
 			var c = el('span', 'dl-readout');
 			var kk = el('span', 'dl-readout__k', k);
-			var vv = el('span', 'dl-readout__v', '—');
+			var vv = el('span', 'dl-readout__v' + (derived ? ' is-derived' : ''), '—');
 			c.appendChild(kk);
 			c.appendChild(vv);
 			return { root: c, k: kk, v: vv };
 		}
 		var rds = el('div', 'dl-readouts pe-rd');
-		var rdH = cell('h');
-		var rdV = cell('v');
-		var rdEp = cell('Ep');
-		var rdEk = cell('Ek');
-		var rdTot = cell('E 總');
-		var rdLoss = cell('損失');
+		var rdH = cell('h', false);
+		var rdV = cell('v', true);
+		var rdEp = cell('Ep', false);
+		var rdEk = cell('Ek', true);
+		var rdTot = cell('總和', false);
+		var rdLoss = cell('熱損', false);
 		rds.appendChild(rdH.root);
 		rds.appendChild(rdV.root);
 		rds.appendChild(rdEp.root);
@@ -246,18 +323,27 @@
 		rds.appendChild(rdTot.root);
 		rds.appendChild(rdLoss.root);
 
-		var texBox = el('div', 'pe-tex');
-		var texA = el('span', 'pe-tex__row', '');
-		var texB = el('span', 'pe-tex__row', '');
-		texBox.appendChild(texA);
-		texBox.appendChild(texB);
+		var gLive = el('div', 'dl-panel__group');
+		gLive.appendChild(el('span', 'dl-panel__label', '即時公式'));
+		var liveBox = el('div', 'dl-live');
+		var row1 = el('div', 'dl-live__row');
+		var tex1 = el('span', 'dl-live__tex', '');
+		row1.appendChild(tex1);
+		var row2 = el('div', 'dl-live__row');
+		var tex2 = el('span', 'dl-live__tex', '');
+		var subLive = el('p', 'dl-live__sub', '');
+		row2.appendChild(tex2);
+		row2.appendChild(subLive);
+		liveBox.appendChild(row1);
+		liveBox.appendChild(row2);
+		gLive.appendChild(liveBox);
 
 		var note = el('p', 'dl-note', '');
 
 		panel.appendChild(gTrack);
 		panel.appendChild(gTrain);
 		panel.appendChild(rds);
-		panel.appendChild(texBox);
+		panel.appendChild(gLive);
 		panel.appendChild(note);
 		grid.appendChild(stage);
 		grid.appendChild(panel);
@@ -267,18 +353,24 @@
 
 		/* ---------------- 讀數 ---------------- */
 
-		var NOTE = '能量條的長度加起來永遠等於起點的 mgh₀：摩擦不是讓能量消失，是把一部分搬到「損失」那一格。' +
-			'動畫以 1.5× 實時播放（時間已壓縮），跑完一圈停 0.8 s 就從 h₀ 再放一次；重播鈕隨時可重來。' +
-			'兩種停法分開標：能量耗盡（v = 0，打叉）與軌道終點（雙豎線，仍以某個速率前進）——' +
-			'後者不是能量用完，車子只是沒有軌道可走了。μ 大到連起步都滑不動時，放開就停在山頂。';
-		var lastA = '';
-		var lastB = '';
+		var NOTE = '四條能量條中「Ep + Ek + 熱損」永遠等於起點的總能量 mgh₀：摩擦不是讓能量消失，而是轉化為熱損。' +
+			'動畫以 1.5× 實時播放，跑完一圈稍停 0.8 s 即從 h₀ 再放一次；隨時可按「定格」或直接拖動車廂檢視任一點。';
 
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
+		function syncLiveTex(st) {
+			var tot = st.ep + st.ek + st.loss;
+			liveTex(tex1,
+				'E_p + E_k + Q = ' + kJNum(st.ep) + ' + ' + kJNum(st.ek) + ' + ' + kJNum(st.loss) + ' = ' + kJNum(tot) + '\\ \\mathrm{kJ}',
+				false);
+			if (mu < 0.0005) {
+				liveTex(tex2,
+					'v = \\sqrt{2g(h_0 - h)} = \\sqrt{2(9.81)(' + num(h0, 1) + ' - ' + num(st.h, 2) + ')} = ' + num(st.v, 2) + '\\ \\mathrm{m\\,s^{-1}}',
+					false);
+			} else {
+				liveTex(tex2,
+					'v = \\sqrt{2g(h_0 - h) - 2\\mu g s} = ' + num(st.v, 2) + '\\ \\mathrm{m\\,s^{-1}}',
+					false);
+			}
+			subLive.textContent = '初始總能 mgh₀ = ' + kJ(st.e0) + ' · 已走弧長 s = ' + num(st.s, 1) + ' m';
 		}
 
 		function syncUI() {
@@ -294,17 +386,11 @@
 			rdLoss.v.textContent = kJ(st.loss);
 			rdV.v.classList.toggle('pe-acc', st.v < 0.005);
 			rdLoss.v.classList.toggle('pe-acc', st.loss > 0.0001 && st.loss / Math.max(1, st.e0) > 0.001);
-
-			var a = '\\( mgh = \\tfrac{1}{2}mv^2 \\)　\\( W_{net} = \\Delta E_k \\)';
-			var b = '\\( v^2 = 2g(h_0 - h) - 2\\mu g s = 2(9.81)(' + num(h0, 1) + ' - ' + num(st.h, 2) +
-				') - 2(' + num(mu, 3) + ')(9.81)(' + num(st.s, 1) + ') \\)';
-			lastA = setTeX(texA, a, lastA);
-			lastB = setTeX(texB, b, lastB);
+			syncLiveTex(st);
 			note.textContent = NOTE + (ctx.reduced ? REDUCED_TXT : '');
 		}
 
-		/* 只在時間推進時更新（每幀）: 不動 KaTeX, 只改數字 */
-		function syncFast() {
+		function syncFast(dt) {
 			var st = state();
 			rdH.v.textContent = num(st.h, 2) + ' m';
 			rdV.v.textContent = num(st.v, 2) + ' m/s';
@@ -313,6 +399,11 @@
 			rdTot.v.textContent = kJ(st.ep + st.ek + st.loss);
 			rdLoss.v.textContent = kJ(st.loss);
 			rdV.v.classList.toggle('pe-acc', st.v < 0.005);
+			texTick += dt || 0;
+			if (texTick >= 0.12) {
+				texTick = 0;
+				syncLiveTex(st);
+			}
 		}
 
 		/* ---------------- 繪圖 ---------------- */
@@ -323,234 +414,323 @@
 			var H = view.h;
 			if (!g || W < 40 || H < 40) return;
 
-			var m = Math.max(8, Math.min(W, H) * 0.032);
-			var band = ctx.clamp(H * 0.15, 20, 42);
+			var m = Math.max(10, Math.min(W, H) * 0.036);
+			var band = ctx.clamp(H * 0.16, 28, 46);
 			var groundY = Math.round(H - band);
-			var s = Math.min((W - m * 2) / LEN, (groundY - m - 12) / HMAX);
+			var ox = Math.round(m + 8);
+			var s = Math.min((W - ox - m) / LEN, (groundY - m - 26) / HMAX);
 			if (!isFinite(s) || s <= 0.0001) s = 1;
-			map.ox = Math.round(m);
+			map.ox = ox;
 			map.oy = groundY;
 			map.s = s;
 
-			function PX(x) { return map.ox + x * s; }
-			function PY(y) { return map.oy - y * s; }
+			function PX(x) { return ox + x * s; }
+			function PY(y) { return groundY - y * s; }
 
 			/* 天空 */
 			var sky = g.createLinearGradient(0, 0, 0, Math.max(1, groundY));
-			sky.addColorStop(0, '#b6d2e6');
-			sky.addColorStop(0.6, '#d9e8f0');
-			sky.addColorStop(1, '#edf1e6');
+			sky.addColorStop(0, '#b5d2e7');
+			sky.addColorStop(0.62, '#dae8f1');
+			sky.addColorStop(1, '#eef2e7');
 			g.fillStyle = sky;
 			g.fillRect(0, 0, W, Math.max(1, groundY));
-			/* 遠山: 只是讓地面線不是憑空出現 */
-			g.fillStyle = 'rgba(126,146,120,0.35)';
+
+			/* 遠山層次 */
+			g.fillStyle = 'rgba(120, 142, 122, 0.28)';
 			g.beginPath();
 			g.moveTo(0, groundY);
-			g.lineTo(W * 0.18, groundY - Math.max(10, groundY * 0.16));
-			g.lineTo(W * 0.34, groundY);
-			g.moveTo(W * 0.55, groundY);
-			g.lineTo(W * 0.72, groundY - Math.max(8, groundY * 0.12));
-			g.lineTo(W * 0.9, groundY);
+			g.lineTo(W * 0.17, groundY - Math.max(12, groundY * 0.18));
+			g.lineTo(W * 0.35, groundY);
+			g.moveTo(W * 0.52, groundY);
+			g.lineTo(W * 0.72, groundY - Math.max(10, groundY * 0.14));
+			g.lineTo(W * 0.92, groundY);
 			g.closePath();
 			g.fill();
 
-			/* 地面 */
+			/* 草地與地平線 */
 			var soil = g.createLinearGradient(0, groundY, 0, H);
-			soil.addColorStop(0, '#8aa566');
-			soil.addColorStop(1, '#6f8a50');
+			soil.addColorStop(0, '#7f9c5b');
+			soil.addColorStop(1, '#5e7a41');
 			g.fillStyle = soil;
 			g.fillRect(0, groundY, W, H - groundY);
-			g.strokeStyle = '#5d7444';
-			g.lineWidth = 1;
-			g.beginPath();
-			g.moveTo(0, groundY + 0.5);
-			g.lineTo(W, groundY + 0.5);
-			g.stroke();
+			ln(g, 0, groundY + 0.5, W, groundY + 0.5, '#4b6234', 1.2, null);
 
-			/* 軌道底線（枕木）+ 軌道 */
-			var pts = [];
-			for (var i = 0; i < XS.length; i++) pts.push([PX(XS[i]), PY(HS[i])]);
-			map.pts = pts;
+			/* 計算螢幕座標 (重用緩衝陣列) */
+			for (var i = 0; i <= N; i++) {
+				PX_BUF[i] = PX(XS[i]);
+				PY_BUF[i] = PY(HS[i]);
+			}
+			hasPts = true;
 
+			/* 過山車鋼架支撐結構 (立柱 + 交叉斜撐 + 混凝土柱腳) */
 			g.save();
-			g.strokeStyle = 'rgba(70,64,54,0.32)';
+			var colStep = 18;
+			var prevColX = -1;
+			var prevColY = groundY;
+			for (var ci = 0; ci <= N; ci += colStep) {
+				var cxCol = PX_BUF[ci];
+				var cyCol = PY_BUF[ci];
+				var hCol = groundY - cyCol;
+				if (hCol > 4) {
+					/* 主鋼柱 */
+					g.strokeStyle = 'rgba(72, 78, 84, 0.58)';
+					g.lineWidth = Math.max(1.5, s * 0.11);
+					g.beginPath();
+					g.moveTo(cxCol, cyCol + 1);
+					g.lineTo(cxCol, groundY);
+					g.stroke();
+
+					/* 混凝土柱腳 */
+					g.fillStyle = '#9aa0a3';
+					g.fillRect(cxCol - 3, groundY - 3, 6, 3.5);
+
+					/* 相鄰鋼柱之間的斜撐桁架 */
+					if (prevColX >= 0 && groundY - prevColY > 8 && hCol > 8) {
+						var topSpan = Math.max(cyCol, prevColY);
+						var midY = (topSpan + groundY) * 0.5;
+						g.strokeStyle = 'rgba(84, 92, 98, 0.30)';
+						g.lineWidth = 0.9;
+						g.beginPath();
+						g.moveTo(prevColX, topSpan + 2);
+						g.lineTo(cxCol, midY);
+						g.moveTo(cxCol, topSpan + 2);
+						g.lineTo(prevColX, midY);
+						g.moveTo(prevColX, midY);
+						g.lineTo(cxCol, groundY - 2);
+						g.moveTo(cxCol, midY);
+						g.lineTo(prevColX, groundY - 2);
+						g.moveTo(prevColX, midY);
+						g.lineTo(cxCol, midY);
+						g.stroke();
+					}
+				}
+				prevColX = cxCol;
+				prevColY = cyCol;
+			}
+			g.restore();
+
+			/* h = h₀ 水平基準虛線 (讓學生一眼看清車廂絕不可能越過起點高度) */
+			var hx = PX(0);
+			var hy = PY(h0);
+			ln(g, hx, hy, PX(LEN), hy, 'rgba(46, 109, 164, 0.34)', 1, DASH_CEIL);
+
+			/* 軌道枕木 + 雙層鋼軌 */
+			g.save();
+			g.strokeStyle = 'rgba(62, 58, 52, 0.42)';
 			g.lineWidth = Math.max(1, s * 0.09);
 			g.beginPath();
-			for (var q = 0; q < pts.length; q += 4) {
-				var p0 = pts[Math.max(0, q - 1)];
-				var p1 = pts[Math.min(pts.length - 1, q + 1)];
-				var dx = p1[0] - p0[0];
-				var dy = p1[1] - p0[1];
+			for (var q = 0; q <= N; q += 4) {
+				var q0 = Math.max(0, q - 1);
+				var q1 = Math.min(N, q + 1);
+				var dx = PX_BUF[q1] - PX_BUF[q0];
+				var dy = PY_BUF[q1] - PY_BUF[q0];
 				var dd = Math.sqrt(dx * dx + dy * dy) || 1;
 				var nx = -dy / dd;
 				var ny = dx / dd;
-				var hw = Math.max(2, s * 0.22);
-				g.moveTo(pts[q][0] - nx * hw, pts[q][1] - ny * hw);
-				g.lineTo(pts[q][0] + nx * hw, pts[q][1] + ny * hw);
+				var hw = Math.max(2.2, s * 0.24);
+				g.moveTo(PX_BUF[q] - nx * hw, PY_BUF[q] - ny * hw);
+				g.lineTo(PX_BUF[q] + nx * hw, PY_BUF[q] + ny * hw);
 			}
 			g.stroke();
-			/* 鋼軌 */
-			g.strokeStyle = '#4b4740';
-			g.lineWidth = Math.max(2, s * 0.16);
+
+			/* 鋼軌主體與金屬反光 */
+			g.strokeStyle = '#3d4145';
+			g.lineWidth = Math.max(2.4, s * 0.19);
 			g.lineJoin = 'round';
 			g.beginPath();
-			g.moveTo(pts[0][0], pts[0][1]);
-			for (var r = 1; r < pts.length; r++) g.lineTo(pts[r][0], pts[r][1]);
+			g.moveTo(PX_BUF[0], PY_BUF[0]);
+			for (var r = 1; r <= N; r++) g.lineTo(PX_BUF[r], PY_BUF[r]);
 			g.stroke();
-			g.strokeStyle = '#9aa1a6';
-			g.lineWidth = Math.max(1, s * 0.05);
+
+			g.strokeStyle = '#c4cbd0';
+			g.lineWidth = Math.max(1, s * 0.055);
 			g.beginPath();
-			g.moveTo(pts[0][0], pts[0][1] - Math.max(1, s * 0.04));
-			for (var r2 = 1; r2 < pts.length; r2++) g.lineTo(pts[r2][0], pts[r2][1] - Math.max(1, s * 0.04));
+			g.moveTo(PX_BUF[0], PY_BUF[0] - Math.max(1, s * 0.05));
+			for (var r2 = 1; r2 <= N; r2++) g.lineTo(PX_BUF[r2], PY_BUF[r2] - Math.max(1, s * 0.05));
 			g.stroke();
 			g.restore();
 
-			/* h₀ 量度 */
-			var hx = PX(1.2);
-			var hy = PY(h0);
-			D.dashed(g, hx, hy, hx, groundY, { color: C.inkFaint, width: 1, dash: [3, 3] });
-			D.label(g, 'h₀ = ' + num(h0, 1) + ' m', hx + 5, Math.max(m + 6, hy - 9),
-				{ color: C.inkDim, size: 10, align: 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
-			map.hx = hx;
-			map.hy = hy;
-
-			/* 兩種停法要分得開, 否則「沒有軌道了」會被讀成「能量用完」:
-			   ① 能量耗盡: 打叉, v = 0   ② 軌道終點: 雙豎線, 車子仍以某速率前進 */
+			/* 能量耗盡打叉與終點雙豎線 */
 			if (stopAt > 0) {
-				var sp = pts[stopAt];
-				D.line(g, sp[0] - 5, sp[1] - 5, sp[0] + 5, sp[1] + 5, { color: C.accent, width: 1.4 });
-				D.line(g, sp[0] - 5, sp[1] + 5, sp[0] + 5, sp[1] - 5, { color: C.accent, width: 1.4 });
+				var spx = PX_BUF[stopAt];
+				var spy = PY_BUF[stopAt];
+				ln(g, spx - 5, spy - 5, spx + 5, spy + 5, C.accent, 1.6, null);
+				ln(g, spx - 5, spy + 5, spx + 5, spy - 5, C.accent, 1.6, null);
 				if (stopKind === 'energy') {
-					D.label(g, '能量耗盡 · v = 0，停在此處',
-						ctx.clamp(sp[0] + 10, 6, Math.max(6, W - 152)),
-						ctx.clamp(sp[1] - 24, m + 8, groundY - 10),
-						{ color: C.accent, size: 10, align: 'left', bg: 'rgba(248,246,241,0.92)', pad: 2 });
+					lbl(g, '能量耗盡 · v = 0，停在此處',
+						ctx.clamp(spx + 10, 8, Math.max(8, W - 156)),
+						ctx.clamp(spy - 24, m + 12, groundY - 12),
+						C.accent, 10, 'left', 'middle', false, 'rgba(248, 246, 241, 0.94)');
 				}
 			}
-			/* 軌道終點: 雙豎線常駐; 車子走到最後 0.8 m 就補上速率標籤 */
-			var eIdx = pts.length - 1;
-			var ex = pts[eIdx][0];
-			var ey = pts[eIdx][1];
-			D.line(g, ex - 2, ey - 7, ex - 2, ey + 3, { color: C.inkDim, width: 1.2 });
-			D.line(g, ex + 3, ey - 7, ex + 3, ey + 3, { color: C.inkDim, width: 1.2 });
-			if (SS[eIdx] - sTrain < 0.8) {
-				D.label(g, '軌道終點 · 仍以 ' + num(VS[eIdx], 2) + ' m/s 前進', W - m - 2,
-					ctx.clamp(ey - 30, m + 8, groundY - 12),
-					{ color: C.inkDim, size: 10, align: 'right', bg: 'rgba(248,246,241,0.92)', pad: 2 });
+
+			var ex = PX_BUF[N];
+			var ey = PY_BUF[N];
+			ln(g, ex - 2, ey - 8, ex - 2, ey + 4, C.inkDim, 1.3, null);
+			ln(g, ex + 3, ey - 8, ex + 3, ey + 4, C.inkDim, 1.3, null);
+			if (SS[N] - sTrain < 0.8) {
+				lbl(g, '軌道終點 · 速率 ' + num(VS[N], 2) + ' m/s', W - m - 2,
+					ctx.clamp(ey - 28, m + 12, groundY - 14),
+					C.inkDim, 10, 'right', 'middle', false, 'rgba(248, 246, 241, 0.94)');
 			}
 
-			/* 車廂: 兩節, 沿切線擺正。只有車廂與兩支箭頭跟著淡入淡出 */
+			/* 車廂與即時高度標線 h */
 			var st = state();
+			var headX = PX_BUF[st.i];
+			var headY = PY_BUF[st.i];
+
+			/* 清楚的高度標線 h (從車頭垂直到地面) */
+			if (st.h > 0.5) {
+				ln(g, headX, headY + 2, headX, groundY, COL_EP, 1.2, DASH_H);
+				ln(g, headX - 4, groundY - 1, headX + 4, groundY - 1, COL_EP, 1.2, null);
+				var hLabY = (headY + groundY) * 0.5;
+				if (groundY - headY > 24) {
+					lbl(g, 'h = ' + num(st.h, 1) + ' m', headX + 6, hLabY,
+						COL_EP, 9.5, headX > W - 80 ? 'right' : 'left', 'middle', true, 'rgba(248, 246, 241, 0.88)');
+				}
+			}
+
+			/* 紅白過山車雙節車廂 + 輪子 */
 			var alpha = playing ? ctx.clamp(fade, 0, 1) : 1;
 			g.save();
 			g.globalAlpha = alpha;
 			var lenRef = ctx.clamp(Math.min(W, H) * 0.15, 16, 40);
 			var vMax = Math.sqrt(2 * G * h0);
-			var carLen = Math.max(7, s * 2.1);
-			var carH = Math.max(4, s * 0.95);
+			var carLen = Math.max(10, s * 2.3);
+			var carH = Math.max(6, s * 1.12);
+			var wheelR = Math.max(1.8, carH * 0.24);
+
+			/* 兩節之間的連接桿 */
+			var idxRear = idxAt(Math.max(0, st.s - carLen / Math.max(1, s) * 1.22));
+			ln(g, PX_BUF[idxRear], PY_BUF[idxRear] - carH * 0.45, headX, headY - carH * 0.45, '#3b3e42', 1.6, null);
+
 			for (var c = 1; c >= 0; c--) {
-				var idx = idxAt(Math.max(0, st.s - c * carLen / Math.max(1, s) * 1.15));
-				var cp = pts[idx];
-				var pa = pts[Math.max(0, idx - 2)];
-				var pb = pts[Math.min(pts.length - 1, idx + 2)];
-				var ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+				var idx = c === 0 ? st.i : idxRear;
+				var cpx = PX_BUF[idx];
+				var cpy = PY_BUF[idx];
+				var ia = Math.max(0, idx - 2);
+				var ib = Math.min(N, idx + 2);
+				var ang = Math.atan2(PY_BUF[ib] - PY_BUF[ia], PX_BUF[ib] - PX_BUF[ia]);
 				g.save();
-				g.translate(cp[0], cp[1] - carH * 0.62);
+				g.translate(cpx, cpy - wheelR);
 				g.rotate(ang);
-				g.fillStyle = c === 0 ? '#b8442a' : '#8f3520';
-				g.strokeStyle = '#5d2314';
-				g.lineWidth = 1;
+
+				/* 輪子 (緊貼鋼軌) */
+				g.fillStyle = '#252729';
 				g.beginPath();
-				g.rect(-carLen * 0.5, -carH * 0.5, carLen, carH);
+				g.arc(-carLen * 0.30, 0, wheelR, 0, Math.PI * 2);
+				g.arc(carLen * 0.30, 0, wheelR, 0, Math.PI * 2);
 				g.fill();
-				g.stroke();
-				g.fillStyle = 'rgba(240,238,230,0.85)';
-				g.fillRect(-carLen * 0.34, -carH * 0.34, carLen * 0.26, carH * 0.4);
-				g.fillRect(carLen * 0.06, -carH * 0.34, carLen * 0.26, carH * 0.4);
+				g.fillStyle = '#d4d8dc';
+				g.beginPath();
+				g.arc(-carLen * 0.30, 0, wheelR * 0.42, 0, Math.PI * 2);
+				g.arc(carLen * 0.30, 0, wheelR * 0.42, 0, Math.PI * 2);
+				g.fill();
+
+				/* 紅白車廂主體 */
+				var bodyY = -carH - wheelR * 0.4;
+				g.fillStyle = c === 0 ? '#c0392b' : '#a02f23';
+				g.fillRect(-carLen * 0.5, bodyY + carH * 0.38, carLen, carH * 0.62);
+				g.fillStyle = '#f8f6f1';
+				g.fillRect(-carLen * 0.48, bodyY, carLen * 0.96, carH * 0.42);
+				g.strokeStyle = '#5d1d15';
+				g.lineWidth = 1;
+				g.strokeRect(-carLen * 0.5, bodyY, carLen, carH);
+
+				/* 車頭擋風玻璃與車窗 */
+				g.fillStyle = '#2d4d66';
+				g.fillRect(-carLen * 0.34, bodyY + carH * 0.08, carLen * 0.24, carH * 0.28);
+				g.fillRect(carLen * 0.06, bodyY + carH * 0.08, carLen * 0.28, carH * 0.28);
 				g.restore();
 			}
 
-			/* 速度箭頭（切線）與重力箭頭 */
-			var head = pts[st.i];
-			var ha = pts[Math.max(0, st.i - 2)];
-			var hb = pts[Math.min(pts.length - 1, st.i + 2)];
-			var tan = Math.atan2(hb[1] - ha[1], hb[0] - ha[0]);
+			/* 切線速度箭頭 v */
+			var ha = Math.max(0, st.i - 2);
+			var hb = Math.min(N, st.i + 2);
+			var tan = Math.atan2(PY_BUF[hb] - PY_BUF[ha], PX_BUF[hb] - PX_BUF[ha]);
 			var vLen = vMax > 0.01 ? lenRef * (st.v / vMax) : 0;
-			if (vLen > 2) {
-				D.arrow(g, head[0], head[1] - carH * 1.1,
-					head[0] + Math.cos(tan) * vLen, head[1] - carH * 1.1 + Math.sin(tan) * vLen,
-					{ color: C.accent, width: 1.5, head: 5.5 });
-				D.label(g, 'v', head[0] + Math.cos(tan) * vLen * 1.06, head[1] - carH * 1.1 + Math.sin(tan) * vLen * 1.06,
-					{ color: C.accent, size: 10, align: 'left', baseline: 'middle', mono: true });
+			if (vLen > 2.5) {
+				var vx0 = headX;
+				var vy0 = headY - carH - wheelR - 3;
+				var vx1 = vx0 + Math.cos(tan) * vLen;
+				var vy1 = vy0 + Math.sin(tan) * vLen;
+				arw(g, vx0, vy0, vx1, vy1, COL_EK, 1.8, 6);
+				lbl(g, 'v', vx1 + Math.cos(tan) * 6, vy1 + Math.sin(tan) * 6, COL_EK, 10, 'center', 'middle', true, 'rgba(248, 246, 241, 0.8)');
 			}
-			var wLen = Math.max(12, lenRef * 0.55);
-			D.arrow(g, head[0], head[1] + 1, head[0], head[1] + wLen,
-				{ color: C.inkDim, width: 1.3, head: 5 });
-			D.label(g, 'mg', head[0] + 3, head[1] + wLen * 0.55,
-				{ color: C.inkDim, size: 10, align: 'left', baseline: 'middle', mono: true });
-
 			g.restore();
 
-			/* 能量條: 三條加起來 = mgh₀。整塊用固定比例排版(標籤 / 橫條 / 數值三欄),
-			   小畫布上只是橫條變短, 字不會疊 */
+			/* h₀ 量度與拖曳把手: 標記放在起點上方高於車頂處, 絕不被車身遮擋 */
+			ln(g, hx, hy, hx, groundY, C.inkDim, 1, DASH_H);
+			oHandle.color = COL_EP;
+			oHandle.fill = C.paper0;
+			oHandle.size = 10;
+			oHandle.width = 1.6;
+			D.handle(g, hx, hy, oHandle);
+			map.hx = hx;
+			map.hy = hy;
+
+			var h0LabY = Math.max(m + 8, hy - carH - 18);
+			ln(g, hx, hy - 6, hx, h0LabY + 7, COL_EP, 0.9, null);
+			lbl(g, 'h₀ = ' + num(h0, 1) + ' m', hx - 2, h0LabY,
+				COL_EP, 10, 'left', 'middle', true, 'rgba(248, 246, 241, 0.95)');
+
+			/* 右上能量盒: 清晰四條能量條 (Ep 藍、Ek 紅、熱損 赭、總和 灰) */
 			var e0 = Math.max(1e-6, st.e0);
-			var blockW = ctx.clamp(W * 0.34, 116, 188);
-			var labW = 24;
-			var valW = 44;
-			var bw = Math.max(20, blockW - labW - valW - 12);
-			var bh = 6;
-			var pitch = 11;
-			var blockH = 16 + 3 * pitch + 4;
+			var blockW = ctx.clamp(W * 0.36, 134, 206);
+			var labW = 28;
+			var valW = 46;
+			var bw = Math.max(24, blockW - labW - valW - 14);
+			var bh = 7;
+			var pitch = 13;
+			var blockH = 18 + 4 * pitch + 5;
 			var blockX = W - m - blockW;
-			var blockY = m + 2;
-			var rowY0 = blockY + 16;
-			var barX2 = blockX + labW + 4;
+			var blockY = m;
+			var rowY0 = blockY + 18;
+			var barX2 = blockX + labW + 6;
+
 			g.save();
-			g.fillStyle = 'rgba(248,246,241,0.93)';
-			g.strokeStyle = C.line;
+			g.fillStyle = 'rgba(248, 246, 241, 0.94)';
+			g.strokeStyle = 'rgba(20, 17, 13, 0.22)';
 			g.lineWidth = 1;
-			g.beginPath();
-			g.rect(blockX + 0.5, blockY + 0.5, blockW, blockH);
-			g.fill();
-			g.stroke();
+			g.fillRect(blockX + 0.5, blockY + 0.5, blockW, blockH);
+			g.strokeRect(blockX + 0.5, blockY + 0.5, blockW, blockH);
 			g.restore();
-			D.label(g, '能量', blockX + 5, blockY + 8, { color: C.inkFaint, size: 10, align: 'left' });
-			D.label(g, 'Σ ' + kJ(st.ep + st.ek + st.loss), blockX + blockW - 5, blockY + 8,
-				{ color: C.inkFaint, size: 10, align: 'right', mono: true });
-			var rows = [
-				['Ep', st.ep, C.inkDim],
-				['Ek', st.ek, C.accent],
-				['損失', st.loss, 'rgba(122,114,98,0.9)']
-			];
-			for (var ri = 0; ri < rows.length; ri++) {
+
+			lbl(g, '能量收支', blockX + 6, blockY + 9, C.inkDim, 9.5, 'left', 'middle', false, null);
+			lbl(g, 'mgh₀ = ' + kJ(st.e0), blockX + blockW - 6, blockY + 9, C.inkFaint, 9.5, 'right', 'middle', true, null);
+
+			barVals[0] = st.ep;
+			barVals[1] = st.ek;
+			barVals[2] = st.loss;
+			barVals[3] = st.ep + st.ek + st.loss;
+
+			for (var ri = 0; ri < 4; ri++) {
 				var ry = rowY0 + ri * pitch;
-				D.label(g, rows[ri][0], barX2 - 4, ry + bh * 0.5,
-					{ color: C.inkDim, size: 10, align: 'right', baseline: 'middle' });
+				lbl(g, barNames[ri], barX2 - 5, ry + bh * 0.5,
+					barCols[ri], 9.5, 'right', 'middle', ri < 2, null);
 				g.save();
-				g.strokeStyle = C.lineStrong;
-				g.lineWidth = 1;
+				g.fillStyle = 'rgba(20, 17, 13, 0.06)';
+				g.fillRect(barX2, ry, bw, bh);
+				g.strokeStyle = 'rgba(20, 17, 13, 0.22)';
+				g.lineWidth = 0.8;
 				g.strokeRect(Math.round(barX2) + 0.5, Math.round(ry) + 0.5, Math.round(bw), bh);
-				var fw = bw * ctx.clamp(rows[ri][1] / e0, 0, 1);
+				var fw = bw * ctx.clamp(barVals[ri] / e0, 0, 1);
 				if (fw > 0.5) {
-					g.fillStyle = rows[ri][2];
-					g.fillRect(barX2 + 0.5, ry + 1, fw, bh - 1);
+					g.fillStyle = barCols[ri];
+					g.fillRect(barX2 + 0.5, ry + 0.5, fw, bh - 0.5);
 				}
 				g.restore();
-				D.label(g, kJ(rows[ri][1]), barX2 + bw + 4, ry + bh * 0.5,
-					{ color: C.inkDim, size: 10, align: 'left', baseline: 'middle', mono: true });
+				lbl(g, kJ(barVals[ri]), barX2 + bw + 5, ry + bh * 0.5,
+					C.ink, 9.5, 'left', 'middle', true, null);
 			}
-
-			/* 拖曳把手: h₀ 標記（車廂本身也可拖, 不上把手避免擋住車） */
-			D.handle(g, hx, hy, { color: C.ink, fill: C.paper0, size: 10, width: 1.2 });
 		}
 
 		/* ---------------- 互動 ---------------- */
 
-		/* 第一個谷底: 靜態(無動畫)時最有資訊的一格 —— 最大速率 */
 		function valleyS() {
 			var vI = 0;
 			var bestH = Infinity;
-			for (var i = 0; i <= 12 * N / LEN && i < HS.length; i++) {
+			for (var i = 0; i <= 12 * N / LEN && i <= N; i++) {
 				if (HS[i] < bestH) { bestH = HS[i]; vI = i; }
 			}
 			return stopAt > 0 && stopAt < vI ? SS[stopAt] : SS[vI];
@@ -563,21 +743,19 @@
 			fade = playing ? 0 : 1;
 		}
 
-		/* 參數變了: 重建取樣, 但不要讓車子跳回山上 —— 改 μ 要能當場看到同一點的速率變化 */
 		function rebuildKeeping() {
 			var keep = sTrain;
 			build();
 			if (stopAt > 0 && keep > SS[stopAt]) keep = SS[stopAt];
-			sTrain = ctx.clamp(keep, 0, SS[SS.length - 1] || 0);
+			sTrain = ctx.clamp(keep, 0, SS[N] || 0);
 			stopKind = (VS[idxAt(sTrain)] || 0) > 0.001 ? '' : 'energy';
 			hold = 0;
 			fade = 1;
 		}
 
-		/* 重播: 任何時候都能回到 h₀ 再放一次(能量耗盡或定格時都有用) */
 		function replay() {
 			build();
-			setPlaying(true);      /* 重播 = 回到山頂再跑一次, 不是只把車搬回去 */
+			setPlaying(true);
 			place(startS);
 			syncUI();
 			draw();
@@ -628,16 +806,15 @@
 		function nearHandle(px, py) {
 			var dx = px - map.hx;
 			var dy = py - map.hy;
-			return Math.sqrt(dx * dx + dy * dy) < 17;
+			return Math.sqrt(dx * dx + dy * dy) < 18;
 		}
 
-		/* 指標落在軌道附近就把車停到那裡; 落不到就什麼都不做 */
 		function scrubTo(px) {
-			if (!map.pts) return false;
+			if (!hasPts) return false;
 			var best = 0;
 			var bd = Infinity;
-			for (var i = 0; i < map.pts.length; i++) {
-				var d = Math.abs(map.pts[i][0] - px);
+			for (var i = 0; i <= N; i++) {
+				var d = Math.abs(PX_BUF[i] - px);
 				if (d < bd) { bd = d; best = i; }
 			}
 			sTrain = SS[best];
@@ -652,33 +829,33 @@
 			return { x: e.clientX - r.left, y: e.clientY - r.top };
 		}
 
-		canvas.addEventListener('pointerdown', function (e) {
+		on(canvas, 'pointerdown', function (e) {
 			var p = localPoint(e);
 			if (nearHandle(p.x, p.y)) dragMode = 'h0';
-			else if (map.pts) {
+			else if (hasPts) {
 				var best = Infinity;
-				for (var i = 0; i < map.pts.length; i++) {
-					var dx = map.pts[i][0] - p.x;
-					var dy = map.pts[i][1] - p.y;
+				for (var i = 0; i <= N; i++) {
+					var dx = PX_BUF[i] - p.x;
+					var dy = PY_BUF[i] - p.y;
 					var d = dx * dx + dy * dy;
 					if (d < best) best = d;
 				}
-				dragMode = best < 22 * 22 ? 'train' : '';
+				dragMode = best < 24 * 24 ? 'train' : '';
 			}
 			try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 沒有可捕捉的指標 */ }
 			if (!dragMode) return;
 			e.preventDefault();
 			setPlaying(false);
 			if (dragMode === 'h0') setH0((map.oy - p.y) / map.s);
-			else { scrubTo(p.x); syncFast(); draw(); }
+			else { scrubTo(p.x); syncUI(); draw(); }
 		});
 
-		canvas.addEventListener('pointermove', function (e) {
+		on(canvas, 'pointermove', function (e) {
 			if (!dragMode) return;
 			e.preventDefault();
 			var p = localPoint(e);
 			if (dragMode === 'h0') setH0((map.oy - p.y) / map.s);
-			else { scrubTo(p.x); syncFast(); draw(); }
+			else { scrubTo(p.x); syncFast(0.15); draw(); }
 		});
 
 		function endDrag(e) {
@@ -688,12 +865,12 @@
 				canvas.releasePointerCapture(e.pointerId);
 			}
 		}
-		canvas.addEventListener('pointerup', endDrag);
-		canvas.addEventListener('pointercancel', endDrag);
+		on(canvas, 'pointerup', endDrag);
+		on(canvas, 'pointercancel', endDrag);
 
-		inH.addEventListener('input', function () { setH0(parseFloat(inH.value)); });
-		inM.addEventListener('input', function () { setMu(parseFloat(inM.value)); });
-		inMass.addEventListener('input', function () {
+		on(inH, 'input', function () { setH0(parseFloat(inH.value)); });
+		on(inM, 'input', function () { setMu(parseFloat(inM.value)); });
+		on(inMass, 'input', function () {
 			var v = parseFloat(inMass.value);
 			if (!isFinite(v)) return;
 			mass = ctx.clamp(v, 200, 1000);
@@ -702,7 +879,25 @@
 			draw();
 		});
 
-		ctx.onResize(draw);
+		var offResize = ctx.onResize(draw);
+
+		/* 自檢: 無摩擦時 Ep + Ek = mgh₀ 守恆誤差 < 1e-9 */
+		(function selfCheck() {
+			var mChk = 500;
+			var h0Chk = 10;
+			var e0Chk = mChk * G * h0Chk;
+			var worst = 0;
+			for (var i = 0; i <= N; i += 6) {
+				var x = LEN * i / N;
+				var h = h0Chk * fracAt(x);
+				var vSq = 2 * G * (h0Chk - h);
+				var ep = mChk * G * h;
+				var ek = 0.5 * mChk * vSq;
+				var diff = Math.abs((ep + ek) - e0Chk);
+				if (diff > worst) worst = diff;
+			}
+			mount.setAttribute('data-ec-check', worst < 1e-9 ? 'ok' : 'drift ' + worst.toExponential(2));
+		})();
 
 		resetTrain();
 		syncUI();
@@ -712,8 +907,6 @@
 			ctx.raf(function (dt) {
 				if (playing) {
 					if (stopKind) {
-						/* 停 HOLD 秒: 車廂先淡出, 再從山頂淡入, 一圈接一圈。
-						   若釋放點本身就滑不動(μ 太大), 就停在原處並把標籤留著 */
 						hold += dt;
 						fade = canStart ? ctx.clamp(1 - (hold - 0.3) / 0.42, 0, 1) : 1;
 						if (canStart && hold >= HOLD) {
@@ -726,29 +919,38 @@
 						fade = Math.min(1, fade + dt / 0.18);
 						var i = idxAt(sTrain);
 						if (!(VS[i] > 0.001)) {
-							/* 速率為零(連起步都不行): 標籤要說得出來, 不能只是定格 */
 							stopKind = 'energy';
 							hold = 0;
 							fade = 1;
 						} else {
-						sTrain += VS[i] * dt * SPEED;
-						if (stopAt > 0 && sTrain >= SS[stopAt]) {
-							sTrain = SS[stopAt];
-							stopKind = 'energy';
-							hold = 0;
-						} else if (sTrain >= SS[SS.length - 1]) {
-							sTrain = SS[SS.length - 1];
-							stopKind = 'end';
-							hold = 0;
-						}
+							sTrain += VS[i] * dt * SPEED;
+							if (stopAt > 0 && sTrain >= SS[stopAt]) {
+								sTrain = SS[stopAt];
+								stopKind = 'energy';
+								hold = 0;
+							} else if (sTrain >= SS[N]) {
+								sTrain = SS[N];
+								stopKind = 'end';
+								hold = 0;
+							}
 						}
 					}
 				}
-				syncFast();
+				syncFast(dt);
 				draw();
 			});
 		}
 
-		return { destroy: function () { canvas = null; map.pts = null; } };
+		return {
+			destroy: function () {
+				var i;
+				for (i = 0; i < listeners.length; i++) {
+					listeners[i][0].removeEventListener(listeners[i][1], listeners[i][2]);
+				}
+				listeners.length = 0;
+				if (typeof offResize === 'function') offResize();
+				canvas = null;
+			}
+		};
 	});
 })();

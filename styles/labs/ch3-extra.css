@@ -1,0 +1,158 @@
+/**
+ * ch3-extra.css — 第 III 章新增 4 個物理實驗專用樣式
+ *
+ * 類別前綴一律使用 c3x-，不覆寫 dse-labs.css 既有的 .dl-* 規則。
+ */
+
+.c3x-hidden {
+	display: none !important;
+}
+
+/* 多選項快捷列（7 個電磁波段 / CRO 時基 / 馬赫預設）：維持觸控友善又適合 360px 折行 */
+.c3x-seg--tight {
+	gap: 5px;
+}
+
+.c3x-seg--tight .c3x-chip {
+	min-height: 30px;
+	padding: 5px 9px;
+	font-size: 11px;
+	letter-spacing: 0.05em;
+}
+
+@media (pointer: coarse) {
+	.c3x-seg--tight .c3x-chip {
+		min-height: 40px;
+		padding: 6px 10px;
+	}
+}
+
+/* 狀態徽章（相長／相消／音障／試聽中） */
+.c3x-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	padding: 3px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.35;
+	letter-spacing: 0.04em;
+	color: var(--fg-dim);
+	background: var(--paper-1);
+}
+
+.c3x-status--accent {
+	border-color: var(--accent);
+	color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.c3x-status--cool {
+	border-color: #2b7a9b;
+	color: #1f607d;
+	background: rgba(43, 122, 155, 0.08);
+}
+
+.c3x-status--live {
+	border-color: #1f7a54;
+	color: #186243;
+	background: rgba(31, 122, 84, 0.1);
+}
+
+/* 音效啟用指示點 */
+.c3x-dot {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+	flex: 0 0 auto;
+}
+
+/* 電磁波段資訊卡（來源／應用／危害／尺度對照） */
+.c3x-card {
+	display: grid;
+	gap: 6px;
+	padding: 9px 10px;
+	border: 1px solid var(--line);
+	background: var(--paper-1);
+}
+
+.c3x-card__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding-bottom: 5px;
+	border-bottom: 1px solid var(--line-faint);
+}
+
+.c3x-card__title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.c3x-card__scale {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--accent);
+}
+
+.c3x-card__row {
+	display: grid;
+	grid-template-columns: 40px minmax(0, 1fr);
+	gap: 6px;
+	font-size: 12px;
+	line-height: 1.55;
+}
+
+.c3x-card__k {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	color: var(--fg-faint);
+	padding-top: 1px;
+}
+
+.c3x-card__v {
+	color: var(--fg-dim);
+	overflow-wrap: break-word;
+}
+
+.c3x-card__v--warn {
+	color: var(--accent);
+}
+
+/* 欄位停用淡化 */
+.c3x-field--dim {
+	opacity: 0.48;
+}
+
+/* CRO 面板小摘要行 */
+.c3x-summary {
+	margin: 0;
+	padding: 6px 8px;
+	border: 1px solid var(--line-faint);
+	background: var(--paper-1);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.55;
+	color: var(--fg-dim);
+}
+
+@media (max-width: 420px) {
+	.c3x-card {
+		padding: 8px;
+	}
+
+	.c3x-card__row {
+		grid-template-columns: 36px minmax(0, 1fr);
+		font-size: 11.5px;
+	}
+}

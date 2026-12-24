@@ -2,16 +2,60 @@
  * ch2-fbd-newton.js — 受力圖與 F = ma (DSE 物理 · II.b · 實驗 03)
  *
  * 為什麼一定要先畫隔離體圖: 「合力」不是某一個推力, 而是把所有力搬到同一個原點
- * 之後的向量和。畫面上四支箭頭共用同一個起點、外面再框一個虛線框, 學生才會看到
- * N 和 W 會互相抵掉一部分、F 的垂直分量會把 N 壓小, 而 f 是由 N 決定的。
+ * 之後的向量和。畫面上各支力向量以不同色碼區分、外面再框一個隔離體虛線框,
+ * 學生才會一眼看見 N 與 W 抵消、F 的垂直分量如何壓小 N, 而 f 由 N 決定。
  *
- * 兩個模式共用 m 與 μ: 上斜面的時候沒有施力 F, a 只剩 g(sinφ − μcosφ),
+ * 兩個模式共用 m 與 μ: 斜面模式沒有施力 F, a 只剩 g(sinφ − μcosφ),
  * 這正是同一條 F = ma 的另一個投影。
  */
 (function () {
 	'use strict';
 
 	var G = 9.81;
+	var RAD = Math.PI / 180;
+	var DASH_COMP = [4, 3];
+	var DASH_PROJ = [3, 3];
+	var DASH_BOX = [5, 4];
+
+	/* 彩色力向量色票: 與紙墨色系協調, 各力一眼可辨 */
+	var COL_W = '#2b4c6f';       /* 重力 W: 普魯士藍 */
+	var COL_N = '#2d6a4f';       /* 正向力 N: 深松綠 */
+	var COL_FR = '#b5651d';      /* 摩擦力 f: 暖赭色 */
+	var COL_COMP = '#8c4b52';    /* 施力分量: 淡勃艮第 */
+	var COL_WCOMP = '#5b728a';   /* 重力分量 mg cosφ */
+	var COL_ACC = '#9e2a2b';     /* 加速度 a: 深朱紅 */
+
+	function solveFBD(mode, m, F, th, mu, phi, out) {
+		var s = out || {};
+		var W = m * G;
+		s.W = W;
+		if (mode === 'flat') {
+			var sn = Math.sin(th * RAD);
+			var cs = Math.cos(th * RAD);
+			s.Fsin = F * sn;
+			s.Fcos = F * cs;
+			s.lift = s.Fsin >= W - 1e-9;
+			s.N = s.lift ? 0 : Math.max(0, W - s.Fsin);
+			s.fmax = s.lift ? 0 : mu * s.N;
+			s.drive = 0;
+			s.Fx = s.Fcos;
+		} else {
+			var p = phi * RAD;
+			s.Fsin = 0;
+			s.Fcos = 0;
+			s.lift = false;
+			s.N = W * Math.cos(p);
+			s.fmax = mu * s.N;
+			s.drive = W * Math.sin(p);
+			s.Fx = s.drive;
+		}
+		s.moving = s.Fx > s.fmax + 1e-9;
+		s.still = !s.moving;
+		s.f = s.moving ? s.fmax : s.Fx;
+		s.Fnet = s.moving ? s.Fx - s.fmax : 0;
+		s.a = s.moving ? s.Fnet / m : 0;
+		return s;
+	}
 
 	window.DSELab.define('fbd-newton', function (mount, ctx) {
 		var C = ctx.colors;
@@ -40,6 +84,7 @@
 		var oLabel = { color: '', size: 10, align: 'left', baseline: 'middle', mono: true, bg: null, pad: 3 };
 		var oHandle = { color: '', fill: '', size: 9, width: 1.2 };
 		var oDot = { color: '', fill: '', stroke: false, width: 1 };
+		var oArc = { color: '', width: 1, dash: null, ccw: false };
 
 		/* ---------------- 小工具 ---------------- */
 
@@ -54,6 +99,21 @@
 			if (typeof v !== 'number' || !isFinite(v)) return '—';
 			if (Math.abs(v) < 5e-4) v = 0;
 			return v.toFixed(d);
+		}
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, !!display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
 		}
 
 		function ln(g, x1, y1, x2, y2, color, width, dash) {
@@ -77,6 +137,7 @@
 			oLabel.align = align || 'left';
 			oLabel.baseline = baseline || 'middle';
 			oLabel.bg = bg || null;
+			oLabel.pad = bg ? 3 : 2;
 			D.label(g, text, x, y, oLabel);
 		}
 
@@ -88,8 +149,6 @@
 			D.dot(g, x, y, r, oDot);
 		}
 
-		var RAD = Math.PI / 180;
-
 		/* ---------------- 物理 ---------------- */
 
 		var st = {
@@ -97,37 +156,8 @@
 			lift: false, still: false, moving: false, Fsin: 0, Fcos: 0, drive: 0
 		};
 
-		/* 靜摩擦不是 μN: μN 只是上限。推不動的時候, 摩擦力剛好等於推力,
-		   合力是 0、a 是 0 —— 否則 F = ma 這一頁自己就先矛盾了。 */
 		function compute() {
-			var W = m * G;
-			st.W = W;
-			if (mode === 'flat') {
-				var sn = Math.sin(th * RAD);
-				var cs = Math.cos(th * RAD);
-				st.Fsin = F * sn;
-				st.Fcos = F * cs;
-				st.lift = st.Fsin >= W - 1e-9;
-				st.N = st.lift ? 0 : Math.max(0, W - st.Fsin);
-				st.fmax = st.lift ? 0 : mu * st.N;
-				st.drive = 0;
-				st.Fx = st.Fcos;
-			} else {
-				var p = phi * RAD;
-				st.Fsin = 0;
-				st.Fcos = 0;
-				st.lift = false;
-				st.N = W * Math.cos(p);
-				st.fmax = mu * st.N;
-				st.drive = W * Math.sin(p);
-				st.Fx = st.drive;
-			}
-			st.moving = st.Fx > st.fmax + 1e-9;
-			st.still = !st.moving;
-			st.f = st.moving ? st.fmax : st.Fx;
-			st.Fnet = st.moving ? st.Fx - st.fmax : 0;
-			st.a = st.moving ? st.Fnet / m : 0;
-			return st;
+			return solveFBD(mode, m, F, th, mu, phi, st);
 		}
 
 		/* ---------------- DOM ---------------- */
@@ -136,6 +166,8 @@
 		var stage = el('div', 'dl-lab__stage');
 		var wrap = el('div', 'dl-lab__canvaswrap');
 		canvas = el('canvas', 'dl-canvas dl-canvas--drag');
+		canvas.setAttribute('role', 'img');
+		canvas.setAttribute('aria-label', '受力圖與牛頓第二定律實驗：顯示重力 W、正向力 N、摩擦力 f、外力 F 及分量與加速度方向');
 		var hint = el('p', 'dl-hint', '拖動 F 箭頭的尖端：同時改大小與角度');
 		wrap.appendChild(canvas);
 		wrap.appendChild(hint);
@@ -191,21 +223,21 @@
 		var fPhi = field('傾角 φ', '斜面傾角（度）', 0, 35, 1, phi);
 		gInc.appendChild(fPhi.root);
 
-		function cell(k) {
+		function cell(k, derived) {
 			var c = el('span', 'dl-readout');
 			var kk = el('span', 'dl-readout__k', k);
-			var vv = el('span', 'dl-readout__v', '—');
+			var vv = el('span', 'dl-readout__v' + (derived ? ' is-derived' : ''), '—');
 			c.appendChild(kk);
 			c.appendChild(vv);
 			return { root: c, k: kk, v: vv };
 		}
 
 		var rds = el('div', 'dl-readouts kn-rd');
-		var rdW = cell('W');
-		var rdN = cell('N');
-		var rdF = cell('f');
-		var rdNet = cell('F_net');
-		var rdA = cell('a');
+		var rdW = cell('W', false);
+		var rdN = cell('N', false);
+		var rdF = cell('f', false);
+		var rdNet = cell('F_net', true);
+		var rdA = cell('a', true);
 		rdA.root.classList.add('kn-wide');
 		rds.appendChild(rdW.root);
 		rds.appendChild(rdN.root);
@@ -213,12 +245,20 @@
 		rds.appendChild(rdNet.root);
 		rds.appendChild(rdA.root);
 
-		var texBox = el('div', 'kn-formula');
-		var texA = el('div', 'kn-formula__tex', '\\( F_{net} = ma \\)　\\( W = mg \\)');
-		var texB = el('p', 'kn-formula__sub', '');
-		texBox.appendChild(texA);
-		texBox.appendChild(texB);
-		ctx.tex(texA);
+		var gLive = el('div', 'dl-panel__group');
+		gLive.appendChild(el('span', 'dl-panel__label', '即時公式'));
+		var liveBox = el('div', 'dl-live');
+		var row1 = el('div', 'dl-live__row');
+		var tex1 = el('span', 'dl-live__tex', '');
+		row1.appendChild(tex1);
+		var row2 = el('div', 'dl-live__row');
+		var tex2 = el('span', 'dl-live__tex', '');
+		var subLive = el('p', 'dl-live__sub', '');
+		row2.appendChild(tex2);
+		row2.appendChild(subLive);
+		liveBox.appendChild(row1);
+		liveBox.appendChild(row2);
+		gLive.appendChild(liveBox);
 
 		var note = el('p', 'dl-note', '');
 
@@ -227,7 +267,7 @@
 		panel.appendChild(gPush);
 		panel.appendChild(gInc);
 		panel.appendChild(rds);
-		panel.appendChild(texBox);
+		panel.appendChild(gLive);
 		panel.appendChild(note);
 
 		grid.appendChild(stage);
@@ -239,7 +279,6 @@
 		/* ---------------- 讀數 ---------------- */
 
 		var REDUCED = ' 已依系統設定暫停動態。';
-		var lastSub = '';
 
 		function syncUI() {
 			var s = compute();
@@ -253,34 +292,39 @@
 			rdN.v.textContent = num(s.N, 2) + ' N';
 			rdF.v.textContent = num(s.f, 2) + ' N';
 			rdNet.v.textContent = num(s.Fnet, 2) + ' N';
-			rdA.v.textContent = (s.still ? '0' : num(s.a, 2)) + ' m/s²';
-			rdA.v.classList.toggle('kn-acc', !s.still);
-			rdNet.v.classList.toggle('kn-acc', !s.still);
+			rdA.v.textContent = (s.still ? '0.00' : num(s.a, 2)) + ' m/s²';
+			rdA.v.classList.toggle('is-derived', !s.still);
+			rdNet.v.classList.toggle('is-derived', !s.still);
 			rdN.v.classList.toggle('kn-mute', s.lift);
 
-			var sub;
+			var t1, t2, sub;
 			if (mode === 'flat') {
 				if (s.lift) {
-					sub = 'F sinθ = ' + num(s.Fsin, 2) + ' N ≥ mg = ' + num(s.W, 2) +
-						' N：離地, N = 0, f = 0, a = F cosθ/m = ' + num(s.a, 2) + ' m/s²';
+					t1 = 'F\\sin\\theta = ' + num(s.Fsin, 2) + ' \\ge mg = ' + num(s.W, 2) + '\\Rightarrow N = 0,\\ f = 0';
+					t2 = 'F_{\\text{net}} = F\\cos\\theta = ' + num(s.Fnet, 2) + '\\ \\mathrm{N},\\quad a = \\dfrac{F_{\\text{net}}}{m} = ' + num(s.a, 2) + '\\ \\mathrm{m\\,s^{-2}}';
+					sub = '向上拉力已超過重力：物體離地，接觸面正向力與摩擦力均為零';
 				} else if (s.still) {
-					sub = 'F cosθ = ' + num(s.Fx, 2) + ' N < μN = ' + num(s.fmax, 2) +
-						' N：摩擦力只出到 ' + num(s.f, 2) + ' N，F_net = 0';
+					t1 = 'N = mg - F\\sin\\theta = ' + num(s.N, 2) + '\\ \\mathrm{N},\\quad f = ' + num(s.f, 2) + '\\ \\mathrm{N}';
+					t2 = 'F_{\\text{net}} = F\\cos\\theta - f = 0\\ \\mathrm{N},\\quad a = 0\\ \\mathrm{m\\,s^{-2}}';
+					sub = 'F cosθ = ' + num(s.Fx, 2) + ' N ≤ μN = ' + num(s.fmax, 2) + ' N：靜摩擦足以抵消，物體靜止';
 				} else {
-					sub = 'N = mg − F sinθ = ' + num(s.W, 2) + ' − ' + num(s.Fsin, 2) + ' = ' + num(s.N, 2) +
-						' N · f = μN = ' + num(s.f, 2) + ' N · a = (F cosθ − f)/m = ' + num(s.a, 2) + ' m/s²';
+					t1 = 'N = mg - F\\sin\\theta = ' + num(s.N, 2) + '\\ \\mathrm{N},\\quad f = \\mu N = ' + num(s.f, 2) + '\\ \\mathrm{N}';
+					t2 = 'F_{\\text{net}} = ' + num(s.Fx, 2) + ' - ' + num(s.f, 2) + ' = ' + num(s.Fnet, 2) + '\\ \\mathrm{N},\\quad a = ' + num(s.a, 2) + '\\ \\mathrm{m\\,s^{-2}}';
+					sub = '拉力水平分量大於最大靜摩擦：向右加速';
 				}
-			} else if (s.still) {
-				sub = 'μN = ' + num(s.fmax, 2) + ' N ≥ mg sinφ = ' + num(s.drive, 2) +
-					' N：靜摩擦夠，f 只出到 ' + num(s.f, 2) + ' N，a = 0';
 			} else {
-				sub = 'a = g(sinφ − μcosφ) = 9.81 × (' + num(Math.sin(phi * RAD), 3) + ' − ' +
-					num(mu * Math.cos(phi * RAD), 3) + ') = ' + num(s.a, 2) + ' m/s²';
+				t1 = 'N = mg\\cos\\phi = ' + num(s.N, 2) + '\\ \\mathrm{N},\\quad f = ' + num(s.f, 2) + '\\ \\mathrm{N}';
+				if (s.still) {
+					t2 = 'F_{\\text{net}} = mg\\sin\\phi - f = 0\\ \\mathrm{N},\\quad a = 0\\ \\mathrm{m\\,s^{-2}}';
+					sub = 'mg sinφ = ' + num(s.drive, 2) + ' N ≤ μN = ' + num(s.fmax, 2) + ' N：靜止於斜面';
+				} else {
+					t2 = 'F_{\\text{net}} = ' + num(s.Fnet, 2) + '\\ \\mathrm{N},\\quad a = g(\\sin\\phi - \\mu\\cos\\phi) = ' + num(s.a, 2) + '\\ \\mathrm{m\\,s^{-2}}';
+					sub = '沿斜面向下加速，驅動分量 mg sinφ = ' + num(s.drive, 2) + ' N';
+				}
 			}
-			if (sub !== lastSub) {
-				texB.textContent = sub;
-				lastSub = sub;
-			}
+			liveTex(tex1, t1, false);
+			liveTex(tex2, t2, false);
+			subLive.textContent = sub;
 
 			var msg;
 			if (mode === 'flat') {
@@ -308,105 +352,19 @@
 		/* 木箱: 以 (cx, cy) 為中心, 邊長 b */
 		function crate(g, cx, cy, b) {
 			var half = b / 2;
-			g.fillStyle = '#c8a271';
+			var grad = g.createLinearGradient(cx - half, cy - half, cx + half, cy + half);
+			grad.addColorStop(0, '#d7b484');
+			grad.addColorStop(1, '#ba905e');
+			g.fillStyle = grad;
 			g.fillRect(cx - half, cy - half, b, b);
-			g.strokeStyle = 'rgba(60, 40, 20, 0.75)';
-			g.lineWidth = 1;
+			g.strokeStyle = 'rgba(60, 40, 20, 0.78)';
+			g.lineWidth = 1.1;
 			g.strokeRect(Math.round(cx - half) + 0.5, Math.round(cy - half) + 0.5, Math.round(b), Math.round(b));
-			ln(g, cx - half, cy - half + b * 0.30, cx + half, cy - half + b * 0.30, 'rgba(60, 40, 20, 0.35)', 1, null);
-			ln(g, cx - half, cy - half + b * 0.70, cx + half, cy - half + b * 0.70, 'rgba(60, 40, 20, 0.35)', 1, null);
-			ln(g, cx + half * 0.18, cy - half, cx + half * 0.18, cy + half, 'rgba(60, 40, 20, 0.22)', 1, null);
+			/* 木板紋與斜撐 */
+			ln(g, cx - half, cy - half + b * 0.28, cx + half, cy - half + b * 0.28, 'rgba(60, 40, 20, 0.28)', 1, null);
+			ln(g, cx - half, cy - half + b * 0.72, cx + half, cy - half + b * 0.72, 'rgba(60, 40, 20, 0.28)', 1, null);
+			ln(g, cx - half + 2, cy - half + 2, cx + half - 2, cy + half - 2, 'rgba(60, 40, 20, 0.14)', 1, null);
 		}
-
-		function drawFlat(g, W, H, m0) {
-			var s = st;
-			var b = ctx.clamp(Math.min(W, H) * 0.17, 22, 56);
-			var yF = H * 0.72;
-			var cx = W * 0.50;
-			var cy = yF - b / 2;
-
-			/* 四支箭頭都從質心出發(FBD 的慣例), 長度用同一比例 k, 所以長短可直接比較。
-			   k 先被「四邊都要留得下標籤」壓一次, 再被整體上限壓一次。 */
-			var kCap = (H * 0.20) / Math.max(s.W, F, 1);
-			var kDown = (H - m0 - 26 - cy) / Math.max(s.W, 0.6);
-			var kUp = (cy - m0 - 30) / Math.max(s.N, 0.6);
-			var kLeft = (cx - m0 - 78) / Math.max(s.f, 0.6);
-			var kRight = (W - m0 - 26 - cx) / Math.max(F * Math.cos(th * RAD), 0.6);
-			var k = Math.max(0.35, Math.min(kCap, kDown, kUp, kLeft, kRight));
-
-			geo.mode = 'flat';
-			geo.cx = cx;
-			geo.cy = cy;
-			geo.k = k;
-			geo.bx = b;
-
-			/* 地面 */
-			ln(g, m0, yF + 0.5, W - m0, yF + 0.5, C.inkDim, 1.2, null);
-			hatch(g, m0 + 2, W - m0, yF + 1, 'rgba(20, 17, 13, 0.28)');
-
-			crate(g, cx, cy, b);
-			dot(g, cx, cy, 1.6, C.ink);
-
-			var tipW = { x: cx, y: cy + s.W * k };
-			var tipN = { x: cx, y: cy - s.N * k };
-			var tipF = { x: cx - s.f * k, y: cy };
-			var dirx = Math.cos(th * RAD);
-			var diry = -Math.sin(th * RAD);
-			var tipP = { x: cx + F * k * dirx, y: cy + F * k * diry };
-
-			/* W */
-			arw(g, cx, cy, tipW.x, tipW.y, C.ink, 1.5, 7, null);
-			lbl(g, 'W = ' + num(s.W, 2) + ' N', tipW.x + 6, tipW.y, C.ink, 10, 'left', 'middle', C.paper0);
-
-			/* N */
-			if (s.N > 0.005) {
-				arw(g, cx, cy, tipN.x, tipN.y, C.ink, 1.5, 7, null);
-				lbl(g, 'N = ' + num(s.N, 2) + ' N', tipN.x + 6, tipN.y, C.ink, 10, 'left', 'middle', C.paper0);
-			} else {
-				lbl(g, 'N = 0（離地）', cx + b / 2 + 8, cy - b / 2 - 4, C.accent, 10, 'left', 'middle', C.paper0);
-			}
-
-			/* f: 與即將發生的運動反向 */
-			if (s.f > 0.005) {
-				arw(g, cx, cy, tipF.x, tipF.y, C.ink, 1.5, 7, null);
-				lbl(g, 'f = ' + num(s.f, 2) + ' N',
-					Math.max(m0 + 74, Math.min(tipF.x - 6, cx - b / 2 - 8)), tipF.y,
-					C.ink, 10, 'right', 'middle', C.paper0);
-			}
-
-			/* F 與它的兩個分量 */
-			if (F > 0.01) {
-				if (s.Fsin > 0.15) {
-					ln(g, cx, cy, tipP.x, cy, C.inkFaint, 1, [4, 3]);
-					ln(g, tipP.x, cy, tipP.x, tipP.y, C.inkFaint, 1, [4, 3]);
-					lbl(g, 'F sinθ = ' + num(s.Fsin, 1) + ' N', tipP.x + 6, (cy + tipP.y) / 2,
-						C.inkFaint, 10, 'left', 'middle', C.paper0);
-				}
-				if (s.Fcos > 0.15) {
-					ln(g, cx, cy, tipP.x, cy, C.inkFaint, 1, [4, 3]);
-					lbl(g, 'F cosθ = ' + num(s.Fcos, 1) + ' N',
-						cx + Math.max(b / 2 + 8, (tipP.x - cx) / 2), cy + 16,
-						C.inkFaint, 10, 'center', 'middle', C.paper0);
-				}
-				arw(g, cx, cy, tipP.x, tipP.y, C.accent, 1.8, 8, null);
-				lbl(g, 'F = ' + num(F, 1) + ' N', tipP.x + 6, tipP.y, C.accent, 10, 'left', 'middle', C.paper0);
-
-				oHandle.color = C.accent;
-				oHandle.fill = C.paper0;
-				oHandle.size = 9;
-				oHandle.width = 1.3;
-				D.handle(g, tipP.x, tipP.y, oHandle);
-			}
-
-			/* 隔離體圖的虛線框: 只框住木箱與箭頭 */
-			var x1 = Math.max(m0 + 2, Math.min(tipF.x - 6, cx - b / 2 - 8));
-			var x2 = Math.min(W - m0 - 2, Math.max(tipP.x + 8, cx + b / 2 + 8));
-			var y1 = Math.max(m0 + 16, Math.min(tipN.y - 8, cy - b / 2 - 8));
-			var y2 = Math.min(H - m0 - 2, Math.max(tipW.y + 8, cy + b / 2 + 8));
-			lnRect(g, x1, y1, x2, y2, 'rgba(20, 17, 13, 0.35)', [5, 4]);
-			lbl(g, '隔離體圖', x1 + 2, y1 - 7, C.inkFaint, 10, 'left', 'middle');
-		}
-
 
 		function lnRect(g, x1, y1, x2, y2, color, dash) {
 			ln(g, x1, y1, x2, y1, color, 1, dash);
@@ -415,60 +373,211 @@
 			ln(g, x1, y2, x1, y1, color, 1, dash);
 		}
 
-		/* 斜面: 整張圖先在「沿斜面」的座標系裡畫, 再旋轉 −φ 貼回螢幕 ——
-		   N / f / mg sinφ / mg cosφ 的角度由座標系決定, 不是一筆一筆調出來的。
+		/* 標題膠囊: 放在虛線框正上方留白處, 紙色底墊絕不壓到框線 */
+		function drawFbdTitle(g, x1, y1) {
+			lbl(g, '隔離體圖 (FBD)', x1 + 2, y1 - 11, C.inkDim, 10, 'left', 'middle', C.paper0);
+		}
+
+		function drawFlat(g, W, H, m0) {
+			var s = st;
+			var b = ctx.clamp(Math.min(W, H) * 0.165, 24, 54);
+			var yF = H * 0.67;
+			var cx = W * 0.48;
+			var cy = yF - b / 2;
+
+			/* 四支箭頭都從質心出發(FBD 的慣例), 長度用同一比例 k, 所以長短可直接比較。 */
+			var kCap = (H * 0.21) / Math.max(s.W, F, 1);
+			var kDown = (H - m0 - 38 - cy) / Math.max(s.W, 0.6);
+			var kUp = (cy - m0 - 44) / Math.max(s.N, s.Fsin, 0.6);
+			var kLeft = (cx - m0 - 92) / Math.max(s.f, 0.6);
+			var kRight = (W - m0 - 82 - cx) / Math.max(F * Math.cos(th * RAD), 0.6);
+			var k = Math.max(0.45, Math.min(kCap, kDown, kUp, kLeft, kRight));
+
+			geo.mode = 'flat';
+			geo.cx = cx;
+			geo.cy = cy;
+			geo.k = k;
+			geo.bx = b;
+
+			/* 地面與微淡底條 */
+			g.fillStyle = 'rgba(20, 17, 13, 0.035)';
+			g.fillRect(m0, yF + 1, W - 2 * m0, 7);
+			ln(g, m0, yF + 0.5, W - m0, yF + 0.5, C.inkDim, 1.3, null);
+			hatch(g, m0 + 4, W - m0, yF + 1, 'rgba(20, 17, 13, 0.25)');
+
+			/* 先算各端點, 用來決定隔離體圖外框 (留足夠上方空間給標題) */
+			var tipWx = cx, tipWy = cy + s.W * k;
+			var tipNx = cx, tipNy = cy - s.N * k;
+			var tipFx = cx - s.f * k, tipFy = cy;
+			var dirx = Math.cos(th * RAD);
+			var diry = -Math.sin(th * RAD);
+			var tipPx = cx + F * k * dirx;
+			var tipPy = cy + F * k * diry;
+
+			var bx1 = Math.max(m0 + 4, Math.min(tipFx - 10, cx - b / 2 - 12));
+			var bx2 = Math.min(W - m0 - 4, Math.max(tipPx + 12, cx + b / 2 + 12));
+			var by1 = Math.max(m0 + 22, Math.min(tipNy - 10, tipPy - 10, cy - b / 2 - 12));
+			var by2 = Math.min(H - m0 - 30, Math.max(tipWy + 10, cy + b / 2 + 10));
+
+			/* 隔離體圖虛線框先畫於底層, 標題放框外正上方留白處 */
+			lnRect(g, bx1, by1, bx2, by2, 'rgba(20, 17, 13, 0.30)', DASH_BOX);
+			drawFbdTitle(g, bx1, by1);
+
+			crate(g, cx, cy, b);
+			dot(g, cx, cy, 2.2, C.ink);
+
+			/* W (重力向下) */
+			arw(g, cx, cy, tipWx, tipWy, COL_W, 1.8, 7, null);
+			lbl(g, 'W = ' + num(s.W, 2) + ' N', tipWx - 7, tipWy, COL_W, 10, 'right', 'middle', C.paper0);
+
+			/* N (正向力向上) */
+			if (s.N > 0.005) {
+				arw(g, cx, cy, tipNx, tipNy, COL_N, 1.8, 7, null);
+				lbl(g, 'N = ' + num(s.N, 2) + ' N', tipNx - 7, tipNy, COL_N, 10, 'right', 'middle', C.paper0);
+			} else {
+				lbl(g, 'N = 0（離地）', cx - 7, cy - b / 2 - 10, C.accent, 10, 'right', 'middle', C.paper0);
+			}
+
+			/* f (摩擦力沿接觸面反向, 箭頭與標籤清晰不撞箱) */
+			if (s.f > 0.005) {
+				arw(g, cx, cy, tipFx, tipFy, COL_FR, 1.8, 7, null);
+				var fLabX = Math.max(m0 + 74, Math.min(tipFx - 7, cx - b / 2 - 10));
+				lbl(g, 'f = ' + num(s.f, 2) + ' N', fLabX, tipFy - (tipFx > cx - b / 2 - 6 ? 12 : 0),
+					COL_FR, 10, 'right', 'middle', C.paper0);
+			}
+
+			/* F 與分量: 當 θ > 0 畫虛線分量並標在箱外不重疊; 當 θ = 0 避免把 F cosθ 疊在箱子與 F 箭頭上 */
+			if (F > 0.01) {
+				var hasVert = th > 0 && s.Fsin > 0.15;
+				var hasHoriz = th > 0 && s.Fcos > 0.15;
+				if (hasVert && hasHoriz) {
+					/* 角度弧 */
+					oArc.color = COL_COMP;
+					oArc.width = 1;
+					oArc.dash = null;
+					oArc.ccw = true;
+					D.arc(g, cx, cy, Math.min(20, Math.max(12, F * k * 0.25)), 0, -th * RAD, oArc);
+
+					/* 虛線分解箭頭 */
+					arw(g, cx, cy, tipPx, cy, COL_COMP, 1.2, 6, DASH_COMP);
+					arw(g, cx, cy, cx, tipPy, COL_COMP, 1.2, 6, DASH_COMP);
+					ln(g, tipPx, cy, tipPx, tipPy, 'rgba(140, 75, 82, 0.45)', 1, DASH_PROJ);
+					ln(g, cx, tipPy, tipPx, tipPy, 'rgba(140, 75, 82, 0.45)', 1, DASH_PROJ);
+
+					/* F sinθ 標在右側垂直投影線外 */
+					var sinX = Math.min(W - m0 - 66, Math.max(tipPx + 8, cx + b / 2 + 10));
+					var sinY = (cy + tipPy) * 0.5;
+					lbl(g, 'F sinθ = ' + num(s.Fsin, 1) + ' N', sinX, sinY, COL_COMP, 9.5, 'left', 'middle', C.paper0);
+
+					/* F cosθ 標在箱外右側水平線下方, 用 align:'left' 絕不侵入木箱 */
+					var cosX = Math.max(cx + b / 2 + 10, Math.min(tipPx - 14, (cx + b / 2 + tipPx) * 0.5));
+					cosX = ctx.clamp(cosX, cx + b / 2 + 10, Math.max(cx + b / 2 + 10, W - m0 - 84));
+					lbl(g, 'F cosθ = ' + num(s.Fcos, 1) + ' N', cosX, cy + 14, COL_COMP, 9.5, 'left', 'middle', C.paper0);
+				}
+
+				/* 施力主向量 F (勃艮第紅可拖動) */
+				arw(g, cx, cy, tipPx, tipPy, C.accent, 2.1, 8, null);
+				var fTxt = th === 0 ? ('F = ' + num(F, 1) + ' N') : ('F = ' + num(F, 1) + ' N');
+				var pLabX = Math.min(W - m0 - 66, Math.max(tipPx + 8, cx + b / 2 + 10));
+				var pLabY = hasVert ? Math.max(m0 + 12, tipPy - 6) : cy - 13;
+				lbl(g, fTxt, pLabX, pLabY, C.accent, 10, 'left', 'middle', C.paper0);
+
+				oHandle.color = C.accent;
+				oHandle.fill = C.paper0;
+				oHandle.size = 9;
+				oHandle.width = 1.4;
+				D.handle(g, tipPx, tipPy, oHandle);
+			}
+
+			/* 底部運動條與加速度箭頭 a */
+			var stripY = Math.min(H - m0 - 17, yF + 26);
+			var barX0 = m0 + 8;
+			var barX1 = W - m0 - 8;
+			ln(g, barX0, stripY, barX1, stripY, C.line, 1, null);
+			if (s.a > 0.005) {
+				var aLen = ctx.clamp(s.a * 7.5, 22, 72);
+				var ax0 = cx + 8;
+				var ax1 = Math.min(barX1 - 68, ax0 + aLen);
+				if (ax1 - ax0 < 18) ax0 = ax1 - 18;
+				arw(g, ax0, stripY, ax1, stripY, COL_ACC, 2.0, 7, null);
+				lbl(g, 'a = ' + num(s.a, 2) + ' m/s² →', ax1 + 6, stripY, COL_ACC, 10, 'left', 'middle', C.paper0);
+				if (!ctx.reduced) {
+					for (var n = 0; n < 4; n++) {
+						var tr = (phase + n * 0.25) % 1;
+						var tx = barX0 + tr * (ax0 - barX0 - 12);
+						if (tx > barX0 + 2) {
+							g.save();
+							g.globalAlpha = 0.55 * (1 - tr);
+							ln(g, tx, stripY - 3, tx + 7, stripY - 3, COL_ACC, 1.2, null);
+							g.restore();
+						}
+					}
+				}
+			} else {
+				lbl(g, '靜止 · a = 0 m/s²', cx, stripY, C.inkFaint, 10, 'center', 'middle', C.paper0);
+			}
+		}
+
+		/* 斜面: 整張圖先在「沿斜面」的座標系裡畫, 再旋轉 −φ 貼回螢幕。
 		   local +x = 沿斜面向上, local +y = 垂直斜面往內。 */
 		function drawIncline(g, W, H, m0) {
 			var s = st;
-			var b = ctx.clamp(Math.min(W, H) * 0.16, 20, 54);
-			var yBase = H * 0.80;
+			var b = ctx.clamp(Math.min(W, H) * 0.155, 22, 50);
+			var yBase = H * 0.77;
 			var p = phi * RAD;
 			var tanp = Math.tan(p);
-			var maxL = Math.min(W - 2 * m0 - 24, (H * 0.46) / Math.max(tanp, 1e-6));
-			var L = Math.max(70, maxL);
-			/* 斜面在畫布裡居中: 三角形的高度被 φ 限制住, 靠左會讓右半邊整片空白 */
-			var xA = m0 + 10 + Math.max(0, (W - 2 * m0 - 30 - L) * 0.5);
+			var maxL = Math.min(W - 2 * m0 - 24, (H * 0.42) / Math.max(tanp, 1e-6));
+			var L = Math.max(76, maxL);
+			var xA = m0 + 10 + Math.max(0, (W - 2 * m0 - 28 - L) * 0.5);
 			var xB = Math.min(W - m0 - 6, xA + L);
 			var topY = yBase - (xB - xA) * tanp;
 
 			var cs = Math.cos(p), sn = Math.sin(p);
-			/* local (lx, ly) → 螢幕 */
-			var toX = function (ox, oy, lx, ly) { return ox + lx * cs + ly * sn; };
-			var toY = function (ox, oy, lx, ly) { return oy - lx * sn + ly * cs; };
+			function toX(ox, oy, lx, ly) { return ox + lx * cs + ly * sn; }
+			function toY(ox, oy, lx, ly) { return oy - lx * sn + ly * cs; }
 
-			/* 地面 + 楔形 */
-			ln(g, m0, yBase + 0.5, W - m0, yBase + 0.5, C.inkDim, 1.2, null);
-			hatch(g, m0 + 2, W - m0, yBase + 1, 'rgba(20, 17, 13, 0.28)');
+			/* 地面 + 楔形斜面 */
+			ln(g, m0, yBase + 0.5, W - m0, yBase + 0.5, C.inkDim, 1.3, null);
+			hatch(g, m0 + 4, W - m0, yBase + 1, 'rgba(20, 17, 13, 0.25)');
 			g.save();
 			g.beginPath();
 			g.moveTo(xA, yBase);
 			g.lineTo(xB, yBase);
 			g.lineTo(xB, topY);
 			g.closePath();
-			g.fillStyle = '#cfc7b7';
+			var wedgeGrad = g.createLinearGradient(xA, topY, xB, yBase);
+			wedgeGrad.addColorStop(0, '#ddd5c5');
+			wedgeGrad.addColorStop(1, '#c5bca9');
+			g.fillStyle = wedgeGrad;
 			g.fill();
-			g.strokeStyle = 'rgba(20, 17, 13, 0.5)';
+			g.strokeStyle = 'rgba(20, 17, 13, 0.50)';
 			g.lineWidth = 1;
 			g.stroke();
-			g.fillStyle = 'rgba(20, 17, 13, 0.10)';
-			g.fill();
 			g.restore();
-			ln(g, xA, yBase, xB, topY, C.inkDim, 1.4, null);   /* 斜面本身 */
-			lbl(g, 'φ = ' + num(phi, 0) + '°', xA + 4, yBase - 9, C.inkFaint, 10, 'left', 'middle');
+			ln(g, xA, yBase, xB, topY, C.inkDim, 1.6, null);
 
-			/* 木箱底面中點貼在斜面上: 圓心在 local (0, −b/2) */
+			/* 斜面角度弧 φ */
+			if (phi > 1) {
+				oArc.color = C.inkDim;
+				oArc.width = 1;
+				oArc.dash = null;
+				oArc.ccw = true;
+				D.arc(g, xA, yBase, Math.min(28, (xB - xA) * 0.22), 0, -p, oArc);
+			}
+			lbl(g, 'φ = ' + num(phi, 0) + '°', xA + 28, yBase - 10, C.inkDim, 10, 'left', 'middle', null);
+
+			/* 木箱底面中點貼在斜面上: 質心在 local (0, −b/2) */
 			var fx = xA + (xB - xA) * 0.52;
 			var fy = yBase - (fx - xA) * tanp;
 			var cx = toX(fx, fy, 0, -b / 2);
 			var cy = toY(fx, fy, 0, -b / 2);
 
-			/* 一支箭頭多長由四邊的空間決定, 但比例 k 只有一個 */
 			var kCap = (H * 0.17) / Math.max(s.W, 1);
-			var kDown = (H - m0 - 26 - cy) / Math.max(s.W, 1);
-			var kUp = (cy - m0 - 30) / Math.max(s.N * Math.max(cs, 0.35), 0.6);
-			var kRight = (W - m0 - 12 - cx) / Math.max(s.f * cs + 0.6, 0.6);
-			var kLeft = (cx - m0 - 12) / Math.max(s.drive * cs + 0.6, 0.6);
-			var k = Math.max(0.3, Math.min(kCap, kDown, kUp, kRight, kLeft));
+			var kDown = (H - m0 - 34 - cy) / Math.max(s.W, 1);
+			var kUp = (cy - m0 - 44) / Math.max(s.N * Math.max(cs, 0.35), 0.6);
+			var kRight = (W - m0 - 20 - cx) / Math.max(s.f * cs + 0.6, 0.6);
+			var kLeft = (cx - m0 - 20) / Math.max(s.drive * cs + 0.6, 0.6);
+			var k = Math.max(0.35, Math.min(kCap, kDown, kUp, kRight, kLeft));
 
 			geo.mode = 'incline';
 			geo.cx = cx;
@@ -476,75 +585,118 @@
 			geo.k = k;
 			geo.bx = b;
 
-			/* --- 斜面座標系: 先畫箱子與四支箭 --- */
+			/* 計算各向量端點 (純純量, 零陣列配置) */
+			var nLx = 0, nLy = -s.N * k;
+			var fLx = s.f * k, fLy = 0;
+			var gsLx = -s.drive * k, gsLy = 0;
+			var gcLx = 0, gcLy = s.W * cs * k;
+			var wLx = gsLx, wLy = gcLy;
+
+			var nSx = toX(cx, cy, nLx, nLy), nSy = toY(cx, cy, nLx, nLy);
+			var fSx = toX(cx, cy, fLx, fLy), fSy = toY(cx, cy, fLx, fLy);
+			var gsSx = toX(cx, cy, gsLx, gsLy), gsSy = toY(cx, cy, gsLx, gsLy);
+			var gcSx = toX(cx, cy, gcLx, gcLy), gcSy = toY(cx, cy, gcLx, gcLy);
+			var wSx = toX(cx, cy, wLx, wLy), wSy = toY(cx, cy, wLx, wLy);
+
+			/* 計算木箱四角與所有端點的包圍盒 (無暫時陣列) */
+			var minX = Math.min(nSx, fSx, gsSx, gcSx, wSx);
+			var maxX = Math.max(nSx, fSx, gsSx, gcSx, wSx);
+			var minY = Math.min(nSy, fSy, gsSy, gcSy, wSy);
+			var maxY = Math.max(nSy, fSy, gsSy, gcSy, wSy);
+			var cSx, cSy;
+			var hb = b * 0.5;
+			cSx = toX(cx, cy, -hb, -hb); cSy = toY(cx, cy, -hb, -hb);
+			if (cSx < minX) minX = cSx; if (cSx > maxX) maxX = cSx; if (cSy < minY) minY = cSy; if (cSy > maxY) maxY = cSy;
+			cSx = toX(cx, cy, hb, -hb); cSy = toY(cx, cy, hb, -hb);
+			if (cSx < minX) minX = cSx; if (cSx > maxX) maxX = cSx; if (cSy < minY) minY = cSy; if (cSy > maxY) maxY = cSy;
+			cSx = toX(cx, cy, hb, hb); cSy = toY(cx, cy, hb, hb);
+			if (cSx < minX) minX = cSx; if (cSx > maxX) maxX = cSx; if (cSy < minY) minY = cSy; if (cSy > maxY) maxY = cSy;
+			cSx = toX(cx, cy, -hb, hb); cSy = toY(cx, cy, -hb, hb);
+			if (cSx < minX) minX = cSx; if (cSx > maxX) maxX = cSx; if (cSy < minY) minY = cSy; if (cSy > maxY) maxY = cSy;
+
+			var bx1 = Math.max(m0 + 4, minX - 10);
+			var bx2 = Math.min(W - m0 - 4, maxX + 10);
+			var by1 = Math.max(m0 + 22, minY - 10);
+			var by2 = Math.min(H - m0 - 26, maxY + 10);
+
+			/* 隔離體圖框與上方標題 */
+			lnRect(g, bx1, by1, bx2, by2, 'rgba(20, 17, 13, 0.30)', DASH_BOX);
+			drawFbdTitle(g, bx1, by1);
+
+			/* --- 斜面座標系: 箱子與彩色力向量 --- */
 			g.save();
 			g.translate(cx, cy);
 			g.rotate(-p);
 
 			crate(g, 0, 0, b);
-			dot(g, 0, 0, 1.6, C.ink);
+			dot(g, 0, 0, 2.2, C.ink);
 
-			var nTip = [0, -s.N * k];                 /* 法線: 離開斜面 */
-			var fTip = [s.f * k, 0];                  /* 摩擦: 沿斜面向上 */
-			var gsTip = [-s.drive * k, 0];            /* mg sinφ: 沿斜面向下 */
-			var gcTip = [0, s.W * cs * k];            /* mg cosφ: 壓進斜面 */
-			var wTip = [gsTip[0], gcTip[1]];          /* W = 兩者之和, 螢幕上正好是豎直向下 */
-
-			arw(g, 0, 0, wTip[0], wTip[1], C.ink, 1.5, 7, null);
-			if (s.N > 0.005) arw(g, 0, 0, nTip[0], nTip[1], C.ink, 1.5, 7, null);
-			if (s.f > 0.005) arw(g, 0, 0, fTip[0], fTip[1], C.ink, 1.5, 7, null);
-			arw(g, 0, 0, gsTip[0], gsTip[1], C.accent, 1.5, 7, [4, 3]);
-			arw(g, 0, 0, gcTip[0], gcTip[1], C.inkFaint, 1.2, 6, [4, 3]);
-			ln(g, gcTip[0], gcTip[1], wTip[0], wTip[1], C.inkFaint, 1, [3, 3]);
+			arw(g, 0, 0, wLx, wLy, COL_W, 1.8, 7, null);
+			if (s.N > 0.005) arw(g, 0, 0, nLx, nLy, COL_N, 1.8, 7, null);
+			if (s.f > 0.005) arw(g, 0, 0, fLx, fLy, COL_FR, 1.8, 7, null);
+			if (s.drive > 0.005) arw(g, 0, 0, gsLx, gsLy, C.accent, 1.5, 7, DASH_COMP);
+			if (s.W * cs > 0.005) {
+				arw(g, 0, 0, gcLx, gcLy, COL_WCOMP, 1.3, 6, DASH_COMP);
+				ln(g, gcLx, gcLy, wLx, wLy, 'rgba(91, 114, 138, 0.5)', 1, DASH_PROJ);
+			}
 			g.restore();
 
-			/* --- 標籤一律水平, 位置由 local 端點換算回螢幕 --- */
-			var sx = function (v) { return toX(cx, cy, v[0], v[1]); };
-			var sy = function (v) { return toY(cx, cy, v[0], v[1]); };
-
-			lbl(g, 'W = ' + num(s.W, 2) + ' N', sx(wTip) + 7, sy(wTip) - 2, C.ink, 10, 'left', 'middle', C.paper0);
+			/* --- 標籤 (一律水平、帶紙底、不重疊) --- */
 			var narrow = W < 460;
+			lbl(g, 'W = ' + num(s.W, 2) + ' N', wSx + 7, wSy + 2, COL_W, 10, 'left', 'middle', C.paper0);
 			if (s.N > 0.005) {
-				var nLeft = sx(nTip) - 8 - 74 > m0;
-				lbl(g, 'N = ' + num(s.N, 2) + ' N', nLeft ? sx(nTip) - 6 : sx(nTip) + 6, sy(nTip) - 6,
-					C.ink, 10, nLeft ? 'right' : 'left', 'middle', C.paper0);
+				var nLeft = nSx - 84 > m0;
+				lbl(g, 'N = ' + num(s.N, 2) + ' N', nLeft ? nSx - 7 : nSx + 7, nSy - 4,
+					COL_N, 10, nLeft ? 'right' : 'left', 'middle', C.paper0);
 			}
 			if (s.f > 0.005) {
-				lbl(g, 'f = ' + num(s.f, 2) + ' N', ctx.clamp(sx(fTip) + 4, m0 + 2, W - m0 - 74), sy(fTip) - 9,
-					C.ink, 10, 'left', 'middle', C.paper0);
+				lbl(g, 'f = ' + num(s.f, 2) + ' N', ctx.clamp(fSx + 6, m0 + 2, W - m0 - 74), fSy - 10,
+					COL_FR, 10, 'left', 'middle', C.paper0);
 			}
-			/* 窄畫布上這兩個分量名會比畫布還寬, 只留符號, 數值在讀數與關係式裡 */
-			var gsTxt = narrow ? 'mg sinφ' : 'mg sinφ = ' + num(s.drive, 2) + ' N';
-			var gcTxt = narrow ? 'mg cosφ' : 'mg cosφ = ' + num(s.W * cs, 2) + ' N';
-			var gsRight = sx(gsTip) - 4;
-			if (gsRight - 66 < m0) {
-				lbl(g, gsTxt, ctx.clamp(sx(gsTip) - 2, m0 + 2, W - m0 - 66), sy(gsTip) + 13,
-					C.accent, 10, 'left', 'middle', C.paper0);
+			if (s.drive > 0.005) {
+				var gsTxt = narrow ? 'mg sinφ' : 'mg sinφ = ' + num(s.drive, 2) + ' N';
+				var gsRight = gsSx - 5;
+				if (gsRight - 72 < m0) {
+					lbl(g, gsTxt, ctx.clamp(gsSx - 2, m0 + 2, W - m0 - 70), gsSy + 13, C.accent, 9.5, 'left', 'middle', C.paper0);
+				} else {
+					lbl(g, gsTxt, gsRight, gsSy + 11, C.accent, 9.5, 'right', 'middle', C.paper0);
+				}
+			}
+			if (!narrow && phi > 2) {
+				lbl(g, 'mg cosφ = ' + num(s.W * cs, 2) + ' N',
+					ctx.clamp(gcSx + 7, m0 + 2, W - m0 - 112), gcSy + 6,
+					COL_WCOMP, 9.5, 'left', 'middle', C.paper0);
+			}
+
+			/* 底部運動條 / 斜面加速度箭頭 */
+			var stripY = Math.min(H - m0 - 15, yBase + 22);
+			if (s.a > 0.005) {
+				/* 斜面上方平行加速度箭頭 (指向斜面向下) */
+				var aStartX = toX(cx, cy, -hb * 0.2, -hb - 18);
+				var aStartY = toY(cx, cy, -hb * 0.2, -hb - 18);
+				var aLen = ctx.clamp(s.a * 7, 22, 60);
+				var aEndX = toX(cx, cy, -hb * 0.2 - aLen, -hb - 18);
+				var aEndY = toY(cx, cy, -hb * 0.2 - aLen, -hb - 18);
+				arw(g, aStartX, aStartY, aEndX, aEndY, COL_ACC, 2.0, 7, null);
+				lbl(g, 'a = ' + num(s.a, 2) + ' m/s²', Math.max(m0 + 2, aEndX - 4), aEndY - 10, COL_ACC, 10, 'left', 'middle', C.paper0);
+
+				if (!ctx.reduced) {
+					for (var n = 0; n < 3; n++) {
+						var tr = (phase + n * 0.33) % 1;
+						var ox = toX(cx, cy, hb + 8 + tr * 28, -hb * 0.4);
+						var oy = toY(cx, cy, hb + 8 + tr * 28, -hb * 0.4);
+						var ox2 = toX(cx, cy, hb + 16 + tr * 28, -hb * 0.4);
+						var oy2 = toY(cx, cy, hb + 16 + tr * 28, -hb * 0.4);
+						g.save();
+						g.globalAlpha = 0.55 * (1 - tr);
+						ln(g, ox, oy, ox2, oy2, COL_ACC, 1.2, null);
+						g.restore();
+					}
+				}
 			} else {
-				lbl(g, gsTxt, gsRight, sy(gsTip) + 12, C.accent, 10, 'right', 'middle', C.paper0);
+				lbl(g, '靜止於斜面 · a = 0 m/s²', W * 0.5, stripY, C.inkFaint, 10, 'center', 'middle', C.paper0);
 			}
-			/* 窄畫布上 mg cosφ 那支箭正好擠在 W 旁邊, 再掛標籤就會疊字: 留箭不留字 */
-			if (!narrow) {
-				lbl(g, gcTxt, ctx.clamp(sx(gcTip) + 5, m0 + 2, W - m0 - 110), sy(gcTip) + 3,
-					C.inkFaint, 10, 'left', 'middle', C.paper0);
-			}
-
-			/* --- 隔離體圖: 木箱四角 + 四支箭頭端點的軸對齊外框 --- */
-			var xs = [sx(nTip), sx(fTip), sx(gsTip), sx(gcTip), sx(wTip)];
-			var ys = [sy(nTip), sy(fTip), sy(gsTip), sy(gcTip), sy(wTip)];
-			var corners = [[-b / 2, -b / 2], [b / 2, -b / 2], [b / 2, b / 2], [-b / 2, b / 2]];
-			for (var q = 0; q < 4; q++) {
-				xs.push(toX(cx, cy, corners[q][0], corners[q][1]));
-				ys.push(toY(cx, cy, corners[q][0], corners[q][1]));
-			}
-			var x1 = Math.max(m0 + 2, Math.min.apply(null, xs) - 8);
-			var x2 = Math.min(W - m0 - 2, Math.max.apply(null, xs) + 8);
-			var y1 = Math.max(m0 + 16, Math.min.apply(null, ys) - 10);
-			var y2 = Math.min(H - m0 - 2, Math.max.apply(null, ys) + 8);
-			lnRect(g, x1, y1, x2, y2, 'rgba(20, 17, 13, 0.35)', [5, 4]);
-			lbl(g, '隔離體圖', x1 + 2, y2 + 9, C.inkFaint, 10, 'left', 'middle');
 		}
-
 
 		function draw() {
 			var g = view.ctx2d;
@@ -560,22 +712,6 @@
 
 			if (mode === 'flat') drawFlat(g, W, H, m0);
 			else drawIncline(g, W, H, m0);
-
-			/* 起動之後, 地面/斜面上畫幾道流線, 只為了「它在動」 */
-			if (!ctx.reduced && !st.still && st.a > 0) {
-				var n, t;
-				for (n = 0; n < 3; n++) {
-					t = (phase + n * 0.33) % 1;
-					var ox = geo.mode === 'flat'
-						? geo.cx - 30 - t * 46
-						: geo.cx - 26 - t * 34;
-					var oy = geo.mode === 'flat' ? geo.cy + geo.bx * 0.30 : geo.cy + geo.bx * 0.55;
-					g.save();
-					g.globalAlpha = 0.55 * (1 - t);
-					ln(g, ox, oy, ox - 9, oy, C.inkFaint, 1.2, null);
-					g.restore();
-				}
-			}
 		}
 
 		/* ---------------- 互動 ---------------- */
@@ -700,6 +836,19 @@
 		on(btnInc, 'click', function () { if (mode !== 'incline') applyMode('incline'); });
 
 		var offResize = ctx.onResize(draw);
+
+		/* 自檢: 水平面 m=2, μ=0.3, F=10, θ=0° → N=19.62, f=5.886, a=2.057 */
+		(function selfCheck() {
+			var chk = solveFBD('flat', 2, 10, 0, 0.3, 30, {});
+			var worst = Math.max(
+				Math.abs(chk.N - 19.62),
+				Math.abs(chk.f - 5.886),
+				Math.abs(chk.a - 2.057)
+			);
+			var chkStill = solveFBD('flat', 2, 3, 0, 0.3, 30, {});
+			worst = Math.max(worst, Math.abs(chkStill.f - 3), Math.abs(chkStill.a));
+			mount.setAttribute('data-fb-check', worst < 1e-9 ? 'ok' : 'drift ' + worst.toExponential(2));
+		})();
 
 		syncUI();
 		draw();

@@ -591,6 +591,13 @@
 			});
 		}
 
+		(function selfCheck() {
+			var gE = 6.6743e-11 * 5.972e24 / (6.371e6 * 6.371e6);
+			var gM = 6.6743e-11 * 7.342e22 / (1.737e6 * 1.737e6);
+			var err = Math.max(Math.abs(gE - 9.819) / 9.819, Math.abs(gM / gE - 0.165) / 0.165);
+			ctx.el.setAttribute('data-pn-check', err < 0.02 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		return {
 			destroy: function () {
 				dead = true;

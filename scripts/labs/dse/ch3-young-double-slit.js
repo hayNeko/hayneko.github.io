@@ -1,19 +1,97 @@
 /**
- * ch3-young-double-slit.js — 楊氏雙縫（lab id: young-double-slit）
+ * ch3-young-double-slit.js — 楊氏雙縫（DSE 物理 · III.b · 實驗 09 · lab id: young-double-slit）
  *
- * 為什麼這一格「不按實距比例」：真實的 Δy 是 mm 級、D 是 m 級，同一個比例下
- * 條紋會細到看不見。所以屏的實體高度固定代表 30 mm（屏頂有尺標可核對），水平
- * 方向只是示意；兩條路徑與 P 點照畫，但 Δx 一律由 a·y/D 算，與畫面像素比例無關，
- * 所以拖到哪一點、判相長還是相消，跟讀數永遠一致。
+ * 暗底光屏與即時光強曲線 I(y) = I₀ cos²(πay / λD) 嚴格對齊；
+ * 支援單色可見光（物理準確 Bruton 分段線性光譜 RGB，滑桿色票與屏上條紋永遠同色）
+ * 以及白光模式（7 個可見光波長 cos² 強度疊加，呈現中央白紋與內紫外紅彩色條紋）。
+ *
+ * 屏的實體高度固定代表 30 mm，水平距離不按實距比例；但 Δx 一律按 a·y/D 計算，
+ * 因此探針 P 的程差與相長／相消判別始終精準對應。
  */
 (function () {
 	'use strict';
 
 	var DD = window.DSEDraw;
-	var SCREEN_MM = 30;            /* 屏的實體高度：固定的尺標，條紋間距才有物理意義 */
+	var SCREEN_MM = 30;            /* 屏的實體高度：固定尺標讓條紋間距有真實尺度意義 */
 	var HALF_MM = SCREEN_MM / 2;
 	var A_MAX = 0.60e-3;
-	var TOL = 0.05;                /* 判相長的容差（以 λ 為單位）：屏上一個像素約 0.07λ，再緊就判不出來 */
+	var TOL = 0.05;                /* 相長／相消判別容差（以 λ 計） */
+	var NO_DASH = [];
+	var DARK_SCREEN = '#0d1118';
+
+	/* 物理準確 Bruton 分段線性可見光譜（380–750 nm）：
+	   380–440 紫→藍；440–490 藍→青；490–510 青→綠；510–580 綠→黃；580–645 黃→紅；645–750 紅 */
+	function spectralRGB(nm, out) {
+		var o = out || { r: 0, g: 0, b: 0 };
+		var w = nm;
+		if (!(w >= 380)) w = 380;
+		if (w > 750) w = 750;
+		var r = 0, g = 0, b = 0;
+		if (w < 440) {
+			r = (440 - w) / 60; g = 0; b = 1;
+		} else if (w < 490) {
+			r = 0; g = (w - 440) / 50; b = 1;
+		} else if (w < 510) {
+			r = 0; g = 1; b = (510 - w) / 20;
+		} else if (w < 580) {
+			r = (w - 510) / 70; g = 1; b = 0;
+		} else if (w < 645) {
+			r = 1; g = (645 - w) / 65; b = 0;
+		} else {
+			r = 1; g = 0; b = 0;
+		}
+		var atten = 1;
+		if (w < 420) atten = 0.38 + 0.62 * (w - 380) / 40;
+		else if (w > 700) atten = 0.38 + 0.62 * (750 - w) / 50;
+		o.r = Math.round(255 * r * atten);
+		o.g = Math.round(255 * g * atten);
+		o.b = Math.round(255 * b * atten);
+		return o;
+	}
+
+	/* 輸出 CSS rgb()：scale = 1 用於深色光屏與色票；紙色背景上用 scale = 0.86 並抑制過亮黃青 */
+	var tmpRgb = { r: 0, g: 0, b: 0 };
+	function spectralCss(nm, onPaper) {
+		spectralRGB(nm, tmpRgb);
+		var k = onPaper ? 0.86 : 1;
+		if (onPaper) {
+			var luma = (0.299 * tmpRgb.r + 0.587 * tmpRgb.g + 0.114 * tmpRgb.b) / 255;
+			if (luma > 0.66) k *= 0.66 / luma;
+		}
+		return 'rgb(' + Math.round(tmpRgb.r * k) + ',' + Math.round(tmpRgb.g * k) + ',' + Math.round(tmpRgb.b * k) + ')';
+	}
+
+	function spectralRgba(nm, alpha, onPaper) {
+		spectralRGB(nm, tmpRgb);
+		var k = onPaper ? 0.86 : 1;
+		if (onPaper) {
+			var luma = (0.299 * tmpRgb.r + 0.587 * tmpRgb.g + 0.114 * tmpRgb.b) / 255;
+			if (luma > 0.66) k *= 0.66 / luma;
+		}
+		return 'rgba(' + Math.round(tmpRgb.r * k) + ',' + Math.round(tmpRgb.g * k) + ',' + Math.round(tmpRgb.b * k) + ',' + alpha + ')';
+	}
+
+	/* 白光模式：預先建好 7 個可見光波長（420–680 nm）與中央歸一化權重，draw() 零配置 */
+	var WHITE_NMS = [420, 463, 506, 549, 592, 635, 680];
+	var WHITE_SPEC = [];
+	var WHITE_NORM_R = 1;
+	var WHITE_NORM_G = 1;
+	var WHITE_NORM_B = 1;
+	(function initWhiteSpec() {
+		var sr = 0, sg = 0, sb = 0, i, rgb;
+		for (i = 0; i < WHITE_NMS.length; i++) {
+			rgb = spectralRGB(WHITE_NMS[i], { r: 0, g: 0, b: 0 });
+			WHITE_SPEC.push({ lam: WHITE_NMS[i] * 1e-9, r: rgb.r, g: rgb.g, b: rgb.b });
+			sr += rgb.r;
+			sg += rgb.g;
+			sb += rgb.b;
+		}
+		WHITE_NORM_R = sr > 0 ? 255 / sr : 1;
+		WHITE_NORM_G = sg > 0 ? 255 / sg : 1;
+		WHITE_NORM_B = sb > 0 ? 255 / sb : 1;
+	})();
+
+	var SWATCH_WHITE = 'linear-gradient(90deg, rgb(128,0,255), rgb(0,160,255), rgb(0,220,80), rgb(255,215,0), rgb(255,60,0))';
 
 	function el(tag, cls, text) {
 		var n = document.createElement(tag);
@@ -24,15 +102,6 @@
 
 	function fx(n, d) {
 		return isFinite(n) ? n.toFixed(d) : '—';
-	}
-
-	/* 光譜色由 λ 算出：波長→顏色正是這實驗要示範的物理量，不可能取自紙墨調色盤。
-	   只輸出 hsl 字串，沒有任何寫死的色值。 */
-	function spectral(nm) {
-		var t = (nm - 380) / 320;
-		if (!(t >= 0)) t = 0;
-		if (t > 1) t = 1;
-		return 'hsl(' + Math.round(270 - 270 * Math.pow(t, 0.92)) + ', 68%, 46%)';
 	}
 
 	var seq = 0;
@@ -59,25 +128,34 @@
 		return { wrap: wrap, input: inp, out: out, label: lab };
 	}
 
-	function readoutRow(key) {
+	function readoutRow(key, derived) {
 		var row = el('span', 'dl-readout');
 		row.appendChild(el('span', 'dl-readout__k', key));
-		var v = el('span', 'dl-readout__v', '—');
+		var v = el('span', derived ? 'dl-readout__v is-derived' : 'dl-readout__v', '—');
 		row.appendChild(v);
 		return { row: row, v: v };
 	}
 
 	window.DSELab.define('young-double-slit', function (mount, ctx) {
 		var C = ctx.colors;
-		var st = { lambda: 600e-9, a: 0.30e-3, Dm: 1.50, pf: 0.6 };
-		/* 版面暫存：pointer 事件要換算 P 的高度，不能等下一次 draw 才算 */
-		var L = { midY: 100, halfPx: 80, sx: 60, bandW: 10, bx: 40, topY: 12, botY: 188 };
-		var phys = { dy: 0, perCm: 0, dx: 0, q: 0, verdict: '相長' };
+		var st = { lambda: 600e-9, a: 0.30e-3, Dm: 1.50, pf: 0.6, white: false };
+		var L = { midY: 100, halfPx: 80, sx: 60, bandW: 20, bx: 40, topY: 12, botY: 188 };
+		var phys = { dy: 0, perCm: 0, ymm: 0, dx: 0, q: 0, verdict: '相長' };
 		var lastT = 0;
+		var curRgb = { r: 255, g: 177, b: 0 };
 
-		var noteText = 'a 是雙縫間距，不是縫寬；遠屏小角度近似才用這條式子。' +
-			'屏高固定代表 30 mm，水平方向不按實距比例。聚焦畫布後按 ↑ ↓ 可微調 P。' +
-			(ctx.reduced ? '已依系統設定暫停動態。' : '');
+		/* 複用繪圖選項物件，避免每幀配置 */
+		var oLine = { color: '', width: 1, dash: null };
+		var oArrow = { color: '', width: 1.2, head: 5 };
+		var oLbl = { mono: true, size: 10, color: '', align: 'left', baseline: 'middle', bg: null, pad: 2 };
+		var oDot = { color: '', fill: '', stroke: false, width: 1 };
+		var oHandle = { size: 9, color: '', fill: '' };
+		var oFrame = { color: '', width: 1 };
+		var DASH_MID = [3, 4];
+		var DASH_P = [2, 3];
+
+		var noteText = 'a 是雙縫間距，不是縫寬；遠屏小角度近似下 Δy = λD/a。白光時各波長在中央同相疊加成白紋，兩側紫光間距小在內、紅光間距大在外。聚焦畫布按 ↑ ↓ 可微調 P。' +
+			(ctx.reduced ? ' 已依系統設定暫停動態。' : '');
 
 		/* ---------------------------------------------------------------- 版面 */
 		var grid = el('div', 'dl-lab__grid');
@@ -86,37 +164,45 @@
 		var canvas = document.createElement('canvas');
 		canvas.className = 'dl-canvas dl-canvas--drag';
 		canvas.tabIndex = 0;
-		canvas.setAttribute('aria-label', '楊氏雙縫干涉：拖動屏上的方塊決定 P 點位置');
+		canvas.setAttribute('aria-label', '楊氏雙縫干涉：拖動屏上探針 P 觀察程差與光強');
 		wrapEl.appendChild(canvas);
-		wrapEl.appendChild(el('p', 'dl-hint', '拖動屏上的方塊 P'));
+		wrapEl.appendChild(el('p', 'dl-hint', '拖動光屏上的探針 P'));
 		stage.appendChild(wrapEl);
 
 		var panel = el('div', 'dl-lab__panel');
 
 		var gLight = el('div', 'dl-panel__group');
 		gLight.appendChild(el('span', 'dl-panel__label', '光源'));
+		var seg = el('div', 'dl-seg');
+		var btnMono = el('button', 'dl-btn is-on', '單色光');
+		var btnWhite = el('button', 'dl-btn', '白光');
+		btnMono.type = 'button';
+		btnWhite.type = 'button';
+		btnMono.setAttribute('aria-pressed', 'true');
+		btnWhite.setAttribute('aria-pressed', 'false');
+		seg.appendChild(btnMono);
+		seg.appendChild(btnWhite);
+		gLight.appendChild(seg);
+
 		var fLam = field('波長 λ', 380, 700, 5, 600, '600 nm');
 		var swatch = el('span', 'wo-swatch');
-		swatch.style.background = spectral(600);
 		fLam.label.appendChild(swatch);
 		gLight.appendChild(fLam.wrap);
 
 		var gGeo = el('div', 'dl-panel__group');
 		gGeo.appendChild(el('span', 'dl-panel__label', '裝置幾何'));
-		var fA = field('縫間距 a', 0.1, 0.6, 0.01, 0.3, '0.30 mm');
-		var fD = field('縫屏距 D', 0.5, 3, 0.01, 1.5, '1.50 m');
+		var fA = field('縫間距 a', 0.10, 0.60, 0.01, 0.30, '0.30 mm');
+		var fD = field('縫屏距 D', 0.50, 3.00, 0.01, 1.50, '1.50 m');
 		gGeo.appendChild(fA.wrap);
 		gGeo.appendChild(fD.wrap);
 
 		var roEl = el('div', 'dl-readouts');
-		/* 讀數標籤只用中文：.dl-readout__k 是 text-transform: uppercase，
-		   寫成「級數 m」會被印成「級數 M」—— M 是放大率，不能混。 */
-		var rDy = readoutRow('條紋間距');
-		var rPer = readoutRow('每公分條數');
-		var rDx = readoutRow('程差');
-		var rM = readoutRow('級數');
-		var rY = readoutRow('P 點高度');
-		var rV = readoutRow('判別');
+		var rDy = readoutRow('條紋間距 Δy', true);
+		var rPer = readoutRow('每 cm 條數', true);
+		var rDx = readoutRow('程差 |Δx|', true);
+		var rM = readoutRow('級數 m', false);
+		var rY = readoutRow('探針 y', false);
+		var rV = readoutRow('干涉判別', true);
 		roEl.appendChild(rDy.row);
 		roEl.appendChild(rPer.row);
 		roEl.appendChild(rDx.row);
@@ -124,39 +210,47 @@
 		roEl.appendChild(rY.row);
 		roEl.appendChild(rV.row);
 
-		/* 頁面外殼自己也會在 mount 下面印一次 Δy = λD/a，所以這裡多帶一條判別條件，
-		   讓這塊補上外殼沒有說的「為什麼亮」 */
-		var formula = el('p', 'wo-formula',
-			'\\( \\Delta y = \\dfrac{\\lambda D}{a} \\)　\\( \\Delta x = m\\lambda \\)');
-		var live = el('p', 'wo-live', '');
+		var gLive = el('div', 'dl-panel__group');
+		gLive.appendChild(el('span', 'dl-panel__label', '即時公式'));
+		var live = el('div', 'dl-live');
+		var row1 = el('div', 'dl-live__row');
+		var tex1 = el('span', 'dl-live__tex', '');
+		var sub1 = el('p', 'dl-live__sub', '');
+		row1.appendChild(tex1);
+		row1.appendChild(sub1);
+		var row2 = el('div', 'dl-live__row');
+		var tex2 = el('span', 'dl-live__tex', '');
+		var sub2 = el('p', 'dl-live__sub', '');
+		row2.appendChild(tex2);
+		row2.appendChild(sub2);
+		live.appendChild(row1);
+		live.appendChild(row2);
+		gLive.appendChild(live);
+
 		var note = el('p', 'dl-note', noteText);
 
 		panel.appendChild(gLight);
 		panel.appendChild(gGeo);
 		panel.appendChild(roEl);
-		panel.appendChild(formula);
-		panel.appendChild(live);
+		panel.appendChild(gLive);
 		panel.appendChild(note);
 
 		grid.appendChild(stage);
 		grid.appendChild(panel);
 		mount.appendChild(grid);
-		ctx.tex(formula);
 
 		var view = ctx.setupCanvas(canvas, { aspect: '16 / 10' });
 
 		/* ---------------------------------------------------------------- 物理 */
 		function compute() {
-			phys.dy = st.lambda * st.Dm / st.a * 1000;             /* mm */
-			phys.perCm = 10 / phys.dy;                             /* 每 cm 幾條 */
-			var ymm = st.pf * HALF_MM;                             /* 屏上高度，向上為正 */
-			phys.dx = st.a * (ymm / 1000) / st.Dm;                 /* 程差（m，帶正負） */
-			phys.q = phys.dx / st.lambda;                          /* 以 λ 為單位 */
+			phys.dy = (st.lambda * st.Dm / st.a) * 1000;            /* mm */
+			phys.perCm = isFinite(phys.dy) && phys.dy > 0 ? 10 / phys.dy : NaN;
+			phys.ymm = st.pf * HALF_MM;                             /* 屏上高度，向上為正（mm） */
+			phys.dx = st.a * (phys.ymm / 1000) / st.Dm;             /* 程差（m） */
+			phys.q = phys.dx / st.lambda;                           /* 程差 / λ */
 			var aq = Math.abs(phys.q);
 			var frac = aq - Math.round(aq);
-			phys.verdict = Math.abs(frac) <= TOL ? '相長' : Math.abs(frac) >= 0.5 - TOL ? '相消' : '中間';
-			/* 1 mm 內不到一條時，每 cm 的數字會被四捨五入成 0，寧可說 — */
-			if (!isFinite(phys.perCm)) phys.perCm = NaN;
+			phys.verdict = Math.abs(frac) <= TOL ? '相長（亮紋）' : Math.abs(frac) >= 0.5 - TOL ? '相消（暗紋）' : '中間';
 		}
 
 		function set(node, text) {
@@ -164,164 +258,353 @@
 		}
 
 		function syncDom() {
-			set(rDy.v, fx(phys.dy, 2) + ' mm');
-			set(rPer.v, fx(phys.perCm, 1));
-			set(rDx.v, fx(Math.abs(phys.dx) * 1e9, 0) + ' nm');
-			set(rM.v, (phys.q >= 0 ? '+' : '\u2212') + fx(Math.abs(phys.q), 2));
-			set(rY.v, fx(Math.abs(st.pf) * HALF_MM, 1) + ' mm');
-			set(rV.v, phys.verdict);
-			set(fLam.out, Math.round(st.lambda * 1e9) + ' nm');
-			set(fA.out, fx(st.a * 1000, 2) + ' mm');
+			var lamNm = Math.round(st.lambda * 1e9);
+			var aMm = st.a * 1000;
+			var dxNm = Math.abs(phys.dx) * 1e9;
+
+			swatch.style.background = st.white ? SWATCH_WHITE : spectralCss(lamNm, false);
+			fLam.input.disabled = st.white;
+			fLam.input.setAttribute('aria-disabled', st.white ? 'true' : 'false');
+
+			if (st.white) {
+				var dyV = (420e-9 * st.Dm / st.a) * 1000;
+				var dyR = (680e-9 * st.Dm / st.a) * 1000;
+				set(rDy.v, fx(dyV, 2) + '–' + fx(dyR, 2) + ' mm');
+				set(rPer.v, '隨色而異');
+				set(rM.v, Math.abs(phys.ymm) < 0.25 ? '0（中央白）' : '彩色重疊');
+				set(rV.v, Math.abs(phys.ymm) < 0.25 ? '全波長相長' : '依波長分離');
+			} else {
+				set(rDy.v, fx(phys.dy, 2) + ' mm');
+				set(rPer.v, fx(phys.perCm, 1));
+				set(rM.v, (phys.q >= 0 ? '+' : '\u2212') + fx(Math.abs(phys.q), 2));
+				set(rV.v, phys.verdict);
+			}
+			set(rDx.v, fx(dxNm, 0) + ' nm');
+			set(rY.v, (phys.ymm >= 0 ? '+' : '\u2212') + fx(Math.abs(phys.ymm), 1) + ' mm');
+			set(fLam.out, st.white ? '420–680' : lamNm + ' nm');
+			set(fA.out, fx(aMm, 2) + ' mm');
 			set(fD.out, fx(st.Dm, 2) + ' m');
-			set(live, 'Δy = (' + Math.round(st.lambda * 1e9) + ' nm × ' + fx(st.Dm, 2) +
-				' m) ÷ ' + fx(st.a * 1000, 2) + ' mm = ' + fx(phys.dy, 2) + ' mm，' +
-				'屏上每 cm 約 ' + fx(phys.perCm, 1) + ' 條');
+
+			if (st.white) {
+				var dyV2 = (420e-9 * st.Dm / st.a) * 1000;
+				var dyR2 = (680e-9 * st.Dm / st.a) * 1000;
+				ctx.katex(tex1, '\\Delta y = \\frac{\\lambda D}{a} \\in [' + fx(dyV2, 2) + ',\\,' + fx(dyR2, 2) + ']\\text{ mm}', false);
+				sub1.textContent = '紫光 420 nm 間距 ' + fx(dyV2, 2) + ' mm（內側），紅光 680 nm 間距 ' + fx(dyR2, 2) + ' mm（外側）';
+				ctx.katex(tex2, '\\Delta x = \\frac{a y}{D} = \\frac{' + fx(aMm, 2) + '\\times' + fx(Math.abs(phys.ymm), 1) + '}{' + fx(st.Dm, 2) + '} = ' + fx(dxNm, 0) + '\\text{ nm}', false);
+				sub2.textContent = 'y = 0 時 Δx = 0，所有可見光皆相長，合成中央白亮紋';
+			} else {
+				ctx.katex(tex1, '\\Delta y = \\frac{\\lambda D}{a} = \\frac{' + lamNm + '\\text{ nm}\\times ' + fx(st.Dm, 2) + '\\text{ m}}{' + fx(aMm, 2) + '\\text{ mm}} = ' + fx(phys.dy, 2) + '\\text{ mm}', false);
+				sub1.textContent = '屏上每 cm 約 ' + fx(phys.perCm, 1) + ' 條亮紋（λ = ' + lamNm + ' nm）';
+				ctx.katex(tex2, '\\Delta x = \\frac{a y}{D} = ' + fx(dxNm, 0) + '\\text{ nm} = ' + fx(Math.abs(phys.q), 2) + '\\lambda', false);
+				sub2.textContent = '判別：' + phys.verdict + '（整數倍 λ 相長、半整數倍 λ 相消）';
+			}
 		}
 
 		/* ---------------------------------------------------------------- 繪圖 */
 		function draw(t) {
 			var g = view.ctx2d;
 			var w = view.w, h = view.h;
-			if (!g || w < 8 || h < 8) return;
+			if (!g || w < 40 || h < 40) return;
 			g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-			g.clearRect(0, 0, w, h);
+			g.fillStyle = C.paper0;
+			g.fillRect(0, 0, w, h);
 
-			var padY = Math.max(12, Math.round(h * 0.10));
-			var labelRoom = ctx.clamp(w * 0.075, 24, 40);
-			var bandW = ctx.clamp(w * 0.030, 7, 18);
-			var sx = w - labelRoom - bandW;
-			var bx = Math.max(40, w * 0.19);
+			var padY = Math.max(18, Math.round(h * 0.11));
+			var curveW = ctx.clamp(w * 0.18, 44, 96);
+			var rightPad = ctx.clamp(w * 0.055, 22, 34);
+			var bandW = ctx.clamp(w * 0.062, 18, 34);
+			var curveGap = 8;
+			var curveX = w - rightPad - curveW;
+			var sx = curveX - curveGap - bandW;
+			var bx = Math.max(54, Math.round(w * 0.21));
 			var topY = padY, botY = h - padY;
-			var midY = (topY + botY) / 2;
-			var halfPx = (botY - topY) / 2;
+			var midY = (topY + botY) * 0.5;
+			var halfPx = (botY - topY) * 0.5;
 			var mmPerPx = SCREEN_MM / (botY - topY);
 
 			L.midY = midY; L.halfPx = halfPx; L.sx = sx; L.bandW = bandW; L.bx = bx;
 			L.topY = topY; L.botY = botY;
 
-			var sepPx = Math.max(3, (st.a / A_MAX) * (halfPx * 1.04));
-			var s1y = midY - sepPx / 2;
-			var s2y = midY + sepPx / 2;
-			var lamPx = 9 + (st.lambda - 380e-9) / 320e-9 * 9;      /* 380→700 nm ＝ 9→18 px */
+			var lamNm = st.lambda * 1e9;
+			spectralRGB(lamNm, curRgb);
+			var colBright = spectralCss(lamNm, false);
+			var colPaper = spectralCss(lamNm, true);
+			var colWave = st.white ? 'rgba(95, 92, 86, 0.36)' : spectralRgba(lamNm, 0.34, true);
+			var colBeam = st.white ? 'rgba(130, 126, 118, 0.18)' : spectralRgba(lamNm, 0.16, false);
+			var colBeamLine = st.white ? C.inkDim : colPaper;
+
+			var sepPx = Math.max(6, (st.a / A_MAX) * (halfPx * 0.92));
+			var s1y = midY - sepPx * 0.5;
+			var s2y = midY + sepPx * 0.5;
+			var lamPx = 9 + (lamNm - 380) / 320 * 9;
 			var py = midY - (st.pf * HALF_MM) / mmPerPx;
 
-			/* 1. 兩個縫發出、只往右傳的波前 */
+			/* 1. 左側入射平行光束與平面波前 */
+			var beamPad = Math.max(12, sepPx * 0.32);
+			var beamTop = Math.max(topY + 4, s1y - beamPad);
+			var beamBot = Math.min(botY - 4, s2y + beamPad);
+			g.fillStyle = colBeam;
+			g.fillRect(8, beamTop, bx - 8, beamBot - beamTop);
+
+			var phase = ctx.reduced ? 0.35 : (t * 0.55) % 1;
+			g.save();
+			g.strokeStyle = colWave;
+			g.lineWidth = 1;
+			g.setLineDash(NO_DASH);
+			var wfStep = Math.max(10, lamPx);
+			g.beginPath();
+			for (var wx = 10 + phase * wfStep; wx < bx - 2; wx += wfStep) {
+				g.moveTo(wx, beamTop + 2);
+				g.lineTo(wx, beamBot - 2);
+			}
+			g.stroke();
+			g.restore();
+
+			oArrow.color = colBeamLine; oArrow.width = 1.3; oArrow.head = 5;
+			DD.arrow(g, 12, midY, Math.max(24, bx - 18), midY, oArrow);
+			oLbl.mono = true; oLbl.size = 9.5; oLbl.color = colBeamLine; oLbl.align = 'left'; oLbl.bg = null;
+			DD.label(g, st.white ? '白光入射' : '入射光', 12, beamTop - 8, oLbl);
+
+			/* 2. 兩縫發出的半透明干涉波前弧（裁切在雙縫與光屏之間） */
 			var farX = Math.max(sx - bx, 1);
-			var farY = Math.max(midY, h - midY);
-			var maxR = Math.sqrt(farX * farX + farY * farY) + 24;
-			var count = Math.max(3, Math.min(12, Math.floor(maxR / lamPx)));
-			var phase = (t * 0.5) % 1;
+			var farY = Math.max(midY - topY, botY - midY);
+			var maxR = Math.sqrt(farX * farX + farY * farY) + 12;
+			var count = Math.max(4, Math.min(14, Math.floor(maxR / lamPx)));
 
 			g.save();
 			g.beginPath();
-			g.rect(bx, 0, w - bx, h);
+			g.rect(bx, topY - 4, sx - bx, botY - topY + 8);
 			g.clip();
-			g.strokeStyle = C.inkFaint;
-			g.lineWidth = 1;
+			g.strokeStyle = st.white ? C.inkFaint : colPaper;
+			g.lineWidth = 1.05;
 			for (var k = 0; k < count; k++) {
 				var r = (k + phase) * lamPx;
 				if (r < 3) continue;
-				/* 外圈淡出，最外面那一圈換位時才不會忽然消失 */
-				g.globalAlpha = 0.5 * (1 - k / count);
+				g.globalAlpha = 0.42 * (1 - k / count);
 				g.beginPath();
-				g.arc(bx, s1y, r, 0, Math.PI * 2);
+				g.arc(bx, s1y, r, -Math.PI * 0.5, Math.PI * 0.5);
 				g.stroke();
 				g.beginPath();
-				g.arc(bx, s2y, r, 0, Math.PI * 2);
+				g.arc(bx, s2y, r, -Math.PI * 0.5, Math.PI * 0.5);
 				g.stroke();
 			}
 			g.globalAlpha = 1;
 			g.restore();
 
-			/* 2. 擋板與兩道縫 */
-			var gap = Math.max(4, sepPx * 0.16);
-			var segs = [
-				[topY, s1y - gap / 2],
-				[s1y + gap / 2, s2y - gap / 2],
-				[s2y + gap / 2, botY]
-			];
-			g.strokeStyle = C.lineStrong;
-			g.lineWidth = 1.2;
-			g.beginPath();
-			for (var s = 0; s < 3; s++) {
-				g.moveTo(bx, segs[s][0]);
-				g.lineTo(bx, segs[s][1]);
-			}
-			g.stroke();
-			DD.dot(g, bx, s1y, 1.6, { color: C.ink, width: 1 });
-			DD.dot(g, bx, s2y, 1.6, { color: C.ink, width: 1 });
+			/* 3. 雙縫擋板與間距 a 標註 */
+			var gap = Math.max(4, Math.min(8, sepPx * 0.18));
+			g.save();
+			g.fillStyle = C.ink;
+			g.fillRect(bx - 2, topY, 4, Math.max(0, s1y - gap * 0.5 - topY));
+			g.fillRect(bx - 2, s1y + gap * 0.5, 4, Math.max(0, (s2y - gap * 0.5) - (s1y + gap * 0.5)));
+			g.fillRect(bx - 2, s2y + gap * 0.5, 4, Math.max(0, botY - (s2y + gap * 0.5)));
+			g.restore();
 
-			/* 縫間距 a：貼著擋板左邊的雙箭頭，才是被拖的那個量 */
-			if (sepPx > 11) {
-				var ax = bx - 9;
-				DD.arrow(g, ax, s1y, ax, s2y, { color: C.inkFaint, width: 1, head: 4 });
-				DD.arrow(g, ax, s2y, ax, s1y, { color: C.inkFaint, width: 1, head: 4 });
-				DD.label(g, 'a', ax - 5, midY, { mono: true, size: 10, color: C.inkDim, align: 'right' });
+			oDot.color = st.white ? C.ink : colPaper;
+			oDot.fill = st.white ? C.ink : colBright;
+			oDot.stroke = true;
+			oDot.width = 1;
+			DD.dot(g, bx, s1y, 2, oDot);
+			DD.dot(g, bx, s2y, 2, oDot);
+
+			if (sepPx > 14) {
+				var ax = bx - 10;
+				oArrow.color = C.inkDim; oArrow.width = 1; oArrow.head = 4;
+				DD.arrow(g, ax, s1y, ax, s2y, oArrow);
+				DD.arrow(g, ax, s2y, ax, s1y, oArrow);
+				oLbl.mono = true; oLbl.size = 10; oLbl.color = C.inkDim; oLbl.align = 'right'; oLbl.bg = C.paper0; oLbl.pad = 2;
+				DD.label(g, 'a', ax - 4, midY, oLbl);
 			}
 
-			/* 3. 屏：強度 I = cos²(πΔx/λ) 逐列畫成短橫線（2px 一列，夠細又便宜） */
-			g.fillStyle = C.paper2;
+			/* 4. 中央軸 */
+			oLine.color = C.line; oLine.width = 1; oLine.dash = DASH_MID;
+			DD.line(g, bx + 2, midY, sx - 2, midY, oLine);
+
+			/* 5. 暗底光屏：逐行渲染真實光譜干涉條紋（單色光 / 白光 7 波長疊加） */
+			g.fillStyle = DARK_SCREEN;
 			g.fillRect(sx, topY, bandW, botY - topY);
-			g.fillStyle = C.accent;
-			for (var yy = topY; yy < botY; yy += 2) {
-				var ymm = ((midY - yy) / halfPx) * HALF_MM;
-				var c = Math.cos(Math.PI * (st.a * (ymm / 1000) / st.Dm) / st.lambda);
-				g.globalAlpha = 0.06 + 0.94 * c * c;
-				g.fillRect(sx, yy, bandW, 2);
+
+			var yy, ymm, c, inten, rr, gg, bb, si, sp, cw, iSum;
+			var invD = st.a / (st.Dm * 1000);       /* 乘上 ymm 即為程差 Δx（m） */
+
+			if (!st.white) {
+				var r0 = curRgb.r, g0 = curRgb.g, b0 = curRgb.b;
+				for (yy = topY; yy < botY; yy += 1) {
+					ymm = ((midY - (yy + 0.5)) / halfPx) * HALF_MM;
+					c = Math.cos(Math.PI * (invD * ymm) / st.lambda);
+					inten = c * c;
+					if (inten < 0.008) continue;
+					/* 保留暗底對比，低亮度柔和衰減 */
+					rr = Math.round(r0 * inten);
+					gg = Math.round(g0 * inten);
+					bb = Math.round(b0 * inten);
+					g.fillStyle = 'rgb(' + rr + ',' + gg + ',' + bb + ')';
+					g.fillRect(sx + 1, yy, bandW - 2, 1.2);
+				}
+			} else {
+				var nSpec = WHITE_SPEC.length;
+				for (yy = topY; yy < botY; yy += 1) {
+					ymm = ((midY - (yy + 0.5)) / halfPx) * HALF_MM;
+					var dxm = invD * ymm;
+					rr = 0; gg = 0; bb = 0;
+					for (si = 0; si < nSpec; si++) {
+						sp = WHITE_SPEC[si];
+						cw = Math.cos(Math.PI * dxm / sp.lam);
+						inten = cw * cw;
+						rr += sp.r * inten;
+						gg += sp.g * inten;
+						bb += sp.b * inten;
+					}
+					rr = Math.min(255, Math.round(rr * WHITE_NORM_R));
+					gg = Math.min(255, Math.round(gg * WHITE_NORM_G));
+					bb = Math.min(255, Math.round(bb * WHITE_NORM_B));
+					g.fillStyle = 'rgb(' + rr + ',' + gg + ',' + bb + ')';
+					g.fillRect(sx + 1, yy, bandW - 2, 1.2);
+				}
 			}
-			g.globalAlpha = 1;
-			DD.frame(g, sx, topY, bandW, botY - topY, { color: C.line });
 
-			/* 屏頂的尺標：沒有它，條紋間距只是畫面上的像素 */
-			DD.label(g, SCREEN_MM + ' mm', sx + bandW / 2, topY - 7,
-				{ mono: true, size: 10, color: C.inkFaint, align: 'center' });
+			oFrame.color = C.lineStrong; oFrame.width = 1;
+			DD.frame(g, sx, topY, bandW, botY - topY, oFrame);
 
-			/* 4. 級數刻度：只標屏上真的看得到的級數 */
+			/* 光屏頂部 30 mm 尺標 */
+			oLbl.mono = true; oLbl.size = 9.5; oLbl.color = C.inkFaint; oLbl.align = 'center'; oLbl.bg = null;
+			DD.label(g, SCREEN_MM + ' mm', sx + bandW * 0.5, topY - 9, oLbl);
+
+			/* 6. 緊鄰光屏右側的即時光強曲線 I(y) = I₀ cos²(πay / λD) */
+			oLine.color = C.lineStrong; oLine.width = 1; oLine.dash = null;
+			DD.line(g, curveX, topY, curveX, botY, oLine);
+			oLine.color = C.line; oLine.width = 1; oLine.dash = DASH_MID;
+			DD.line(g, curveX + curveW, topY, curveX + curveW, botY, oLine);
+
+			g.save();
+			g.beginPath();
+			g.moveTo(curveX, topY);
+			for (yy = topY; yy <= botY; yy += 1.5) {
+				ymm = ((midY - yy) / halfPx) * HALF_MM;
+				if (!st.white) {
+					c = Math.cos(Math.PI * (invD * ymm) / st.lambda);
+					inten = c * c;
+				} else {
+					iSum = 0;
+					var dxm2 = invD * ymm;
+					for (si = 0; si < WHITE_SPEC.length; si++) {
+						cw = Math.cos(Math.PI * dxm2 / WHITE_SPEC[si].lam);
+						iSum += cw * cw;
+					}
+					inten = iSum / WHITE_SPEC.length;
+				}
+				g.lineTo(curveX + inten * curveW, yy);
+			}
+			g.lineTo(curveX, botY);
+			g.closePath();
+			g.fillStyle = st.white ? 'rgba(95, 92, 86, 0.14)' : spectralRgba(lamNm, 0.18, true);
+			g.fill();
+
+			g.beginPath();
+			for (yy = topY; yy <= botY; yy += 1.5) {
+				ymm = ((midY - yy) / halfPx) * HALF_MM;
+				if (!st.white) {
+					c = Math.cos(Math.PI * (invD * ymm) / st.lambda);
+					inten = c * c;
+				} else {
+					iSum = 0;
+					var dxm3 = invD * ymm;
+					for (si = 0; si < WHITE_SPEC.length; si++) {
+						cw = Math.cos(Math.PI * dxm3 / WHITE_SPEC[si].lam);
+						iSum += cw * cw;
+					}
+					inten = iSum / WHITE_SPEC.length;
+				}
+				var ixPt = curveX + inten * curveW;
+				if (yy === topY) g.moveTo(ixPt, yy);
+				else g.lineTo(ixPt, yy);
+			}
+			g.strokeStyle = st.white ? C.inkDim : colPaper;
+			g.lineWidth = 1.5;
+			g.stroke();
+			g.restore();
+
+			oLbl.mono = true; oLbl.size = 9.5; oLbl.color = C.inkDim; oLbl.align = 'center'; oLbl.bg = null;
+			DD.label(g, 'I(y)', curveX + curveW * 0.5, topY - 9, oLbl);
+			oLbl.size = 9; oLbl.color = C.inkFaint;
+			DD.label(g, '0', curveX, botY + 9, oLbl);
+			DD.label(g, 'I\u2080', curveX + curveW, botY + 9, oLbl);
+
+			/* 級數刻度（標在光強曲線右緣，絕不壓到光屏） */
 			var dyMm = phys.dy;
-			for (var m = -3; m <= 3; m++) {
-				var ym = m * dyMm;
-				var yp = midY - ym / mmPerPx;
-				if (yp < topY + 5 || yp > botY - 5) continue;
-				DD.line(g, sx + bandW, yp, sx + bandW + 4, yp, { color: C.line });
-				DD.label(g, (m > 0 ? '+' + m : m < 0 ? '\u2212' + (-m) : '0'), sx + bandW + 6, yp,
-					{ mono: true, size: 10, color: C.inkDim });
+			var lastLabY = -999;
+			if (!st.white) {
+				for (var m = 3; m >= -3; m--) {
+					var ym = m * dyMm;
+					var yp = midY - ym / mmPerPx;
+					if (yp < topY + 5 || yp > botY - 5) continue;
+					if (Math.abs(yp - lastLabY) < 11) continue;
+					lastLabY = yp;
+					oLine.color = C.lineStrong; oLine.width = 1; oLine.dash = null;
+					DD.line(g, curveX + curveW, yp, curveX + curveW + 4, yp, oLine);
+					oLbl.mono = true; oLbl.size = 9.5; oLbl.color = C.inkDim; oLbl.align = 'left'; oLbl.bg = null;
+					DD.label(g, m > 0 ? '+' + m : m < 0 ? '\u2212' + (-m) : '0', curveX + curveW + 6, yp, oLbl);
+				}
+			} else {
+				oLine.color = C.lineStrong; oLine.width = 1; oLine.dash = null;
+				DD.line(g, curveX + curveW, midY, curveX + curveW + 4, midY, oLine);
+				oLbl.mono = true; oLbl.size = 9.5; oLbl.color = C.inkDim; oLbl.align = 'left'; oLbl.bg = null;
+				DD.label(g, '0', curveX + curveW + 6, midY, oLbl);
 			}
 
-			/* 5. 中央軸與光的傳播方向 */
-			DD.dashed(g, bx, midY, sx - 2, midY, { color: C.line, dash: [3, 4] });
-			var ax0 = bx + (sx - bx) * 0.30;
-			DD.arrow(g, ax0, midY, ax0 + Math.min(26, (sx - bx) * 0.22), midY,
-				{ color: C.ink, width: 1, head: 5 });
-			DD.label(g, '光', ax0 + Math.min(26, (sx - bx) * 0.22) + 4, midY - 8,
-				{ mono: true, size: 10, color: C.inkDim });
+			/* 7. 兩條光程 r₁、r₂ 與可拖動探針 P */
+			oLine.color = C.inkDim; oLine.width = 1.1; oLine.dash = null;
+			DD.line(g, bx + 2, s1y, sx, py, oLine);
+			DD.line(g, bx + 2, s2y, sx, py, oLine);
 
-			/* 6. 兩條光程與 P 點。r₁ / r₂ 是 Δx 的兩個來源，不標就看不出「差在哪」；
-			   縫太近時兩條線幾乎重合，寧可不標也不要疊字。 */
-			DD.line(g, bx, s1y, sx, py, { color: C.inkDim, width: 1 });
-			DD.line(g, bx, s2y, sx, py, { color: C.inkDim, width: 1 });
 			if (sepPx > 18) {
-				var fr = 0.46;
-				DD.label(g, 'r₁', bx + (sx - bx) * fr, s1y + (py - s1y) * fr - 9,
-					{ mono: true, size: 10, color: C.inkDim, align: 'center', bg: C.paper0, pad: 2 });
-				DD.label(g, 'r₂', bx + (sx - bx) * fr, s2y + (py - s2y) * fr + 9,
-					{ mono: true, size: 10, color: C.inkDim, align: 'center', bg: C.paper0, pad: 2 });
+				var fr = 0.48;
+				oLbl.mono = true; oLbl.size = 10; oLbl.color = C.inkDim; oLbl.align = 'center'; oLbl.bg = C.paper0; oLbl.pad = 2;
+				DD.label(g, 'r\u2081', bx + (sx - bx) * fr, s1y + (py - s1y) * fr - 9, oLbl);
+				DD.label(g, 'r\u2082', bx + (sx - bx) * fr, s2y + (py - s2y) * fr + 9, oLbl);
 			}
-			DD.handle(g, sx + bandW / 2, py, { size: 9, color: C.accent, fill: C.paper0 });
 
-			/* 7. P 點旁邊的關鍵量：程差的 λ 倍數與判別。
-			   兩行預設上下各一；P 貼到頂或底時整對翻到另一側，最後才夾進安全區，
-			   因為 .dl-hint 固定壓在畫布左下，標籤掉進去就讀不了。 */
-			var tagX = sx - 8;
+			/* P 點連向光強曲線的水平對齊線與紅點 */
+			var pInten;
+			if (!st.white) {
+				var cp = Math.cos(Math.PI * phys.q);
+				pInten = cp * cp;
+			} else {
+				var ps = 0;
+				for (si = 0; si < WHITE_SPEC.length; si++) {
+					cw = Math.cos(Math.PI * phys.dx / WHITE_SPEC[si].lam);
+					ps += cw * cw;
+				}
+				pInten = ps / WHITE_SPEC.length;
+			}
+			var pCurveX = curveX + pInten * curveW;
+			oLine.color = C.accent; oLine.width = 1; oLine.dash = DASH_P;
+			DD.line(g, sx + bandW, py, pCurveX, py, oLine);
+			oDot.color = C.accent; oDot.fill = C.accent; oDot.stroke = false;
+			DD.dot(g, pCurveX, py, 2.8, oDot);
+
+			oHandle.size = 9; oHandle.color = C.accent; oHandle.fill = C.paper0;
+			DD.handle(g, sx + bandW * 0.5, py, oHandle);
+
+			/* 8. 探針 P 旁浮動標註：程差與相長／相消判別（避開底部提示區） */
+			var tagX = sx - 7;
 			var y1 = py - 14, y2 = py + 15;
-			if (y1 < 13) { y1 = py + 15; y2 = py + 31; }
+			if (y1 < 14) { y1 = py + 15; y2 = py + 31; }
 			if (y2 > h - 26) { y1 = py - 30; y2 = py - 14; }
-			y1 = ctx.clamp(y1, 13, h - 26);
-			y2 = ctx.clamp(y2, 13, h - 26);
-			DD.label(g, 'Δx ' + fx(Math.abs(phys.q), 2) + 'λ', tagX, y1,
-				{ mono: true, size: 10, color: C.accent, align: 'right', bg: C.paper0, pad: 2 });
-			DD.label(g, phys.verdict, tagX, y2,
-				{ mono: true, size: 10, color: phys.verdict === '中間' ? C.inkDim : C.accent,
-					align: 'right', bg: C.paper0, pad: 2 });
+			y1 = ctx.clamp(y1, 14, h - 26);
+			y2 = ctx.clamp(y2, 14, h - 26);
+			oLbl.mono = true; oLbl.size = 10; oLbl.align = 'right'; oLbl.bg = C.paper0; oLbl.pad = 2;
+			if (st.white) {
+				oLbl.color = C.accent;
+				DD.label(g, 'Δx ' + fx(Math.abs(phys.dx) * 1e9, 0) + ' nm', tagX, y1, oLbl);
+				oLbl.color = C.inkDim;
+				DD.label(g, Math.abs(phys.ymm) < 0.25 ? '中央白紋' : '彩色干涉', tagX, y2, oLbl);
+			} else {
+				oLbl.color = C.accent;
+				DD.label(g, 'Δx ' + fx(Math.abs(phys.q), 2) + 'λ', tagX, y1, oLbl);
+				oLbl.color = phys.verdict === '中間' ? C.inkDim : C.accent;
+				DD.label(g, phys.verdict, tagX, y2, oLbl);
+			}
 		}
 
 		/* ---------------------------------------------------------------- 互動 */
@@ -339,10 +622,19 @@
 			draw(lastT);
 		}
 
+		function setWhite(isWhite) {
+			st.white = !!isWhite;
+			btnMono.classList.toggle('is-on', !st.white);
+			btnWhite.classList.toggle('is-on', st.white);
+			btnMono.setAttribute('aria-pressed', st.white ? 'false' : 'true');
+			btnWhite.setAttribute('aria-pressed', st.white ? 'true' : 'false');
+			render();
+		}
+
 		canvas.addEventListener('pointerdown', function (e) {
 			e.preventDefault();
 			dragging = true;
-			try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 舊瀏覽器沒有捕獲也能拖 */ }
+			try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 舊瀏覽器回退 */ }
 			st.pf = pfAt(e);
 			render();
 		});
@@ -356,7 +648,6 @@
 		canvas.addEventListener('pointerup', stopDrag);
 		canvas.addEventListener('pointercancel', stopDrag);
 
-		/* 鍵盤走同一條路：Canvas 可聚焦，方向鍵就是那顆「配對的滑桿」 */
 		canvas.addEventListener('keydown', function (e) {
 			var step = e.shiftKey ? 0.1 : 0.02;
 			var d = 0;
@@ -368,9 +659,11 @@
 			render();
 		});
 
+		btnMono.addEventListener('click', function () { setWhite(false); });
+		btnWhite.addEventListener('click', function () { setWhite(true); });
+
 		fLam.input.addEventListener('input', function () {
 			st.lambda = Number(fLam.input.value) * 1e-9;
-			swatch.style.background = spectral(Number(fLam.input.value));
 			render();
 		});
 		fA.input.addEventListener('input', function () {
@@ -382,7 +675,19 @@
 			render();
 		});
 
-		ctx.onResize(render);
+		var offResize = ctx.onResize(render);
+
+		/* ---------------- 物理與光譜自檢 ---------------- */
+		(function selfCheck() {
+			var dyCheck = (600e-9 * 1.5 / 0.30e-3) * 1000;
+			var c600 = spectralRGB(600, { r: 0, g: 0, b: 0 });
+			var c475 = spectralRGB(475, { r: 0, g: 0, b: 0 });
+			var ok = Math.abs(dyCheck - 3.0) < 1e-9 &&
+				(c600.r > c600.g && c600.g > c600.b) &&
+				(c475.b > c475.r);
+			mount.setAttribute('data-yd-check', ok ? 'ok' : 'fail');
+		})();
+
 		render();
 
 		if (!ctx.reduced) {
@@ -395,6 +700,7 @@
 		return {
 			destroy: function () {
 				dragging = false;
+				offResize();
 			}
 		};
 	});

@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="color-scheme" content="light dark">
+	<title>Miku SVG 重绘工坊 · 逐步解析 — Ichinose Miku</title>
+	<link rel="icon" href="../medias/editorial/avatar-miku.jpg" sizes="32x32">
+	<link rel="stylesheet" href="../styles/tokens.css">
+	<style>
+		:root {
+			--font-serif: "Georgia", "Times New Roman", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", serif;
+			--font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, ui-monospace, monospace;
+			--paper-0: #faf8f3;
+			--paper-1: #f4f0e8;
+			--paper-2: #eae4d8;
+			--ink-0: #12100e;
+			--ink-1: #231f1b;
+			--ink-2: #524b41;
+			--ink-3: #82796c;
+			--line: rgba(18, 16, 14, 0.16);
+			--line-strong: rgba(18, 16, 14, 0.38);
+			--bordeaux: #800020;
+			--miku: #137a77;
+			--miku-vivid: #0abab5;
+			--prussian: #003153;
+			--code-bg: #1b1617;
+			--code-fg: #efe9e0;
+			--maxw: 1380px;
+			--pink-ui: #d93670;
+		}
+		html[data-theme="dark"] {
+			--paper-0: #141112;
+			--paper-1: #1c181a;
+			--paper-2: #252022;
+			--ink-0: #f4efe6;
+			--ink-1: #e4ddd2;
+			--ink-2: #b4aaa0;
+			--ink-3: #877d75;
+			--line: rgba(244, 239, 230, 0.14);
+			--line-strong: rgba(244, 239, 230, 0.32);
+			--code-bg: #0f0c0d;
+			--code-fg: #f3ede4;
+			--miku: #4ecdc4;
+			--bordeaux: #e05375;
+		}
+
+		*, *::before, *::after { box-sizing: border-box; }
+		html, body { margin: 0; padding: 0; }
+		body {
+			font-family: var(--font-serif);
+			background: var(--paper-0);
+			color: var(--ink-1);
+			line-height: 1.6;
+			min-height: 100vh;
+			-webkit-font-smoothing: antialiased;
+			overflow-x: hidden;
+		}
+
+		.paper-bg {
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			z-index: 0;
+			background-image:
+				linear-gradient(to right, var(--line) 1px, transparent 1px),
+				linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+			background-size: 96px 96px;
+			opacity: 0.2;
+		}
+		.ribbon-accent {
+			position: fixed;
+			top: -100px;
+			right: -120px;
+			width: 560px;
+			height: 140px;
+			background: linear-gradient(90deg, rgba(128, 0, 32, 0.08), rgba(10, 186, 181, 0.12));
+			border-top: 1px solid rgba(128, 0, 32, 0.25);
+			border-bottom: 1px solid rgba(10, 186, 181, 0.25);
+			transform: rotate(-28deg);
+			pointer-events: none;
+			z-index: 0;
+		}
+
+		.shell {
+			position: relative;
+			z-index: 1;
+			max-width: var(--maxw);
+			margin: 0 auto;
+			padding: 0 clamp(16px, 3vw, 36px) 56px;
+		}
+
+		.topbar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			padding: 14px 0;
+			border-bottom: 1px solid var(--line-strong);
+			font-family: var(--font-mono);
+			font-size: 11.5px;
+			letter-spacing: 0.1em;
+		}
+		.topbar__left, .topbar__right {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.back-link {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 6px 12px;
+			border: 1px solid var(--line-strong);
+			color: var(--ink-0);
+			text-decoration: none;
+			background: var(--paper-0);
+			transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+		}
+		.back-link:hover {
+			background: var(--ink-0);
+			color: var(--paper-0);
+			border-color: var(--ink-0);
+		}
+		.crumb { color: var(--ink-3); text-transform: uppercase; }
+		.crumb b { color: var(--miku); font-weight: 600; }
+
+		.btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6px;
+			padding: 7px 13px;
+			border: 1px solid var(--line-strong);
+			background: var(--paper-0);
+			color: var(--ink-0);
+			font-family: var(--font-mono);
+			font-size: 11.5px;
+			letter-spacing: 0.06em;
+			cursor: pointer;
+			transition: background 160ms ease, color 160ms ease, border-color 160ms ease, transform 120ms ease;
+			white-space: nowrap;
+		}
+		.btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink-0); }
+		.btn:active:not(:disabled) { transform: translateY(1px); }
+		.btn:disabled { opacity: 0.38; cursor: not-allowed; }
+		.btn--primary { background: var(--bordeaux); border-color: var(--bordeaux); color: #faf8f3; }
+		.btn--primary:hover:not(:disabled) { background: #610018; border-color: #610018; color: #faf8f3; }
+		.btn--miku { background: var(--miku); border-color: var(--miku); color: #faf8f3; }
+		.btn--miku:hover:not(:disabled) { background: #0e5f5d; border-color: #0e5f5d; color: #faf8f3; }
+		.btn--sm { padding: 5px 10px; font-size: 11px; }
+
+		.hero {
+			padding: 22px 0 18px;
+			border-bottom: 1px solid var(--line);
+			display: flex;
+			flex-wrap: wrap;
+			align-items: flex-end;
+			justify-content: space-between;
+			gap: 16px 28px;
+		}
+		.folio-row {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			letter-spacing: 0.2em;
+			text-transform: uppercase;
+			color: var(--ink-3);
+			margin-bottom: 8px;
+		}
+		.folio-no { color: var(--bordeaux); font-weight: 700; }
+		.reg-bars { display: inline-flex; gap: 3px; align-items: center; }
+		.reg-bars i { display: inline-block; width: 10px; height: 4px; }
+		.reg-bars i:nth-child(1) { background: #1F0F14; }
+		.reg-bars i:nth-child(2) { background: #77C7BF; }
+		.reg-bars i:nth-child(3) { background: #ED3E7E; }
+		.reg-bars i:nth-child(4) { background: #4D444B; }
+
+		.hero__title {
+			margin: 0;
+			font-size: clamp(28px, 4vw, 46px);
+			font-weight: 400;
+			line-height: 1.05;
+			letter-spacing: -0.025em;
+			color: var(--ink-0);
+		}
+		.hero__title em {
+			font-style: italic;
+			color: var(--miku);
+			font-size: 0.72em;
+			margin-left: 8px;
+		}
+		.hero__sub {
+			margin: 8px 0 0;
+			max-width: 72ch;
+			font-size: 14.5px;
+			color: var(--ink-2);
+		}
+		.hero-stats {
+			display: grid;
+			grid-template-columns: repeat(4, auto);
+			border: 1px solid var(--line-strong);
+			background: var(--paper-1);
+		}
+		.stat-cell {
+			padding: 8px 14px;
+			border-right: 1px solid var(--line);
+			font-family: var(--font-mono);
+		}
+		.stat-cell:last-child { border-right: 0; }
+		.stat-cell__k {
+			display: block;
+			font-size: 9.5px;
+			letter-spacing: 0.16em;
+			text-transform: uppercase;
+			color: var(--ink-3);
+		}
+		.stat-cell__v {
+			display: block;
+			font-size: 14.5px;
+			font-weight: 600;
+			color: var(--ink-0);
+			margin-top: 2px;
+			white-space: nowrap;
+		}
+
+		.compare-section { margin-top: 20px; }
+		.compare-grid {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: clamp(12px, 2vw, 24px);
+			align-items: start;
+		}
+		.plate-card {
+			position: relative;
+			background: var(--paper-0);
+			border: 1px solid var(--line-strong);
+			padding: 10px;
+		}
+		.plate-card::before, .plate-card::after {
+			content: "";
+			position: absolute;
+			width: 14px;
+			height: 14px;
+			pointer-events: none;
+		}
+		.plate-card::before {
+			top: -3px; left: -3px;
+			border-top: 2px solid var(--bordeaux);
+			border-left: 2px solid var(--bordeaux);
+		}
+		.plate-card::after {
+			bottom: -3px; right: -3px;
+			border-bottom: 2px solid var(--miku-vivid);
+			border-right: 2px solid var(--miku-vivid);
+		}
+		.plate-head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding-bottom: 8px;
+			margin-bottom: 8px;
+			border-bottom: 1px solid var(--line);
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			letter-spacing: 0.14em;
+			text-transform: uppercase;
+			color: var(--ink-2);
+		}
+		.plate-head__badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			color: var(--ink-0);
+			font-weight: 600;
+		}
+		.live-dot {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: var(--miku-vivid);
+			box-shadow: 0 0 0 3px rgba(10, 186, 181, 0.22);
+		}
+		.live-dot--orig {
+			background: var(--pink-ui);
+			box-shadow: 0 0 0 3px rgba(217, 54, 112, 0.2);
+		}
+		.stage-wrap {
+			position: relative;
+			width: 100%;
+			max-height: 74vh;
+			aspect-ratio: 2 / 3;
+			margin: 0 auto;
+			background: #1F0F14;
+			border: 1px solid var(--line);
+			overflow: hidden;
+		}
+		.stage-wrap > svg,
+		.stage-wrap > img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+			user-select: none;
+		}
+		.onion-layer {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity 80ms linear;
+		}
+		/* Interactive zoom loupe toggle */
+		.stage-wrap.is-zoomed > svg,
+		.stage-wrap.is-zoomed > img {
+			transform-origin: var(--zx, 50%) var(--zy, 50%);
+			transform: scale(2.8);
+			cursor: zoom-out;
+		}
+		.stage-wrap.can-zoom { cursor: zoom-in; }
+
+		#miku-svg.is-wireframe #art-layers * {
+			fill: transparent !important;
+			stroke: #77C7BF !important;
+			stroke-width: 1.6 !important;
+			vector-effect: non-scaling-stroke;
+		}
+		#miku-svg.is-wireframe #art-layers rect:first-of-type {
+			fill: #120b0e !important;
+			stroke: #40323a !important;
+		}
+		#miku-svg.has-color-filter #art-layers [data-color]:not([data-color-match="1"]) {
+			opacity: 0.12;
+		}
+		#miku-svg #art-layers [data-step] {
+			transition: opacity 180ms ease;
+		}
+		.orig-overlay-svg {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			pointer-events: none;
+		}
+		@keyframes dashPulse {
+			0%, 100% { filter: drop-shadow(0 0 4px rgba(10, 186, 181, 0.85)); }
+			50% { filter: drop-shadow(0 0 9px rgba(237, 62, 126, 0.9)); }
+		}
+		.draw-pen-outline { animation: dashPulse 1.1s ease-in-out infinite; }
+
+		.plate-foot {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			margin-top: 8px;
+			padding-top: 8px;
+			border-top: 1px solid var(--line);
+			font-family: var(--font-mono);
+			font-size: 11px;
+			color: var(--ink-3);
+			flex-wrap: wrap;
+		}
+		.onion-ctrl {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.onion-ctrl input[type="range"] {
+			width: 82px;
+			accent-color: var(--miku);
+			cursor: pointer;
+		}
+		.stage-hud {
+			position: absolute;
+			left: 10px;
+			bottom: 10px;
+			max-width: calc(100% - 20px);
+			padding: 5px 10px;
+			background: rgba(18, 12, 14, 0.82);
+			color: #faf8f3;
+			border: 1px solid rgba(250, 248, 243, 0.22);
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			letter-spacing: 0.04em;
+			pointer-events: none;
+			backdrop-filter: blur(4px);
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.stage-hud__swatch {
+			width: 9px;
+			height: 9px;
+			border: 1px solid rgba(255,255,255,0.45);
+			flex: 0 0 auto;
+		}
+
+		.controls-bar {
+			margin-top: 16px;
+			border: 1px solid var(--line-strong);
+			background: var(--paper-1);
+			padding: 12px 14px;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+		}
+		.controls-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.btn-group {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			flex-wrap: wrap;
+		}
+		.scrubber-wrap { display: flex; align-items: center; gap: 12px; }
+		.scrubber-track { position: relative; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+		.layer-segments { display: flex; height: 6px; gap: 2px; width: 100%; }
+		.layer-seg {
+			height: 100%;
+			background: var(--line);
+			cursor: pointer;
+			position: relative;
+		}
+		.layer-seg:hover { opacity: 0.85; }
+		.layer-seg__fill {
+			position: absolute;
+			left: 0; top: 0; bottom: 0;
+			background: var(--miku);
+			transition: width 120ms linear;
+		}
+		.layer-seg.is-current .layer-seg__fill { background: var(--bordeaux); }
+		.scrubber-range { width: 100%; margin: 0; accent-color: var(--bordeaux); cursor: pointer; }
+		.step-counter {
+			font-family: var(--font-mono);
+			font-size: 13px;
+			font-weight: 700;
+			color: var(--ink-0);
+			min-width: 78px;
+			text-align: right;
+		}
+		.step-counter span { color: var(--ink-3); font-weight: 400; }
+
+		.toggle-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 4px 9px;
+			border: 1px solid var(--line-strong);
+			background: var(--paper-0);
+			color: var(--ink-1);
+			font-family: var(--font-mono);
+			font-size: 11px;
+			cursor: pointer;
+			user-select: none;
+		}
+		.toggle-chip input { margin: 0; accent-color: var(--miku); cursor: pointer; }
+		.speed-select {
+			padding: 5px 8px;
+			border: 1px solid var(--line-strong);
+			background: var(--paper-0);
+			color: var(--ink-0);
+			font-family: var(--font-mono);
+			font-size: 11px;
+			cursor: pointer;
+		}
+
+		.workbench {
+			margin-top: 20px;
+			display: grid;
+			grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+			gap: clamp(14px, 2vw, 24px);
+			align-items: start;
+		}
+		.panel {
+			border: 1px solid var(--line-strong);
+			background: var(--paper-0);
+			display: flex;
+			flex-direction: column;
+			min-width: 0;
+		}
+		.panel__head {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			padding: 10px 14px;
+			border-bottom: 1px solid var(--line);
+			background: var(--paper-1);
+			font-family: var(--font-mono);
+			font-size: 11px;
+			letter-spacing: 0.14em;
+			text-transform: uppercase;
+			color: var(--ink-2);
+			flex-wrap: wrap;
+		}
+		.panel__body { padding: 16px; }
+
+		.insp-top {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 12px;
+			flex-wrap: wrap;
+			margin-bottom: 12px;
+		}
+		.insp-group {
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			letter-spacing: 0.14em;
+			text-transform: uppercase;
+			color: var(--miku);
+			margin-bottom: 4px;
+		}
+		.insp-title {
+			margin: 0;
+			font-size: 22px;
+			font-weight: 400;
+			color: var(--ink-0);
+			line-height: 1.2;
+		}
+		.insp-title-en {
+			display: block;
+			font-family: var(--font-mono);
+			font-size: 11px;
+			color: var(--ink-3);
+			margin-top: 3px;
+		}
+		.tag-pill {
+			display: inline-flex;
+			align-items: center;
+			padding: 4px 10px;
+			font-family: var(--font-mono);
+			font-size: 12px;
+			font-weight: 700;
+			color: #faf8f3;
+			background: var(--prussian);
+			flex: 0 0 auto;
+		}
+		.tag-pill--rect { background: var(--bordeaux); }
+		.tag-pill--polygon { background: var(--miku); }
+		.tag-pill--path { background: #264653; }
+
+		.insp-meta {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+			margin-bottom: 12px;
+			font-family: var(--font-mono);
+			font-size: 11px;
+		}
+		.meta-chip {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 4px 9px;
+			border: 1px solid var(--line);
+			background: var(--paper-1);
+			color: var(--ink-1);
+		}
+		.meta-chip__swatch {
+			width: 14px;
+			height: 11px;
+			border: 1px solid rgba(0, 0, 0, 0.25);
+			display: inline-block;
+		}
+		.cmd-chip {
+			display: inline-block;
+			padding: 1px 5px;
+			background: var(--paper-2);
+			color: var(--bordeaux);
+			font-weight: 700;
+			font-size: 10.5px;
+			margin-right: 3px;
+		}
+		.insp-note {
+			margin: 0 0 14px;
+			padding: 10px 14px;
+			border-left: 3px solid var(--miku);
+			background: var(--paper-1);
+			font-size: 14px;
+			line-height: 1.7;
+			color: var(--ink-1);
+		}
+
+		.code-tabs {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			border-bottom: 1px solid rgba(255,255,255,0.12);
+			background: #120e0f;
+			padding: 6px 10px;
+			flex-wrap: wrap;
+		}
+		.code-tab-group { display: flex; gap: 4px; }
+		.code-tab {
+			padding: 4px 10px;
+			border: 1px solid transparent;
+			background: transparent;
+			color: #a89d95;
+			font-family: var(--font-mono);
+			font-size: 11px;
+			cursor: pointer;
+		}
+		.code-tab.is-active {
+			color: #faf8f3;
+			border-color: rgba(119, 199, 191, 0.5);
+			background: rgba(119, 199, 191, 0.14);
+		}
+		.code-box {
+			background: var(--code-bg);
+			color: var(--code-fg);
+			border: 1px solid var(--line-strong);
+			overflow: hidden;
+		}
+		.code-pre {
+			margin: 0;
+			padding: 14px;
+			max-height: 290px;
+			overflow: auto;
+			font-family: var(--font-mono);
+			font-size: 12px;
+			line-height: 1.65;
+			white-space: pre-wrap;
+			word-break: break-word;
+		}
+		.tok-tag { color: #ff6b98; font-weight: 600; }
+		.tok-attr { color: #77c7bf; }
+		.tok-str { color: #f6d59e; }
+		.tok-pun { color: #9c8f88; }
+		.tok-cmt { color: #7e746e; font-style: italic; }
+
+		.palette-strip {
+			margin-top: 14px;
+			padding-top: 12px;
+			border-top: 1px solid var(--line);
+		}
+		.palette-label {
+			font-family: var(--font-mono);
+			font-size: 10px;
+			letter-spacing: 0.16em;
+			text-transform: uppercase;
+			color: var(--ink-3);
+			margin-bottom: 8px;
+			display: flex;
+			justify-content: space-between;
+		}
+		.swatch-grid {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 6px;
+		}
+		.swatch-btn {
+			display: flex;
+			align-items: center;
+			gap: 7px;
+			padding: 5px 7px;
+			border: 1px solid var(--line);
+			background: var(--paper-1);
+			color: var(--ink-1);
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			cursor: pointer;
+			text-align: left;
+		}
+		.swatch-btn:hover { border-color: var(--ink-0); }
+		.swatch-btn.is-active {
+			border-color: var(--bordeaux);
+			background: var(--paper-2);
+			font-weight: 700;
+		}
+		.swatch-dot {
+			width: 14px;
+			height: 14px;
+			border: 1px solid rgba(0, 0, 0, 0.25);
+			flex: 0 0 auto;
+		}
+		.swatch-info { min-width: 0; line-height: 1.25; }
+		.swatch-info span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.swatch-info small { color: var(--ink-3); font-size: 9.5px; }
+
+		.timeline-scroll {
+			position: relative;
+			max-height: 620px;
+			overflow-y: auto;
+			padding: 6px;
+		}
+		.tl-group-head {
+			position: sticky;
+			top: -6px;
+			z-index: 2;
+			padding: 7px 10px;
+			margin: 6px 0 4px;
+			background: var(--paper-2);
+			border-left: 3px solid var(--bordeaux);
+			font-family: var(--font-mono);
+			font-size: 10.5px;
+			font-weight: 700;
+			letter-spacing: 0.08em;
+			color: var(--ink-0);
+			display: flex;
+			justify-content: space-between;
+		}
+		.tl-group-head:first-child { margin-top: 0; }
+		.tl-item {
+			width: 100%;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 7px 10px;
+			border: 1px solid transparent;
+			background: transparent;
+			color: var(--ink-1);
+			font-family: var(--font-serif);
+			font-size: 13px;
+			text-align: left;
+			cursor: pointer;
+		}
+		.tl-item:hover { background: var(--paper-1); border-color: var(--line); }
+		.tl-item.is-future { opacity: 0.48; }
+		.tl-item.is-current {
+			opacity: 1;
+			background: rgba(10, 186, 181, 0.13);
+			border-color: var(--miku);
+			color: var(--ink-0);
+			font-weight: 600;
+		}
+		.tl-no { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); min-width: 22px; }
+		.tl-item.is-current .tl-no { color: var(--bordeaux); font-weight: 700; }
+		.tl-swatch {
+			width: 11px;
+			height: 11px;
+			border: 1px solid rgba(0, 0, 0, 0.25);
+			flex: 0 0 auto;
+		}
+		.tl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.tl-tag {
+			font-family: var(--font-mono);
+			font-size: 9.5px;
+			padding: 1px 5px;
+			border: 1px solid var(--line);
+			color: var(--ink-2);
+			background: var(--paper-0);
+			flex: 0 0 auto;
+		}
+		.tl-item.is-current .tl-tag { border-color: var(--miku); color: var(--miku); }
+
+		.legend-card {
+			margin-top: 20px;
+			border: 1px solid var(--line-strong);
+			background: var(--paper-1);
+			padding: 14px 16px;
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 14px;
+			font-size: 12.5px;
+		}
+		.legend-item h4 { margin: 0 0 4px; font-family: var(--font-mono); font-size: 11.5px; color: var(--bordeaux); }
+		.legend-item p { margin: 0; color: var(--ink-2); line-height: 1.55; }
+
+		.footer-note {
+			margin-top: 24px;
+			padding-top: 14px;
+			border-top: 1px solid var(--line);
+			display: flex;
+			justify-content: space-between;
+			gap: 12px;
+			flex-wrap: wrap;
+			font-family: var(--font-mono);
+			font-size: 11px;
+			color: var(--ink-3);
+		}
+		.footer-note a { color: var(--miku); text-decoration: none; }
+		.footer-note a:hover { text-decoration: underline; }
+
+		@media (max-width: 980px) {
+			.workbench { grid-template-columns: 1fr; }
+			.timeline-scroll { max-height: 360px; }
+			.legend-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.hero-stats { grid-template-columns: repeat(2, auto); width: 100%; }
+			.stat-cell:nth-child(2) { border-right: 0; }
+			.stat-cell:nth-child(1), .stat-cell:nth-child(2) { border-bottom: 1px solid var(--line); }
+		}
+		@media (max-width: 640px) {
+			.compare-grid { gap: 8px; }
+			.plate-card { padding: 6px; }
+			.plate-head { font-size: 9px; letter-spacing: 0.06em; }
+			.plate-foot { font-size: 9.5px; }
+			.swatch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.legend-card { grid-template-columns: 1fr; }
+			.stage-hud { display: none; }
+		}
+	</style>
+</head>
+<body>
+	<div class="paper-bg" aria-hidden="true"></div>
+	<div class="ribbon-accent" aria-hidden="true"></div>
+
+	<div class="shell">
+		<header class="topbar">
+			<div class="topbar__left">
+				<a class="back-link" href="../index.html#/home">← 返回主页</a>
+				<span class="crumb">~/views/<b>miku-svg.html</b></span>
+			</div>
+			<div class="topbar__right">
+				<button type="button" class="btn btn--sm" id="btn-theme" title="切换日/夜纸面主题">☾ 深色模式</button>
+				<button type="button" class="btn btn--sm btn--miku" id="btn-download-svg">↓ 下载 SVG</button>
+			</div>
+		</header>
+
+		<section class="hero">
+			<div>
+				<div class="folio-row">
+					<span class="folio-no">PLATE 01 · VECTOR V3</span>
+					<span>Shared-Edge Planar Topology · Cubic Bezier &amp; Gradients</span>
+					<span class="reg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+				</div>
+				<h1 class="hero__title">初音未来几何 SVG 重绘工坊<em>Cubic Bezier</em></h1>
+				<p class="hero__sub">
+					采用<strong>共享边界平面拓扑</strong>重绘 <code>image_mk.jpg</code>（1024×1536）：相邻色块严格共用同一组三次贝塞尔曲线（<code>C</code>）控制点，彻底消除拼接缝隙与锯齿，并以 <code>&lt;linearGradient&gt;</code> 精准还原左侧发饰凹陷折角、裙褶高光与暗部阴影、左肘银灰折边及发丝遮挡耳机层级。
+				</p>
+			</div>
+			<div class="hero-stats" aria-label="SVG statistics">
+				<div class="stat-cell">
+					<span class="stat-cell__k">总步骤</span>
+					<span class="stat-cell__v" id="stat-steps">69</span>
+				</div>
+				<div class="stat-cell">
+					<span class="stat-cell__k">标签分布</span>
+					<span class="stat-cell__v" id="stat-tags">R2 · Poly12 · Path55</span>
+				</div>
+				<div class="stat-cell">
+					<span class="stat-cell__k">贝塞尔 / 渐变</span>
+					<span class="stat-cell__v" id="stat-curves">602 C · 5 Grad</span>
+				</div>
+				<div class="stat-cell">
+					<span class="stat-cell__k">体积 / 误差</span>
+					<span class="stat-cell__v" id="stat-size">46.5 KB · 3.35</span>
+				</div>
+			</div>
+		</section>
+
+		<section class="compare-section" aria-label="SVG 重绘与原图并排对比">
+			<div class="compare-grid">
+				<!-- LEFT: Live Step-by-Step SVG -->
+				<figure class="plate-card" style="margin:0">
+					<div class="plate-head">
+						<span class="plate-head__badge"><i class="live-dot" aria-hidden="true"></i>LEFT · SVG 矢量重绘</span>
+						<span id="svg-stage-status">STEP 0 / 69</span>
+					</div>
+					<div class="stage-wrap can-zoom" id="svg-stage-wrap" title="点击可 2.8× 同步放大检验曲线与接缝">
+						<svg id="miku-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536" shape-rendering="geometricPrecision" role="img" aria-label="初音未来几何风格 SVG 逐步重绘画布">
+							<title>Hatsune Miku Geometric Minimalist Vector (v3 Cubic Bezier)</title>
+							<defs id="svg-defs"></defs>
+							<g id="art-layers"></g>
+							<g id="fx-layer" pointer-events="none"></g>
+						</svg>
+						<img class="onion-layer" id="onion-img" src="../image_mk.jpg" alt="" aria-hidden="true">
+						<div class="stage-hud" id="stage-hud">
+							<span class="stage-hud__swatch" id="hud-swatch"></span>
+							<span id="hud-text">等待开始…</span>
+						</div>
+					</div>
+					<figcaption class="plate-foot">
+						<span>点击画布可 2.8× 同步放大验缝 · 共享拓扑无锯齿</span>
+						<label class="onion-ctrl" title="在 SVG 上半透明叠加原图以检验对齐精度">
+							<span>叠图对比</span>
+							<input type="range" id="onion-slider" min="0" max="100" value="0">
+							<span id="onion-val">0%</span>
+						</label>
+					</figcaption>
+				</figure>
+
+				<!-- RIGHT: Original image_mk.jpg -->
+				<figure class="plate-card" style="margin:0">
+					<div class="plate-head">
+						<span class="plate-head__badge"><i class="live-dot live-dot--orig" aria-hidden="true"></i>RIGHT · 原始图像</span>
+						<span>image_mk.jpg · 1024×1536</span>
+					</div>
+					<div class="stage-wrap can-zoom" id="orig-stage-wrap" title="点击可 2.8× 同步放大对比原图">
+						<img src="../image_mk.jpg" alt="初音未来几何图形极简风格原图 image_mk.jpg" id="orig-img">
+						<svg class="orig-overlay-svg" viewBox="0 0 1024 1536" aria-hidden="true">
+							<g id="orig-spotlight"></g>
+						</svg>
+					</div>
+					<figcaption class="plate-foot">
+						<span>JPEG 位图参考 · 含渐变折角与裙褶暗影细节</span>
+						<label class="onion-ctrl">
+							<input type="checkbox" id="chk-sync-box" checked>
+							<span>同步高亮选区框</span>
+						</label>
+					</figcaption>
+				</figure>
+			</div>
+		</section>
+
+		<section class="controls-bar" aria-label="步骤播放控制">
+			<div class="scrubber-wrap">
+				<div class="scrubber-track">
+					<div class="layer-segments" id="layer-segments" title="点击跳转到对应图层"></div>
+					<input type="range" class="scrubber-range" id="step-scrubber" min="0" max="69" value="0" aria-label="步骤进度条">
+				</div>
+				<div class="step-counter" id="step-counter">0 <span>/ 69</span></div>
+			</div>
+
+			<div class="controls-row">
+				<div class="btn-group">
+					<button type="button" class="btn btn--sm" id="btn-reset" title="回到空白第 0 步">|◀ 重置</button>
+					<button type="button" class="btn btn--sm" id="btn-prev" title="上一步 (←)">← 上一步</button>
+					<button type="button" class="btn btn--primary" id="btn-play" title="播放 / 暂停 (Space)">▶ 播放</button>
+					<button type="button" class="btn btn--sm" id="btn-next" title="下一步 (→)">下一步 →</button>
+					<button type="button" class="btn btn--sm" id="btn-end" title="直接查看完整成品">完整成品 ▶|</button>
+				</div>
+
+				<div class="btn-group">
+					<select class="speed-select" id="speed-select" aria-label="播放速度">
+						<option value="0.5">0.5× 慢速细看</option>
+						<option value="1" selected>1.0× 标准</option>
+						<option value="2">2.0× 快速</option>
+						<option value="4">4.0× 极速</option>
+					</select>
+					<label class="toggle-chip"><input type="checkbox" id="chk-stroke-anim" checked> 笔触描边动画</label>
+					<label class="toggle-chip"><input type="checkbox" id="chk-highlight" checked> 定位准星框</label>
+					<label class="toggle-chip"><input type="checkbox" id="chk-wireframe"> 线框透视</label>
+					<label class="toggle-chip"><input type="checkbox" id="chk-loop"> 循环</label>
+				</div>
+			</div>
+		</section>
+
+		<section class="workbench">
+			<div class="panel">
+				<div class="panel__head">
+					<span>STEP INSPECTOR · 标签、渐变与贝塞尔路径解析</span>
+					<span>快捷键：空格 播放/暂停 · ←/→ 单步</span>
+				</div>
+				<div class="panel__body">
+					<div class="insp-top">
+						<div>
+							<div class="insp-group" id="insp-group">READY · 准备就绪</div>
+							<h2 class="insp-title" id="insp-title">点击「播放」或「下一步」开始描绘</h2>
+							<span class="insp-title-en" id="insp-title-en">Select any step to inspect its SVG tag, gradient and cubic Bezier path</span>
+						</div>
+						<span class="tag-pill" id="insp-tag">&lt;svg&gt;</span>
+					</div>
+
+					<div class="insp-meta" id="insp-meta"></div>
+					<p class="insp-note" id="insp-note"></p>
+
+					<div class="code-box">
+						<div class="code-tabs">
+							<div class="code-tab-group">
+								<button type="button" class="code-tab is-active" data-code-tab="step">当前步骤代码</button>
+								<button type="button" class="code-tab" data-code-tab="cumulative">累计 SVG 代码</button>
+							</div>
+							<button type="button" class="btn btn--sm" id="btn-copy-code" style="padding:3px 9px;font-size:10.5px">复制代码</button>
+						</div>
+						<pre class="code-pre" id="code-pre"></pre>
+					</div>
+
+					<div class="palette-strip">
+						<div class="palette-label">
+							<span>PALETTE · 作品核心色板与光影色（点击高亮筛选）</span>
+							<button type="button" class="btn btn--sm" id="btn-clear-color" style="display:none;padding:1px 7px;font-size:10px">清除筛选</button>
+						</div>
+						<div class="swatch-grid" id="swatch-grid"></div>
+					</div>
+				</div>
+			</div>
+
+			<aside class="panel">
+				<div class="panel__head">
+					<span>TIMELINE · 8 层 / <span id="tl-total-num">69</span> 步绘制清单</span>
+					<span id="tl-progress-label">0%</span>
+				</div>
+				<div class="timeline-scroll" id="timeline-scroll" role="listbox" aria-label="SVG 绘制步骤列表"></div>
+			</aside>
+		</section>
+
+		<section class="legend-card" aria-label="SVG 语法速览">
+			<div class="legend-item">
+				<h4>&lt;path&gt; C 三次贝塞尔</h4>
+				<p><code>C x1 y1 x2 y2 x y</code> 以两个控制柄拟合发丝、脸颊与手指弧线，搭配 <code>L</code> 保持锐利直边，彻底消除多边形锯齿。</p>
+			</div>
+			<div class="legend-item">
+				<h4>共享边界 · 零缝隙</h4>
+				<p>提取唯一平面半边弧线并拟合一次，相邻色块直接复用正/反向曲线，再叠加 <code>0.6px</code> 同色描边屏蔽抗锯齿漏底。</p>
+			</div>
+			<div class="legend-item">
+				<h4>&lt;linearGradient&gt; 折面光影</h4>
+				<p>用于左侧发饰凹陷三角折角（暗青/亮青双面）、百褶裙高光与暗部阴影及左肘银灰折边，立体层次贴近原图。</p>
+			</div>
+			<div class="legend-item">
+				<h4>fill-rule="evenodd" 镂空</h4>
+				<p>同一 <code>d</code> 中写入外框与内孔闭合子路径，奇偶填充规则自动挖空内部（如左臂「01」印记中的数字 <code>0</code>）。</p>
+			</div>
+		</section>
+
+		<footer class="footer-note">
+			<span>Ichinose Miku · SVG v3 Planar Bezier Reconstruction of <code>image_mk.jpg</code></span>
+			<span>MAE 误差 3.35 / 255 · 95.27% 像素差值 &lt; 20 · <a href="../index.html#/home">返回站点主页 ↗</a></span>
+		</footer>
+	</div>
+
+	<script>
+	(function () {
+		'use strict';
+
+		var DATA = {"width":1024,"height":1536,"palette":{"bg":"#1F0F14","cyan":"#77C7BF","charcoal":"#41343B","shirt_gray":"#AAA1A6","light_gray":"#C8C3C4","skin":"#FCEAE3","pink":"#ED3E7E","casing":"#2D1E24","charcoal_dk":"#382930","charcoal_hi":"#4D444B","teal_shadow":"#527E7D","silver_wedge":"#B8B4B6"},"defs":[{"id":"grad-ribbon-fold-dark","tag":"linearGradient","attrs":{"x1":"15%","y1":"0%","x2":"35%","y2":"100%"},"stops":[{"offset":"0%","stop-color":"#88B4B5"},{"offset":"45%","stop-color":"#4B8283"},{"offset":"100%","stop-color":"#496163"}]},{"id":"grad-ribbon-fold-lit","tag":"linearGradient","attrs":{"x1":"68%","y1":"0%","x2":"22%","y2":"100%"},"stops":[{"offset":"0%","stop-color":"#A4D0CB"},{"offset":"55%","stop-color":"#78C2BB"},{"offset":"100%","stop-color":"#67ABA5"}]},{"id":"grad-skirt-dk","tag":"linearGradient","attrs":{"x1":"10%","y1":"0%","x2":"90%","y2":"100%"},"stops":[{"offset":"0%","stop-color":"#35262D"},{"offset":"100%","stop-color":"#3E2F36"}]},{"id":"grad-skirt-hi","tag":"linearGradient","attrs":{"x1":"0%","y1":"0%","x2":"100%","y2":"100%"},"stops":[{"offset":"0%","stop-color":"#524950"},{"offset":"100%","stop-color":"#453D43"}]},{"id":"grad-elbow-silver","tag":"linearGradient","attrs":{"x1":"50%","y1":"0%","x2":"50%","y2":"100%"},"stops":[{"offset":"0%","stop-color":"#D2CDCF"},{"offset":"60%","stop-color":"#A7A1A4"},{"offset":"100%","stop-color":"#4C4649"}]}],"steps":[{"index":1,"id":"step-01","group":"base","groupTitle":"01 · 画布底色与底层耳机","groupTitleEn":"01 · Canvas & Headset Base","title":"深酒黑画布背景","titleEn":"Background Canvas","tag":"rect","attrs":{"x":"0","y":"0","width":"1024","height":"1536","fill":"#1F0F14"},"color":"#1F0F14","colorName":"深酒黑底色","note":"先铺满 1024×1536 的深酒黑画布（#1F0F14）。所有色块均基于共享拓扑边界生成，相邻边缘共用完全相同的三次贝塞尔控制点，彻底消除拼接缝隙。","vertexCount":4,"commands":["x","y","width","height"],"bbox":[0,0,1024,1536],"gradientId":null},{"index":2,"id":"step-02","group":"base","groupTitle":"01 · 画布底色与底层耳机","groupTitleEn":"01 · Canvas & Headset Base","title":"右耳耳机深梅紫机身","titleEn":"Headphone Casing","tag":"polygon","attrs":{"points":"685,342 749,353 749,451 688,458","fill":"#2D1E24"},"color":"#2D1E24","colorName":"深梅耳机壳","note":"垫入头发层下方的深梅紫耳机外壳（#2D1E24），随后前方的青色发丝弧线会自然遮住其左侧边缘。","vertexCount":4,"commands":["points"],"bbox":[685,342,749,458],"gradientId":null},{"index":3,"id":"step-03","group":"base","groupTitle":"01 · 画布底色与底层耳机","groupTitleEn":"01 · Canvas & Headset Base","title":"右耳耳机 · 左玫红灯条（发丝后方）","titleEn":"Headset Bar Left","tag":"polygon","attrs":{"points":"692.5,360 710.5,360 710.5,440 694,440","fill":"#ED3E7E"},"color":"#ED3E7E","colorName":"玫红高光","note":"先画耳机左侧玫红灯条，再被上层刘海发梢自然裁切出前后的真实遮挡关系（包括左下角露出的极小粉光！）。","vertexCount":4,"commands":["points"],"bbox":[692.5,360,710.5,440],"gradientId":null},{"index":4,"id":"step-04","group":"base","groupTitle":"01 · 画布底色与底层耳机","groupTitleEn":"01 · Canvas & Headset Base","title":"右耳耳机 · 右玫红灯条","titleEn":"Headset Bar Right","tag":"rect","attrs":{"x":"720","y":"361","width":"16","height":"78.5","fill":"#ED3E7E"},"color":"#ED3E7E","colorName":"玫红高光","note":"用简洁的 <rect> 绘出耳机右侧平行玫红灯条。","vertexCount":4,"commands":["x","y","width","height"],"bbox":[720,361,736,439.5],"gradientId":null},{"index":5,"id":"step-05","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"右侧双马尾与飘发主体（贝塞尔曲线）","titleEn":"Right Twintail Silhouette","tag":"path","attrs":{"d":"M808 88 L817 87 C822.1 86.4 826.7 85.6 832 85.9 C839.5 90.3 843.3 98.8 848.7 105.3 L859.7 120.3 L860.4 122.7 C868.1 133.3 875.8 144.1 882.3 155.7 L884.5 158.4 L887.4 164.7 C892.7 171.7 897.2 179.8 901.6 187.4 C912.4 205.8 922.2 225 931.6 244.4 L952.6 292.4 L963.2 321.8 L986.6 359.4 C990 365.1 993.5 370.9 996.3 376.7 L1007.6 394.4 L1011.4 402.7 L1012.9 404 C1015.6 408.8 1020 419.3 1024 422 L1024 458 L1012.6 443.4 L1005.7 435.3 L996.2 422.8 L990.7 417.3 C987.1 413.1 981.8 404.7 976.9 402.9 L985 440 L994.7 486.1 L1003.7 540.1 L1007.9 573 L1016.6 588.4 C1018.9 592.3 1020.3 597.5 1024 600 L1024 651 C1019.7 646.2 1018.3 638.3 1015.5 632.4 L1011.3 623.7 C1009.7 620.2 1008.9 616.3 1005.8 613.8 L1008.7 643.1 L1009 655 C1010.9 666.8 1010.8 679 1011 691 L1011.7 694.1 L1011.7 738.9 C1011 745.5 1011.4 752.3 1010.7 758.9 L1006.7 796.9 L1002.7 820.9 C1002 825.7 999.9 830 1000 835 L1008.2 826.2 C1012.1 821.4 1019.2 811 1024 808 L1024 994 C1020.2 998 1015.9 1010.8 1013.5 1016.6 L994.5 1055.6 L965.5 1108.6 L946.5 1140.6 L928.2 1169.2 C925 1173.1 921.5 1177.5 919.9 1182.1 C925.2 1179 929.3 1175.5 934.3 1172.2 L943.2 1166.2 L952.3 1158.3 L962.2 1151.1 L978.3 1137.2 L991.3 1126.2 C995.8 1122.9 1000.7 1118.6 1004 1114 C1008.1 1104 1011.5 1092.7 1014 1082 L1017.7 1069.9 L1022.8 1050 L1024 1049 L1024 1145 L938.3 1196.2 L908 1215 L912 1230 L923.2 1262.8 C933.3 1287.7 944.3 1312.8 956.2 1336.8 L963.6 1349.4 C969.6 1359.8 975.4 1370.2 981.6 1380.4 L995.3 1401.7 L1003.3 1412.7 L1009.6 1420.4 C1012.4 1424.7 1020 1434.5 1024 1437 L1024 1536 L820 1536 L818.1 1508 L818 1481 L818.7 1477.9 L819.1 1459 L823.7 1420.9 L826 1402 L830.9 1377 L833.7 1366.9 L837.9 1348 L839.7 1342.9 L845.5 1322.6 L852.1 1301.2 L857.2 1287.2 C865 1269.9 871.5 1251.8 881 1235 C877.1 1236.1 874.4 1239.5 871.1 1242.1 L858.3 1252.2 L851.2 1259.2 C844.5 1264.4 837.7 1271 832.2 1277.2 L823.3 1285.3 L814.1 1296.1 L793.8 1317.8 L786.1 1328.1 C779 1337.1 771.4 1345.7 765.2 1355.3 L747.2 1383.3 C744.1 1387.9 742.6 1393.1 737.8 1396.2 L734.1 1375 L733.8 1365.1 C732.3 1354.5 732 1343.8 732 1333 L732.1 1321 L734 1296 C734.7 1291.8 734.3 1287.3 735.1 1283 L735.9 1281 L735 1279.9 C731.1 1284.4 728.4 1290.1 725.5 1295.6 L714.5 1316.6 C709.4 1326.6 701.8 1339.7 699.2 1350.2 L699.7 1356 C699.8 1366.9 700.2 1377.4 701.7 1388.1 L704 1407 C708.4 1431.9 717 1456.5 727.2 1479.7 C733 1492.8 740.1 1505.3 747.6 1517.4 L751.5 1524.7 C754.3 1528.2 757.5 1531.8 759 1536 L631 1536 C630.3 1530.2 631 1524.6 631.7 1518.9 L633 1500 L634.9 1489.1 L609.6 1497.5 L586.2 1505.2 L543.6 1521.5 L525.3 1528.3 L523.6 1529.5 C518.7 1531.5 512.9 1532.4 509 1536 L429 1536 C427.8 1533.6 427.9 1531.6 427.9 1528.9 L464.9 1521.7 L489 1515.8 L492 1517.2 L494.2 1517.2 C496.4 1508.3 493.2 1499.1 494 1490 L506 1484 C510.3 1484 512.6 1482.9 516 1481 L529 1476 C532.8 1474.6 540 1471.1 543.8 1471.8 C545.8 1469 546.9 1469.7 550 1468 C553.4 1466.8 557.3 1465.6 560 1464 C565.7 1463.3 571.6 1460.4 576.9 1458.1 C581.9 1461.7 586.4 1467.3 592.2 1469.2 C591.4 1465.3 588.3 1462.3 586.3 1458.7 L579.3 1444.7 L561.6 1408.4 C556.9 1399.3 552.5 1389.7 549 1380 C549.3 1379 549.8 1379.6 549 1377 L562 1372 L565.7 1371.7 L578 1366.1 L581 1365.9 L585.3 1363.3 L592 1362 L595.3 1360.3 L598 1359.9 C601.7 1359.3 603.4 1357 608 1357 L610 1360 C611.2 1362.7 611.3 1365.9 612 1369 C613.5 1376.3 614.7 1383.6 616 1391 L621.7 1418.1 L622 1423 L624 1433 L626.6 1442.1 L626.8 1447 L627.7 1449.1 L627.7 1452.1 L629 1453 C628.5 1456.4 629.6 1458.6 630 1462 C630 1470.3 633.9 1477.7 634.1 1485.9 L638.5 1471.7 L638 1470 C638 1468.3 640.6 1459.7 641.7 1458.3 L641 1456 C642 1454 642.3 1455.1 641.3 1452.3 L644.8 1446.8 L644 1445 L645.8 1443.8 C645.3 1442.3 647.2 1432.5 648.4 1431.3 L649.7 1431.7 C649.6 1428.6 649.3 1425.3 651.6 1423 C651.3 1420 652.7 1415.9 654.7 1413.7 C653.7 1410.8 656.3 1408 656.9 1405 L657.5 1401.4 L659.6 1398.7 L659.4 1397.3 C660.1 1395 660.3 1395.3 660.3 1393 C660.4 1391.5 667.4 1376.1 668.6 1375 C667.6 1370.1 674.8 1351.5 676.2 1345.1 L678 1341 C679.5 1332.6 684.2 1319.7 687.8 1311.8 L692.5 1296.4 L702.7 1271.7 L706.5 1260.4 L716.5 1236.4 L719.6 1231.7 L723.4 1221.4 L731.7 1204.7 C732.9 1202.2 733.6 1199.4 735.6 1197.6 L735.4 1196.3 C736.5 1192.9 738.7 1188.6 741.7 1186.7 C741 1183.3 743.4 1180 745.5 1177.5 L747.4 1172.4 L749.5 1170.5 L750.3 1167.3 L751.7 1167.7 C751.1 1164.7 752.6 1162.7 754.5 1160.6 L755.4 1157.4 L759.7 1150.7 C764 1142.6 769.7 1130.3 775.6 1123.6 L776.3 1121.3 C779.8 1115.6 782.9 1109.2 787.8 1104.8 L788 1102 C792.9 1098.2 801.3 1083.3 805.2 1077.3 L830.2 1041.2 C833.8 1035.8 838.7 1031.1 841.1 1024.9 L809 1034.9 L802.6 1037.5 L782.7 1044.5 L781.3 1044.3 L779.7 1045.6 L778.3 1045.3 L771.6 1048.5 L762 1052 L744.6 1059.4 L736.2 1062.2 C727.4 1067.1 717.4 1070.6 708.2 1075.1 L693.6 1083.5 L691 1083.8 L689.5 1085.5 L686.2 1086.2 L680.5 1090.4 C676.5 1092.8 672.3 1093.8 669 1097 C663.4 1098.6 657.6 1102.4 653.2 1106.2 L645.2 1111.2 L619.2 1131.2 C614.9 1134.5 606.8 1139.8 604 1144 L602 1146 C597.8 1148.5 594.9 1152 591.2 1155.1 C585.2 1160.1 580 1165.9 574.2 1171.2 C569.3 1175.8 565.5 1180 561.1 1185.2 L552.9 1192.8 L551.2 1196.2 L546.8 1199.8 L545.2 1203.2 L542.3 1205.3 L540.1 1209.2 L533 1217 L530 1217 C531 1214.9 533 1213.4 533.7 1211.8 L534.7 1208.7 L542.7 1199.7 L544.2 1194.3 L557.2 1178.3 L559.7 1173.7 L563.9 1170.9 C565.1 1167.3 565.8 1165.4 568.9 1162.9 L569 1160 L570.8 1160.8 C576.5 1153.8 582.2 1147.1 588.7 1140.7 L595.6 1134.7 L595.8 1130.8 L599.7 1130.6 L615.7 1115.7 L652.3 1085.2 C656.9 1082 663.8 1077.4 667 1073 C672 1070.7 675.7 1066.2 680.4 1063.4 C690.6 1057.1 699.2 1048.4 709.7 1042.7 L713.4 1039.5 L737.4 1023.4 L744.5 1019.5 C749.2 1015.3 755 1011.7 760.7 1008.7 L763.4 1006.4 L773.7 1000.7 L779.4 996.4 L787 992 C792 990.3 795.9 987.1 800.3 984.3 L817.3 974.2 C823 970.4 829.4 966.1 835.6 963.5 L859.3 948.2 L872.9 939.9 C874.7 933.1 874 925.1 874.1 918 L874.8 915 C875.8 906.7 875.1 897.1 874.1 889 L873.7 871.1 L872.1 861 L871.7 851.1 L862.8 801.1 L849.8 753.2 C847.5 752.2 846.2 750.5 844.2 748.8 L831.3 738.8 L826.2 733.8 C807.4 718.8 789.8 701.5 773.7 683.3 L760.2 665.7 C758.5 662.8 756.6 659 754 657 C752.4 654.4 752.1 650.9 752 648 C753.4 644.9 753.2 641.6 754 638 L756.9 623 L766.9 578 C778 534.5 786.5 490.7 791.7 445.9 L791.9 432 L792.8 393 L792.1 389 L790.7 356.1 L788.1 332 L787.7 321.1 C786.6 312.8 785.6 304.6 785.6 296 C785.7 287.2 786.7 278.5 787.6 269.9 L788.8 241 C789 228.3 789.3 215.5 790.7 202.9 L790.7 194.9 L792 194 C798.6 198.8 803.4 206.3 808.7 212.3 L819.7 224.4 C822.2 228.1 825.7 232.7 829.3 235.3 C827.7 230.8 824.7 226.9 822.3 222.7 L803.6 193.4 L799.3 187.7 C795.8 181.2 784.6 165.2 779 160.9 C768.8 163.4 760.3 168.4 750.6 172.5 L748.2 173.2 C744.6 175.4 742.3 176.8 737.9 177.1 L741.7 162.9 L749.9 127 C750.7 123.9 751.7 121.4 752.1 118.1 C756.6 116.2 760.2 112.9 764.3 110.2 L780.3 100.2 L796 92.9 C800.2 91.7 804.4 90.5 808 88 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"全图面积最大的动态轮廓，用共享拓扑提取的平滑三次贝塞尔曲线（C）与直线（L）交替构建，发丝弧度顺滑无锯齿。","vertexCount":333,"commands":["M","L","C","Z"],"bbox":[427.9,85.9,1024.0,1536.0],"gradientId":null},{"index":6,"id":"step-06","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"右侧马尾 · 上段裂隙切口","titleEn":"Right Twintail Slit 1","tag":"path","attrs":{"d":"M836.8 246.8 L867.6 302.4 L893.6 353.4 L894.4 356.8 L895.6 357.5 L905.3 378.7 L909.6 386.4 L926.2 423.8 L945.3 463.7 L969 507 L970.1 506.1 L969.9 499 L968 474 C967.3 455.5 965 437.1 962.1 419 L961.8 412 L956.8 379.2 L939.1 359.8 L922.7 343.3 L872.7 288.3 L848.8 260.2 C845.1 256 842 248.9 836.8 246.8 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"用底色 #1F0F14 雕刻出上段锐利楔形暗缝，拉开马尾层次。","vertexCount":22,"commands":["M","L","C","Z"],"bbox":[836.8,246.8,970.1,507.0],"gradientId":null},{"index":7,"id":"step-07","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"右侧马尾 · 中段飞束切口","titleEn":"Right Twintail Slit 2","tag":"path","attrs":{"d":"M805 436 L803.8 436.9 L804.8 461 C805 473.7 806 486.6 807.7 499.1 L808 511 L810.7 531.1 L812 547 L818 591 L827 639 L830.8 653.1 L837 680 L838.8 685.1 L841.1 693.8 C843.2 697.6 856.6 704.4 860.5 708.6 L865.2 710.8 L880.6 720.4 L894.3 728.7 L911.7 737.4 L936 749 C935.3 744.7 932.4 741.5 930.3 737.7 L917.3 713.7 L908.6 696.4 L903.3 687.7 L884.3 649.7 L870.6 619.4 C860.8 598.2 851.2 577.2 842.3 555.7 L837.5 542.4 C831.6 529.1 825.2 514.2 821.8 500.1 L817 487 L808 453 L805 436 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"顺着重力弧线切开中段负空间，形成飘逸发束。","vertexCount":32,"commands":["M","L","C","Z"],"bbox":[803.8,436.0,936.0,749.0],"gradientId":null},{"index":8,"id":"step-08","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"右侧马尾 · 下段分叉切口","titleEn":"Right Twintail Slit 3","tag":"path","attrs":{"d":"M863.9 765.9 L868.2 777.8 C870.8 784 873.6 790.4 875 797 L882.8 821.1 L886.8 836.1 C890.1 853.1 894.4 869.8 896.7 887.1 C898.3 898.9 896.7 911 898.2 922.8 L908.2 916.2 C923.1 904.5 939.1 894 952.7 880.7 L955.2 879.2 L961.3 873.2 C965.9 869.9 973.8 863.1 976.8 858.8 L975.8 853.1 C974.6 847.4 972.6 840.9 970.1 835.9 C967.1 832.6 962.1 831.2 958.3 828.7 L935.3 814.8 L916.3 802.7 L889.3 783.8 L871.3 770.7 C868.5 768.9 867.2 767 863.9 765.9 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"底部尖锐负空间把主马尾劈分成锋利剪影。","vertexCount":21,"commands":["M","L","C","Z"],"bbox":[863.9,765.9,976.8,922.8],"gradientId":null},{"index":9,"id":"step-09","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"发冠、刘海与左马尾主体","titleEn":"Hair Crown & Left Twintail","tag":"path","attrs":{"d":"M368 131 L376 126 C390.8 117.2 407.3 113.3 422.9 106.9 L422.1 105.9 L408 106.7 L404.3 106.2 L390.7 111.3 L391.1 109.2 C393.8 104.5 403.1 99.7 407.2 96.2 C420.3 85 438.5 75.3 454.6 68.5 L479 58.9 C486.9 56.9 495 56.3 503 54.9 L519 49.9 L545 45.1 L569 44.6 C605 44.6 634.9 52.7 666.7 69.4 C674.5 73.6 681.7 79.1 689 84 C688.2 94.1 684.4 103.3 681.9 113 L677.7 131.9 L672.8 149 L667.6 171.7 L665.1 174.9 L645.2 161.8 L639.3 158.8 L617.8 145.8 L647.1 174.9 L665.7 197.3 L676.6 211.4 L681.5 219.7 C688.2 228.8 694.8 238.4 700.6 248.4 C707.7 260.9 712.6 274.5 718.3 287.7 L725.8 309.1 L730.8 330.1 L730.9 335.1 L732 335.9 C735.7 331.3 736.2 324.9 738.8 319.8 L745.9 319.7 L761.1 315.9 L760.8 320.9 C759.8 326.2 756.2 330.6 756.1 335.9 L763.9 326.9 C768.2 328.8 768.6 332.7 772.1 335.1 L773.9 324 L780.8 301.8 L782.4 302.7 L783.2 308.8 C785.7 314.8 785.2 329.6 784 336 L782.7 348.9 L780.9 356 L779.7 363.9 L777.9 369 C775.2 380.4 771.5 391.6 766.2 402.3 C763.2 408.2 757.8 423.2 753 426.8 L751.8 426.1 L751.9 404 L752 346 C745.8 342.7 738.6 342.8 731.9 340.9 L731.2 347.2 C728.3 345.2 728.1 342.9 726 340 C723.5 338.4 720.4 337.3 718 336 C717.5 333.8 716.6 328.3 717.8 325.2 L703.6 304.4 L694.7 294.3 C686.7 285.1 677.9 276.4 669.2 267.8 L660.4 259.7 L652.2 251.9 L628.9 233.9 C630.3 238.4 634.2 242.3 636.6 246.4 L638.4 250.7 L644.6 259.4 C653.5 274.4 661.2 290.4 668.6 306.4 L673.3 319.7 C677.8 329.4 681.8 340.5 684 351 L686.8 359.1 C687.8 364.1 689.7 375.3 692 379 C692 385.1 692.9 390.3 694 396 L695.2 415 L695.9 417 L695.1 419 L694 441 C693.6 446.3 692.1 455.3 688.7 459.3 C687.4 455.9 688.2 452.6 687.7 449.1 L686.8 443 L684.9 438 L683.8 428.1 C682.7 422.8 678 408.6 674.8 404.8 C674.5 415.3 674 425.6 672.7 435.9 L668.7 456.9 L666.9 462 L661.7 482.7 C659 487.5 657.6 492.6 655.5 497.6 C649.9 511.1 641.7 523.4 635 536 C630.5 538.9 626.9 546 623.2 550.2 C616.9 557.4 610 563.8 603 570 C601.2 572 599.3 572.3 597.8 574.8 L595 574 L597.6 569.7 L600 561 L603.6 551.6 L606 541 C607 536.8 608.8 533.5 609 529 L612.7 505 L612 503 C615 495.4 613.9 486.1 614 478 C616.4 474.8 616.9 470 617.9 466 L623.7 444.9 L625.6 435.9 L626 430 L629.7 415.7 L629 414.9 L622.5 428.6 L605.2 457.2 L599.2 465.2 L593.3 471.3 L592.2 474.2 L590.3 475.3 C588.1 477.6 585.1 481.2 584 484 L579.3 486.2 L576.7 488.7 L575.8 488.2 L574.9 487.1 L580.6 474.7 L588.6 448.7 C589.3 447.1 588.8 446 589.8 443.8 L589 442 C590.7 437.7 592 431.8 592.7 426.9 L592.9 422 C596.8 402.6 596.6 382 595.9 362 C595.7 353.9 595.3 345.9 594.1 338 L594 334 L592.9 332.9 C592.5 354.4 591.7 376.3 586.9 397 L586.7 400.9 L583 418 L581 418.2 L573.7 413.4 C565.4 409.1 558.3 402.9 551.2 396.8 C532.4 380.7 516.3 361.4 503.5 340.4 L490.3 319.7 L481.3 301.7 C479.1 296.9 478.1 290.8 474.8 286.8 L480 309 L481.8 314.1 L486.8 331.1 C487.9 336 489.5 340.9 491.6 345.4 L496.3 359.8 C502.9 374.7 508.1 389.9 515.6 404.4 L526.3 424.7 L529.6 429.4 C531.8 433.1 534.7 439.6 538 442 L544.7 452.3 L549 457 L549.2 460.2 C545.3 461.7 541.9 460.7 538 460 L521 457.9 L510 455 L479.3 440.8 L460.3 428.8 C457.8 427.1 456.7 425 453.9 423.9 L465.7 442.3 L470 447 C471.8 452.9 480.3 459.2 481.1 465.1 C477.1 465 474.1 463.7 471 462 L457.3 451.8 L442.3 438.8 L429.7 426.3 L428.2 423.8 C419.4 416 412.3 405.6 404.7 396.3 L397.6 385.4 L395.3 382.7 C388.6 370.7 380.2 359.3 374.3 346.7 L368.3 332.7 L367.8 330.1 C367.2 327.5 363.3 318.6 361.8 316.8 C362 319.9 363.3 322.1 363.8 325 L367.3 340.7 L370 349 L371.8 353.1 C373.5 361.6 377 370.4 380.6 378.4 L390.3 402.7 L396.6 414.4 L398.4 419.7 L411.6 442.4 C417.7 452.8 424 462.9 432.2 471.8 L434.8 476.2 L440 481 C443 483.2 448 488.8 449.1 492.1 C445.2 493.5 432.2 492.1 428 491 L416.1 487.9 L412.7 486.4 C402.4 482.2 392.6 477.9 383.3 471.8 L367.7 459.3 C364.7 456.3 363 452.5 358.9 450.9 L363.2 462.8 L376.2 490.8 L386.3 505.7 L390.8 510.3 L391.1 512.1 C362.8 503.2 342.9 474.7 331.2 448.8 L323.3 427.7 L318.1 409 L316.1 396 L314.9 394.9 C314.4 405 313.5 415 314.7 425.1 L315 440 L319 468 L313.9 479 L309.9 489 C307.9 496.1 305.3 502.8 304 510 C302.6 517.5 303.5 526.7 305 534 L310.2 547.1 L309.3 548.3 L308.4 548.9 C304.3 547.7 301.1 542.8 298.1 539.9 C289.3 531.1 284 519.1 281.7 507.1 L279.9 498.1 C271.4 493.4 263.6 488.9 256.2 482.8 L248.7 477.3 C241.5 470.2 232.8 450.8 231 441 L229.1 419 C229.1 416.6 230.1 417.5 229 414.9 C227.5 417.6 228.2 417.8 227.7 420.9 L225.9 427 L222.7 446.9 L209.7 506.9 L205.9 521 L200.7 544.9 L195.9 562 L195.7 567.9 L193.9 573 L186.9 603 L169.9 676 L153.9 751 C151.7 760.8 150.9 773.9 147 783 L147.6 788 C146.2 790 143 801.9 142.7 804.9 L136.2 824.3 L136.5 825.7 C134.9 829.6 133.4 832.9 133.7 837 L131.9 839 C132.8 841.7 130.3 847 129.7 849.9 L123.6 874.9 C123.2 878.5 120.5 881 121.7 884.7 L120.1 886.2 L120.5 887.6 L118.4 895.6 L116.9 899.1 L117.5 900.6 C116.2 903.3 116.6 902.5 116.7 905 L114.8 909 L114.6 912.9 L110.7 927.9 L110.6 930.9 L107 946 L30.2 1062.2 L10.2 1093.3 L1.6 1107.6 L0 1108 L0 969 C4.5 965.7 13.8 950.7 17.2 945.3 L38.2 915.2 L56.2 886.3 C69 866.8 81.9 844.6 92.5 823.6 L100.2 807.3 L110.5 787.6 L120.3 764.3 C123.4 758.6 125.4 752.2 128.2 746.3 C132.5 736.8 137.3 727.1 139.9 717 L144 706 L148.5 694.6 L156.9 669 L159.7 661.9 C160.8 655.9 163 649.3 165.5 643.6 L176 609 L182.1 587.9 C178.6 591.9 176.1 596.8 173.5 601.6 L164.5 616.6 L141.2 651.3 L122.2 679.2 L71.2 749.2 L48.2 779.3 L37.2 795.2 L33.3 799.3 L19.2 820.2 L2 844 L0 845 L0 525 C2.3 523 3.5 519.9 5.2 517.3 L15.2 501.3 L47.3 454.3 L99.2 382.3 L123.6 350.7 L144.2 298.3 L160.2 262.3 L173.8 234.9 L191.6 202.7 C193.4 198.4 196.3 194.8 198.6 190.6 L210.2 172.2 L223.2 153.2 L226.3 149.2 C230.5 146 246.9 147.5 252.1 148.9 C250.5 157 245.7 164.8 242.2 172.3 L236.2 186.3 L226.5 209.6 L225.2 211.2 L219.5 225.6 L210.5 246.6 L207.3 252.3 L207.6 253.7 L206 257 C207.9 259.7 209.5 261.8 210.4 265 C209.4 270.9 204.5 274.5 201.2 279.3 L183.2 302.2 L175.2 311.3 L120.1 378.1 L110.2 389.2 L108.3 390.3 L100.1 401.2 L96.2 405.3 L75.1 431.2 C72.4 435.1 67.2 443.2 63.2 445.2 C64 447.9 59.8 450.9 58.2 453.3 L47.2 469.2 C44.9 472 41.6 475.3 41 479 L40.7 484.9 L37 513 L36.7 522.9 C34.4 542.8 33.8 562.7 33.7 583 L33.9 611.1 C50.3 589.6 65.6 567.2 80.3 544.3 L91.6 527.6 L100.2 513.3 L104.5 506.6 C107.4 499.7 112 493.4 115.5 486.6 L131.2 457.3 L164.5 396.6 L191.5 345.6 L196.2 335.3 L203.5 322.6 L213.6 302.7 C215.6 298 217.7 293.4 221.2 289.8 C223.4 296.7 221.9 303.9 223 311 L224.7 326.1 L225 339 C225.7 343.6 225.3 348.4 226 353 L228.7 377.1 C229.5 382.8 229.3 388.6 230.9 394.1 L232 393 L234 381 L242 348 L251.2 319.3 C253.6 314 256.5 307.8 257 302 C259.9 299.5 265.3 282.7 267 278 C289.9 225.6 318 162.7 368 131 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"绘制整头招牌青绿色发冠与刘海曲线，右缘发梢精准覆盖于耳机外壳与左玫红灯条之上，完美还原前后遮挡层级。","vertexCount":355,"commands":["M","L","C","Z"],"bbox":[0.0,44.6,785.0,1108.0],"gradientId":null},{"index":10,"id":"step-10","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"发顶 · 分缝负空间","titleEn":"Crown Parting Cut","tag":"path","attrs":{"d":"M466.2 75.8 C458.3 78.2 443.2 92.4 439.9 100.1 L464 97 C484.4 96.5 504.1 98.7 524 102.1 L546.7 108.3 C552.4 110.7 558.3 113.4 564.2 114.2 C560.8 110.2 554.9 108.4 550.3 105.7 C534.3 96.1 516.1 88.7 498 84.8 L487 82 L480.1 81.7 L476 81 C469 82 463.5 86.6 456.8 88.2 C458.1 82.9 463 80.1 466.2 75.8 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"贴合发顶弧度的细长弯月形暗缝。","vertexCount":14,"commands":["M","L","C","Z"],"bbox":[439.9,75.8,564.2,114.2],"gradientId":null},{"index":11,"id":"step-11","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左鬓 · 发束镂空","titleEn":"Left Bang Cut","tag":"path","attrs":{"d":"M422.9 113.1 C411.9 115.9 386.8 131 380.2 140.3 C375.3 147.2 370.9 159.8 368.9 168 L367.5 173.6 C364.6 180.6 362.8 189.5 361.7 196.9 L360 203 L358.7 213.9 C357.6 221.5 356 229.3 356 237 C358.9 233.3 358.8 227.7 360 223 C362.2 214 366 205.2 369.5 196.6 L372.2 189.2 L384.2 166.3 L400.2 141.3 L422.9 113.1 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"在左发结下方挖出窄角空隙，区分左马尾与侧发。","vertexCount":15,"commands":["M","L","C","Z"],"bbox":[356.0,113.1,422.9,237.0],"gradientId":null},{"index":12,"id":"step-12","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"发冠右侧 · 层次暗缝","titleEn":"Right Crown Cut","tag":"path","attrs":{"d":"M470.9 124.9 C474.4 129.7 482.3 133.9 487.2 137.9 C497 145.9 505.7 155.4 514.2 164.8 L520.7 173.3 L526.6 180.4 L539.6 198.4 L561.6 234.4 L580.6 273.4 C583.3 279.5 584.8 286.5 588 292.2 L588.9 291 L587 280 L583.8 260.1 L580.9 249 L575 226 C573.7 219.3 571.9 211.4 568.7 205.3 L565.8 202.3 L556.2 189.8 L547.7 181.3 C534.3 166.5 519.2 153.3 502.3 142.8 C492.1 136.4 482 129.2 470.9 124.9 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"顺着斜刘海切开的三角形负空间暗缝。","vertexCount":21,"commands":["M","L","C","Z"],"bbox":[470.9,124.9,588.9,292.2],"gradientId":null},{"index":13,"id":"step-13","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左侧刘海 · 纵长裂隙","titleEn":"Left Side Lock Cut","tag":"path","attrs":{"d":"M294.1 320.9 C288 327.7 283.8 337.3 279.5 345.6 L264.2 376.3 L255.5 399.6 C252.8 405.9 250.6 413.2 249.7 419.9 L247 432 L246.9 456 L250.6 462.4 C257 473.5 267.6 482.7 278.1 490.1 C280 485.4 278.7 479 278.9 474 L282 446 L287.8 420 L287.1 413 L287 369 L291.1 337 C292.2 331.6 293.6 326.4 294.1 320.9 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"纵向弧刃把左侧长刘海与耳侧发束清晰劈开。","vertexCount":17,"commands":["M","L","C","Z"],"bbox":[246.9,320.9,294.1,490.1],"gradientId":null},{"index":14,"id":"step-14","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"最左侧飘散马尾尖束","titleEn":"Far-Left Twintail Lock","tag":"path","attrs":{"d":"M0 1208 C2.1 1206.2 2.7 1203.7 4.2 1201.3 C10.9 1190.7 16.3 1179.3 22.2 1168.3 C38.2 1138.1 52 1106.3 64.5 1074.6 L74.6 1047.6 C76.4 1043.2 76.9 1037.4 80 1034 L81.7 1035 C82.6 1037.3 84.7 1038.7 84 1041 L86 1042 C86.9 1044.7 88.4 1046.7 89.8 1049.2 C88.7 1051.9 92.1 1067 92.7 1071.1 L99.7 1123.1 L101 1139 L103.7 1160.1 L103.9 1167 L107 1199 L110.7 1227.1 L112 1244 L117.7 1282.1 L118 1288 L122.9 1324.1 C127.4 1323.3 129.6 1319.7 133.3 1317.2 C141.8 1311.5 149.3 1304.4 158 1299 L161 1298 L164 1300 L163 1302 C158.6 1304.8 155.9 1309.5 152 1313 C143.2 1321 135.1 1330.3 126.1 1338.1 L123.6 1339.6 L122.1 1342.1 L119.6 1343.6 L103.1 1361.1 L100.6 1362.6 L90.1 1374 C96.9 1380.2 104.8 1385.8 111.3 1392.7 L113.6 1393.5 L120.1 1398.9 C122.4 1401 124.5 1404 127.3 1405.8 L132.1 1408.9 L148.2 1422.8 L151.5 1424.5 C152.5 1425.5 152.8 1426.2 154 1427 C153.3 1431 151.3 1433 149.3 1436.3 L145.5 1444.6 L137.2 1459.3 C134.7 1463.9 131.7 1471.8 128 1475 C121.6 1473.3 119 1467.4 113.7 1464.3 L109.3 1461.8 L108.9 1460.1 L107 1461 L102.2 1460.8 L103.2 1457.1 L91.2 1445.8 C81 1437.9 71.5 1428.9 62.2 1419.8 L51.7 1410.3 C49.7 1408 47.8 1406 45 1404.7 L35.2 1415.2 L13.2 1437.1 L11.2 1438.2 L10.1 1440.2 L0 1449 L0 1208 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"左下角斜掠出画面的独立青绿发束，平衡构图重心。","vertexCount":63,"commands":["M","L","C","Z"],"bbox":[0.0,1034.0,164.0,1475.0],"gradientId":null},{"index":15,"id":"step-15","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左马尾 · 内嵌缝隙","titleEn":"Left Lock Slit","tag":"path","attrs":{"d":"M101 1238 C99.6 1256.3 94.3 1274.1 91.7 1291.9 L88.9 1301 L84.5 1318.6 L80.9 1329 L79.5 1334.6 L71.5 1357.6 C69.3 1363.7 65.6 1369.8 64.8 1376.2 C69.4 1374.2 73 1369.2 76.7 1365.7 L107.9 1337.9 L107.8 1313 L107.1 1309 C106.9 1303 106.9 1296.9 106.1 1291 L105.7 1277.1 L104.1 1266 L103.8 1255 L102.1 1243 L102 1239 L101 1238 Z","fill":"#1F0F14","stroke":"#1F0F14","stroke-width":"0.55","stroke-linejoin":"round"},"color":"#1F0F14","colorName":"深酒黑底色","note":"锐角负空间劈分左侧发束明暗。","vertexCount":20,"commands":["M","L","C","Z"],"bbox":[64.8,1238.0,107.9,1376.2],"gradientId":null},{"index":16,"id":"step-16","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左发饰内侧碎发尖","titleEn":"Left Ribbon Hair Peek","tag":"path","attrs":{"d":"M306.8 164.8 C310.9 166.9 314.4 169.3 318.1 172 C315.8 177.5 309.6 181.3 306.2 186.3 L292.6 204.5 L290.7 205.3 C290.9 200.4 293.7 196.1 295.6 191.7 L306.8 164.8 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"左侧玫红发饰内框露出的几何碎发尖。","vertexCount":8,"commands":["M","L","C","Z"],"bbox":[290.7,164.8,318.1,205.3],"gradientId":null},{"index":17,"id":"step-17","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左脸颊旁悬浮发梢","titleEn":"Floating Cheek Hair Tip","tag":"path","attrs":{"d":"M326 496.8 C328.9 500.8 330.2 506.1 332.2 510.7 L341.4 527.7 L353.8 544.3 C355.9 546.8 357.1 546.4 359 550 C355.4 552.4 351 555.2 347 556.4 C339 548.7 330 524 327.8 513.1 C326.9 508.4 323.8 502.8 324.7 497.9 L326 496.8 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"游离于主轮廓外的尖锐弧边发梢。","vertexCount":10,"commands":["M","L","C","Z"],"bbox":[324.7,496.8,359.0,556.4],"gradientId":null},{"index":18,"id":"step-18","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"左脸颊旁微细发丝","titleEn":"Fine Cheek Shard","tag":"path","attrs":{"d":"M390 541 C387 541.9 385.1 543.1 382 543 C380.9 539.8 377.2 525.7 377.8 522.9 L379 521.8 C380.6 523.2 382.3 524.9 382.9 527.1 L383.3 529.7 C385.4 533.7 388.5 536.7 390 541 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"点缀脸颊左侧负空间的纤细发尖。","vertexCount":8,"commands":["M","L","C","Z"],"bbox":[377.8,521.8,390.0,543.0],"gradientId":null},{"index":19,"id":"step-19","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"耳机下方小发尾","titleEn":"Under-Headset Flick","tag":"path","attrs":{"d":"M665.8 483.8 C669.2 484.5 672.2 486.2 675.3 487.7 C684.1 492.2 693.4 495.3 700.2 502.8 C703.1 505.9 707.4 516.5 709.2 520.8 C711.1 525.2 714.2 531.5 713.2 536.2 L711.2 535.9 L710.2 533.8 L701.2 524.8 L691.6 517.4 L688.7 512.3 L677.2 496.8 L665.8 483.8 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"耳机下方灵动翘起的短发尾。","vertexCount":13,"commands":["M","L","C","Z"],"bbox":[665.8,483.8,713.3,536.2],"gradientId":null},{"index":20,"id":"step-20","group":"hair","groupTitle":"02 · 双马尾、发冠与负空间曲线","groupTitleEn":"02 · Twintails & Hair","title":"耳机底部极小发尖","titleEn":"Tiny Headset Flick","tag":"path","attrs":{"d":"M729.1 458.9 L728.8 460.8 C726.1 465.4 709.2 477.5 704.3 480.2 C701.2 481.8 699.3 484.8 695.7 484.3 C696.6 481.9 697.5 481.2 699.2 479.2 C703.3 474.3 708.8 467 711.1 461.1 L729.1 458.9 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"紧贴耳机底缘的尖角碎发。","vertexCount":8,"commands":["M","L","C","Z"],"bbox":[695.7,458.9,729.1,484.3],"gradientId":null},{"index":21,"id":"step-21","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"左腿过膝袜高光角","titleEn":"Left Thighhigh Highlight","tag":"path","attrs":{"d":"M107 1461 L108.9 1460.1 L109.3 1461.8 L113.7 1464.3 C119 1467.4 121.6 1473.3 128 1475 C130 1479.6 136.1 1482.5 140.2 1485.8 L169 1508 L169.2 1512.8 L197 1534 L198 1536 L72 1536 L107 1461 Z","fill":"#C8C3C4","stroke":"#C8C3C4","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#C8C3C4","colorName":"浅银灰","note":"浅银灰（#C8C3C4）倾斜切面点出过膝长袜。","vertexCount":13,"commands":["M","L","C","Z"],"bbox":[72.0,1460.1,198.0,1536.0],"gradientId":null},{"index":22,"id":"step-22","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"左袜边 · 高光细棱","titleEn":"Leg Edge Highlight","tag":"polygon","attrs":{"points":"176,1520 185,1520 189,1536 179,1536","fill":"#D5CCCD"},"color":"#D5CCCD","colorName":"亮银高光","note":"补还原过膝袜右侧边缘一道极细的受光亮边。","vertexCount":4,"commands":["points"],"bbox":[176,1520,189,1536],"gradientId":null},{"index":23,"id":"step-23","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"左大腿肌肤露角","titleEn":"Lower Thigh Peek","tag":"path","attrs":{"d":"M245 1508 L247 1507.1 L273.7 1516.3 L281 1520 C283.9 1524 298 1532.1 303 1536 L237 1536 C237.4 1527.3 243.5 1517.1 245 1508 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"裙摆与长袜之间的暖象牙肤色三角。","vertexCount":8,"commands":["M","L","C","Z"],"bbox":[237.0,1507.1,303.0,1536.0],"gradientId":null},{"index":24,"id":"step-24","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 左侧外褶","titleEn":"Skirt Pleat Left","tag":"path","attrs":{"d":"M154 1427 C152.8 1426.2 152.5 1425.5 151.5 1424.5 L148.2 1422.8 L132.1 1408.9 L127.3 1405.8 C124.5 1404 122.4 1401 120.1 1398.9 L113.6 1393.5 L111.3 1392.7 C104.8 1385.8 96.9 1380.2 90.1 1374 L100.6 1362.6 L103.1 1361.1 L119.6 1343.6 L122.1 1342.1 L123.6 1339.6 L126.1 1338.1 C135.1 1330.3 143.2 1321 152 1313 C155.9 1309.5 158.6 1304.8 163 1302 L170.3 1325.7 L186.8 1371 L154 1427 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"炭灰紫（#41343B）锐角梯形裙褶。","vertexCount":21,"commands":["M","L","C","Z"],"bbox":[90.1,1302.0,186.8,1427.0],"gradientId":null},{"index":25,"id":"step-25","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 左中主体褶片","titleEn":"Skirt Pleats Main","tag":"path","attrs":{"d":"M184 1430 L184.9 1429 L190.8 1430.8 C193.9 1424.3 192.5 1416.1 191 1410 L185 1406 L195.9 1388.1 L204.1 1405.9 L260.9 1318.1 L273.3 1343.7 L306.7 1406.3 L323 1433 L315.1 1376.1 L396.9 1302.1 L416.1 1492.1 L411 1492 C407 1492.3 403.8 1490.9 399.9 1490.3 L383 1488 L376.9 1486.3 C371.4 1485.7 360.6 1485.5 356 1483 L350.9 1482.3 L343.9 1480.3 L334.8 1480.2 L323.9 1438.1 L316 1475 L314 1476 L239 1449.2 L211.9 1439.3 L209.8 1439.8 C206.9 1436.4 189.3 1433.1 184 1430 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"锐利直线与精确共享接缝构成左中主裙褶。","vertexCount":30,"commands":["M","L","C","Z"],"bbox":[184.0,1302.1,416.1,1492.1],"gradientId":null},{"index":26,"id":"step-26","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 左褶受光高光边","titleEn":"Skirt Left Edge Highlight","tag":"path","attrs":{"d":"M185 1406 L191 1410 C192.5 1416.1 193.9 1424.3 190.8 1430.8 L184.9 1429 L184 1430 L182 1429 L179.3 1425.7 L179.8 1424.2 L176.1 1422.9 C177.5 1421.2 177.9 1421.1 177 1419 L185 1406 Z","fill":"url(#grad-skirt-hi)","stroke":"#4D444B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#4D444B","colorName":"裙褶高光边","note":"还原原图左裙褶边缘一抹微妙的受光亮面（#524950→#453D43 渐变），增强布料折角立体感。","vertexCount":12,"commands":["M","L","C","Z"],"bbox":[176.1,1406.0,192.6,1430.8],"gradientId":"grad-skirt-hi"},{"index":27,"id":"step-27","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 中右折棱高光带","titleEn":"Skirt Mid-Right Edge Highlight","tag":"path","attrs":{"d":"M485 1403 L494 1397.8 L496 1399 L496 1408 L499.8 1433 L503 1451 L506 1472 C506 1475.8 507.7 1479 505.1 1481.9 L506 1484 L494 1490 L485 1403 Z","fill":"url(#grad-skirt-hi)","stroke":"#4D444B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#4D444B","colorName":"裙褶高光边","note":"原图右侧裙褶左缘存在一条 14px 宽的竖向受光折棱，这里以共享边界 + 线性渐变精确还原。","vertexCount":12,"commands":["M","L","C","Z"],"bbox":[485.0,1397.8,506.5,1490.0],"gradientId":"grad-skirt-hi"},{"index":28,"id":"step-28","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 最右褶受光高光边","titleEn":"Skirt Far-Right Highlight","tag":"path","attrs":{"d":"M629 1453 L632 1452 C632.9 1443.3 638.7 1448.1 640.9 1445.8 L641 1442 L644 1445 L644.8 1446.8 L641.3 1452.3 C642.3 1455.1 642 1454 641 1456 L638.4 1463.1 C637.6 1467.3 637.9 1471.1 635 1474.4 C631.2 1471.8 632.3 1466 630 1462 C629.6 1458.6 628.5 1456.4 629 1453 Z","fill":"url(#grad-skirt-hi)","stroke":"#4D444B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#4D444B","colorName":"裙褶高光边","note":"最右侧裙褶内缘的微妙浅炭灰高光切面。","vertexCount":13,"commands":["M","L","C","Z"],"bbox":[628.9,1442.0,644.8,1474.4],"gradientId":"grad-skirt-hi"},{"index":29,"id":"step-29","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"百褶裙 · 右褶暗部凹陷阴影","titleEn":"Skirt Recessed Shadow","tag":"path","attrs":{"d":"M496 1399 C499.6 1395.2 512.8 1390.2 518 1390 C525.7 1393 527.5 1402.5 532.8 1408.2 L549.4 1429.6 L556.3 1436.7 L571.8 1454.2 L576 1457 L560 1464 C557.3 1465.6 553.4 1466.8 550 1468 L545 1466.1 L542.8 1467.9 L540.1 1466.1 L537.2 1471.2 C532.1 1474.5 532.9 1470.3 527.9 1473.9 L529 1476 L516 1481 L506 1472 L503 1451 L500.9 1431 L499.1 1425 L496 1408 L496 1399 Z","fill":"url(#grad-skirt-dk)","stroke":"#382930","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#382930","colorName":"暗裙褶阴影","note":"原图右中裙褶内部压暗一档（#35262D→#3E2F36 渐变），与旁侧受光折棱形成鲜明的明暗转折！","vertexCount":23,"commands":["M","L","C","Z"],"bbox":[496.0,1390.0,576.0,1481.0],"gradientId":"grad-skirt-dk"},{"index":30,"id":"step-30","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙褶 · 过渡微暗面","titleEn":"Skirt Pleat Micro-Facet","tag":"path","attrs":{"d":"M506 1472 L516 1481 C512.6 1482.9 510.3 1484 506 1484 L505.1 1481.9 C507.7 1479 506 1475.8 506 1472 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"补齐裙褶与暗影交界处的细小炭灰衔接面，确保 0 缝隙。","vertexCount":6,"commands":["M","L","C","Z"],"bbox":[505.1,1472.0,516.0,1484.0],"gradientId":null},{"index":31,"id":"step-31","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙褶 · 过渡微暗面","titleEn":"Skirt Pleat Micro-Facet","tag":"path","attrs":{"d":"M550 1468 C546.9 1469.7 545.8 1469 543.8 1471.8 C540 1471.1 532.8 1474.6 529 1476 L527.9 1473.9 C532.9 1470.3 532.1 1474.5 537.2 1471.2 L540.1 1466.1 L542.8 1467.9 L545 1466.1 L550 1468 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"补齐裙褶与暗影交界处的细小炭灰衔接面，确保 0 缝隙。","vertexCount":10,"commands":["M","L","C","Z"],"bbox":[527.9,1466.1,550.0,1476.0],"gradientId":null},{"index":32,"id":"step-32","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙褶 · 过渡微暗面","titleEn":"Skirt Pleat Micro-Facet","tag":"path","attrs":{"d":"M173 1428 L177 1419 C177.9 1421.1 177.5 1421.2 176.1 1422.9 L179.8 1424.2 L179.3 1425.7 L182 1429 C179.1 1429.1 177.6 1428.5 175 1427.3 L173 1428 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"补齐裙褶与暗影交界处的细小炭灰衔接面，确保 0 缝隙。","vertexCount":9,"commands":["M","L","C","Z"],"bbox":[173.0,1419.0,182.0,1429.0],"gradientId":null},{"index":33,"id":"step-33","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙褶 · 过渡微暗面","titleEn":"Skirt Pleat Micro-Facet","tag":"path","attrs":{"d":"M496 1408 L499.1 1425 L500.9 1431 L503 1451 L499.8 1433 L496 1408 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"补齐裙褶与暗影交界处的细小炭灰衔接面，确保 0 缝隙。","vertexCount":7,"commands":["M","L","Z"],"bbox":[496.0,1408.0,503.0,1451.0],"gradientId":null},{"index":34,"id":"step-34","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙摆青色滚边 · 左中","titleEn":"Skirt Cyan Trim Left","tag":"path","attrs":{"d":"M245 1508 L244 1506 L176.7 1482.4 L152.7 1474.4 C150.5 1473.5 148.9 1473.4 147 1472 C149.9 1462.4 158.6 1451.7 163.5 1442.6 C165.8 1438.5 169.4 1430.4 173 1428 L175 1427.3 C177.6 1428.5 179.1 1429.1 182 1429 L184 1430 C189.3 1433.1 206.9 1436.4 209.8 1439.8 L211.9 1439.3 L239 1449.2 L314 1476 L315 1478 C314.3 1488.1 311.9 1498.1 310 1508 C308.9 1513.4 309.1 1522.7 305.9 1526.9 L291.1 1522.8 C287.4 1522 284.8 1520.1 281 1520 L273.7 1516.3 L247 1507.1 L245 1508 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"与裙褶共用同一组精准直线的初音青滚边，零缝隙贴合。","vertexCount":23,"commands":["M","L","C","Z"],"bbox":[147.0,1427.3,315.0,1526.9],"gradientId":null},{"index":35,"id":"step-35","group":"skirt","groupTitle":"03 · 裙摆、光影层次与滚边","groupTitleEn":"03 · Skirt & Pleat Shading","title":"裙摆青色滚边 · 右侧","titleEn":"Skirt Cyan Trim Right","tag":"path","attrs":{"d":"M362 1536 C359 1534.4 354.8 1534.4 351 1533.8 L331 1530 C326.4 1529.2 322.2 1529.1 317.8 1527.2 C318.5 1522.2 320.6 1518.3 322.5 1513.6 L330.6 1492.7 C332.1 1488.9 332.8 1484.5 335.7 1481.7 C340.8 1480 349.8 1483.1 356 1483 C360.6 1485.5 371.4 1485.7 376.9 1486.3 L383 1488 L399.9 1490.3 C403.8 1490.9 407 1492.3 411 1492 C412.5 1492.8 414.5 1493.2 416.1 1493.9 C418.2 1499.1 417.1 1505.3 418 1511 L419.7 1524.1 C420.3 1528.1 419.1 1532.3 421 1536 L362 1536 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"延续透视弧度的右侧青色下摆饰边。","vertexCount":18,"commands":["M","L","C","Z"],"bbox":[317.8,1481.2,421.0,1536.0],"gradientId":null},{"index":36,"id":"step-36","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"衬衫左下摆飘片","titleEn":"Shirt Left Flare","tag":"path","attrs":{"d":"M158 1299 L161.9 1295.9 L146.1 1266 L179.2 1227.2 C202.5 1200.1 227.5 1173.9 252.7 1148.7 L280.8 1120.8 C284.6 1117 289.1 1110.6 294 1109 L293 1114 L291.1 1116.1 C291.1 1120.1 290.1 1123.3 289 1127 L291 1129 L288 1129 L280.1 1153.1 L281 1155 L279 1156 C279 1162.1 276 1163.2 275 1168 L274 1175 L272 1179 L271.7 1182.8 L270.3 1184.3 L269.7 1188.7 L267.3 1192.3 L265 1205 L263.3 1207.3 C261.8 1209.8 261.9 1212.1 261.9 1214.9 C258.5 1217.5 258.6 1221 257.9 1225 C257.2 1229.1 255.3 1233.6 256.1 1238 L258.7 1243.3 L262.3 1252.7 L270 1268 L267.7 1269 L206 1362.9 L164 1300 L161 1298 L158 1299 Z","fill":"#AAA1A6","stroke":"#AAA1A6","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#AAA1A6","colorName":"衬衫灰","note":"中灰（#AAA1A6）几何切块勾勒掀起的左侧下摆。","vertexCount":36,"commands":["M","L","C","Z"],"bbox":[146.1,1109.0,294.0,1362.9],"gradientId":null},{"index":37,"id":"step-37","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"衬衫左上胸块面","titleEn":"Shirt Upper-Left Panel","tag":"path","attrs":{"d":"M417 768 L457.2 733.2 C461.7 729.3 468 721.2 473.8 720.2 C472.6 724 472.2 728.9 474 732 L472.9 735.9 C468.3 737.6 468.4 742.9 465.3 746.3 C462.9 749 461.5 751.6 459.7 754.7 L453.3 763.3 L449.7 770.7 L446.3 774.3 L443.7 779.7 L438.6 787.6 L436.9 788.9 L432.3 797.3 L431.7 799.7 L429.3 801.3 L428.7 803.7 L418.7 820.7 L413.2 828.3 L412.7 830.7 L404.7 846.7 L398.7 857.7 L396.2 860.3 L391.7 872.7 L389.3 876.3 L383.7 888.7 L380.3 893.3 C378 898.6 374.3 908.8 371 913 L359 872 L357 871 C357 867.1 356.2 864.2 353 862 C353.9 860 353.6 860.5 353 859 L352.1 837 L357.8 829.8 L357 828 L359.8 827.8 C362.2 823.6 365.9 820.7 369.1 817.1 L384.3 800.3 L386.2 799.2 C392 794.4 403.6 782.8 407 777 C410.2 775.8 412.9 773.2 414 770 C415.6 767.4 415.1 768.8 417 768 Z","fill":"#AAA1A6","stroke":"#AAA1A6","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#AAA1A6","colorName":"衬衫灰","note":"承接左肩与领口转折的上衣前侧灰面。","vertexCount":43,"commands":["M","L","C","Z"],"bbox":[352.1,720.2,474.0,913.0],"gradientId":null},{"index":38,"id":"step-38","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"衬衫主体前片（实心基底）","titleEn":"Shirt Main Torso","tag":"path","attrs":{"d":"M565 716 L566.1 717.9 L570 719 L578 724 L598.2 704.8 L594.9 724 L589 767 L591 769 L592 778 L593.9 782.1 L596 791 L597.8 793.2 L599 798 L609.5 829.4 L622.4 862.7 L639.9 895.9 L641 894 L642 911 L572.1 1025.9 L514.8 946.8 L533.8 1003.1 L549.4 1040.7 L562.8 1063.3 L587.8 1095.2 L582 1143.8 L544.9 1093.1 L483.7 1093 L569 1160 L568.9 1162.9 C565.8 1165.4 565.1 1167.3 563.9 1170.9 L559.7 1173.7 L557.2 1178.3 L544.2 1194.3 L542.7 1199.7 L534.7 1208.7 L533.7 1211.8 C533 1213.4 531 1214.9 530 1217 L533 1217 L508.2 1255.2 C498.5 1273.8 487.5 1300.1 488.9 1321 L491.8 1332.1 C495.7 1349.5 510 1373.3 519.8 1388 L518 1390 C512.8 1390.2 499.6 1395.2 496 1399 L494 1397.8 L485 1403 C479.9 1402.7 475.3 1405.6 470.6 1407.5 L439 1419 L423.8 1356 L409.8 1289 L435.8 1263.8 L431.8 1159 L429.8 1103 L456.8 1059.8 L454 983 L474.8 864 C478.3 843.3 481.9 821.1 490.6 801.7 L495.6 785.7 L506.2 752.2 L556 712 L565 716 Z","fill":"#AAA1A6","stroke":"#AAA1A6","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#AAA1A6","colorName":"衬衫灰","note":"核心无袖衬衫剪影；实心绘制后在其上叠加双色胸章，避免产生任何细微接缝。","vertexCount":62,"commands":["M","L","C","Z"],"bbox":[409.8,704.8,642.0,1419.0],"gradientId":null},{"index":39,"id":"step-39","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"衬衫右下摆折面","titleEn":"Shirt Right Fold","tag":"path","attrs":{"d":"M602 1146 L604 1144 L605.8 1145 C621.7 1178.4 636 1212.9 655 1245 L652.2 1313 C651 1321.8 654 1336.6 651 1344 L610 1356 L610 1360 L608 1357 C603.4 1357 601.7 1359.3 598 1359.9 L595.3 1360.3 L592 1362 L585.3 1363.3 L581 1365.9 L578 1366.1 L565.7 1371.7 L562 1372 L549 1377 C549.8 1379.6 549.3 1379 549 1380 L547.9 1378.1 L540.2 1380.8 L537.8 1368 C536 1357.5 535.8 1346.8 536.1 1336 L536.8 1332 L540.8 1297 C545 1268.9 553.6 1242 564.6 1215.7 C568.8 1205.6 577.8 1181 585 1174.3 L627 1205 L602 1146 Z","fill":"#AAA1A6","stroke":"#AAA1A6","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#AAA1A6","colorName":"衬衫灰","note":"斜切暗缝隔开的右侧折面，用几何留白表达褶皱。","vertexCount":30,"commands":["M","L","C","Z"],"bbox":[536.0,1144.0,655.0,1380.8],"gradientId":null},{"index":40,"id":"step-40","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"胸口徽章 · 青色上条","titleEn":"Chest Badge Cyan Bar","tag":"polygon","attrs":{"points":"511.5,786.5 569,786.5 566.5,803 508.5,803","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.4","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"精准平行四边形初音青胸章上条，底边与下方暖白条严格共享 y=803 接缝。","vertexCount":4,"commands":["points"],"bbox":[508.5,786.5,569,803],"gradientId":null},{"index":41,"id":"step-41","group":"shirt","groupTitle":"04 · 无袖衬衫与胸口徽章","groupTitleEn":"04 · Shirt & Badge","title":"胸口徽章 · 暖白下条","titleEn":"Chest Badge Cream Bar","tag":"polygon","attrs":{"points":"508.5,803 566.5,803 564,815 506,815","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.4","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"紧贴青条下缘的暖白平行四边形，零缝隙贴合。","vertexCount":4,"commands":["points"],"bbox":[506,803,566.5,815],"gradientId":null},{"index":42,"id":"step-42","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"右胸侧露肤过渡","titleEn":"Inner Shoulder Skin","tag":"path","attrs":{"d":"M357 828 C355.8 824.4 342.5 803.2 339.7 801.3 C337.7 800 334.1 801.1 331.8 801.2 L331.9 792 L351.6 765.7 C368.1 735 379 697.1 413.2 681.2 C419.3 678.3 431.5 678.9 438.1 679.7 L469 679 L454.6 701.7 L449.8 710.1 L450.9 711.1 L452 712 C454.5 712.2 457.1 708.4 459 707 L459.8 707.6 L448.1 722.2 L431.2 746.2 L425.5 754.6 C423.1 759.3 418.3 763.1 417 768 C415.1 768.8 415.6 767.4 414 770 C413.6 764.4 413.2 755.5 411 750.9 L409.9 752 L409.7 759.9 L407 777 C403.6 782.8 392 794.4 386.2 799.2 L384.3 800.3 L369.1 817.1 C365.9 820.7 362.2 823.6 359.8 827.8 L357 828 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"领带与袖口之间露出的平滑曲线肌肤切面。","vertexCount":29,"commands":["M","L","C","Z"],"bbox":[331.8,679.0,469.0,828.0],"gradientId":null},{"index":43,"id":"step-43","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左肘内侧银灰折边（渐变还原）","titleEn":"Elbow Silver Lining Wedge","tag":"path","attrs":{"d":"M336 785 L325.5 801 C325 809 326.5 816 328.5 822 L331.5 821 C334.5 810 336.5 797 336 785 Z","fill":"url(#grad-elbow-silver)"},"color":"#B8B4B6","colorName":"银灰折边","note":"补还原原图在左袖口与内侧手臂之间露出的银灰折边（#D2CDCF→#4C4649 渐变），此前版本误删了该微细节。","vertexCount":5,"commands":["M","L","C","Z"],"bbox":[325,785,337,822],"gradientId":"grad-elbow-silver"},{"index":44,"id":"step-44","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"宽大左袖套主体（实心基底）","titleEn":"Left Sleeve Body","tag":"path","attrs":{"d":"M147 783 L148.1 784.9 L163.6 742.7 L174 719 L174.8 720.8 L175.7 720.4 L179.4 723.6 C181.4 724.7 182.8 724.9 184.5 726.5 L186.8 727.1 L189.4 729.5 L194.7 732.2 L198.4 735.5 L203.8 738.3 L205.9 741.1 L211.8 745.1 C215.1 747.2 219.9 754.3 223.7 753.3 C225.3 758.6 234.4 762.6 237.8 767.3 L246.3 775.7 C251.3 780.9 256 785.8 261.1 790.9 L265.9 798.1 L271.6 803.5 L272.8 806.2 L277.7 810.3 C277 812.9 280.4 815 281.9 817.2 L286.6 822.5 L287.4 824.6 L292.9 832.2 L304.8 848.3 C309.5 855.1 313.7 862.8 319.6 868.5 L323.5 875.6 L336 894 L310.4 926.3 L281.2 967.2 L263.6 991.6 L243.9 1020.1 L251 1012.9 L252.1 1013.9 L246.9 1037 L239.8 1067.8 L190.3 1110.4 L162.8 1132.8 L160 1133 L140.7 1113.4 L127.7 1098.3 L121.4 1091.7 L105.7 1070.3 L101.8 1066.2 L91.3 1051.7 L90.8 1047.2 L86 1042 L84 1041 C84.7 1038.7 82.6 1037.3 81.7 1035 L80 1034 L80 1028 L81.5 1026.6 L82.3 1021.3 L88.1 1005 L107 946 L110.6 930.9 L110.7 927.9 L114.6 912.9 L114.8 909 L116.7 905 C116.6 902.5 116.2 903.3 117.5 900.6 L116.9 899.1 L118.4 895.6 L120.5 887.6 L120.1 886.2 L121.7 884.7 C120.5 881 123.2 878.5 123.6 874.9 L129.7 849.9 C130.3 847 132.8 841.7 131.9 839 L133.7 837 C133.4 832.9 134.9 829.6 136.5 825.7 L136.2 824.3 L142.7 804.9 C143 801.9 146.2 790 147.6 788 L147 783 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"平滑弧线描绘左侧标志性喇叭袖套；实心铺底后再贴合 4 枚锋利青色平行四边形灯格。","vertexCount":79,"commands":["M","L","C","Z"],"bbox":[80.0,719.0,336.0,1133.0],"gradientId":null},{"index":45,"id":"step-45","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左袖口青色宽滚边","titleEn":"Left Sleeve Cyan Cuff","tag":"path","attrs":{"d":"M174 719 C174.4 713 183.8 694.1 187 688 C190.2 688.1 194 689.4 196.8 691.4 L198.1 692.9 C204.3 694.9 210.6 699.3 216 703 L224.3 708.7 C233.7 716.6 243.9 723.7 252.7 732.3 C257.3 736.8 267.6 749.3 273 751 L273.9 753.1 L295.2 777.8 L315.2 803.8 C317.8 806.9 323.1 817.4 326.3 818.8 L330.2 817.8 L329.9 824 C330.5 827.4 343.8 845 346.6 849.4 C348.6 852.6 350 856.9 353 859 C353.6 860.5 353.9 860 353 862 C356.2 864.2 357 867.1 357 871 L359 872 L356.8 872.8 L336 894 L323.5 875.6 L319.6 868.5 C313.7 862.8 309.5 855.1 304.8 848.3 L292.9 832.2 L287.4 824.6 L286.6 822.5 L281.9 817.2 C280.4 815 277 812.9 277.7 810.3 L272.8 806.2 L271.6 803.5 L265.9 798.1 L261.1 790.9 C256 785.8 251.3 780.9 246.3 775.7 L237.8 767.3 C234.4 762.6 225.3 758.6 223.7 753.3 C219.9 754.3 215.1 747.2 211.8 745.1 L205.9 741.1 L203.8 738.3 L198.4 735.5 L194.7 732.2 L189.4 729.5 L186.8 727.1 L184.5 726.5 C182.8 724.9 181.4 724.7 179.4 723.6 L175.7 720.4 L174.8 720.8 L174 719 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"与袖套共享精确贝塞尔边界的初音青袖口饰带。","vertexCount":49,"commands":["M","L","C","Z"],"bbox":[174.0,688.0,359.0,894.0],"gradientId":null},{"index":46,"id":"step-46","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左袖刻度灯格 · #1","titleEn":"Sleeve Dash 1","tag":"polygon","attrs":{"points":"280,871 290,881 278,903 268,894","fill":"#77C7BF"},"color":"#77C7BF","colorName":"初音青","note":"第 1 枚锐利 4 顶点斜向平行四边形，彻底告别多边形圆角畸变。","vertexCount":4,"commands":["points"],"bbox":[268,871,290,903],"gradientId":null},{"index":47,"id":"step-47","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左袖刻度灯格 · #2","titleEn":"Sleeve Dash 2","tag":"polygon","attrs":{"points":"262,904 273,913 262,935 251,928","fill":"#77C7BF"},"color":"#77C7BF","colorName":"初音青","note":"第 2 枚锐利 4 顶点斜向平行四边形，彻底告别多边形圆角畸变。","vertexCount":4,"commands":["points"],"bbox":[251,904,273,935],"gradientId":null},{"index":48,"id":"step-48","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左袖刻度灯格 · #3","titleEn":"Sleeve Dash 3","tag":"polygon","attrs":{"points":"243,941 254,950 243,972 233,965","fill":"#77C7BF"},"color":"#77C7BF","colorName":"初音青","note":"第 3 枚锐利 4 顶点斜向平行四边形，彻底告别多边形圆角畸变。","vertexCount":4,"commands":["points"],"bbox":[233,941,254,972],"gradientId":null},{"index":49,"id":"step-49","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左袖刻度灯格 · #4","titleEn":"Sleeve Dash 4","tag":"polygon","attrs":{"points":"225,980 237,986 228,1009 216,1003","fill":"#77C7BF"},"color":"#77C7BF","colorName":"初音青","note":"第 4 枚锐利 4 顶点斜向平行四边形，彻底告别多边形圆角畸变。","vertexCount":4,"commands":["points"],"bbox":[216,980,237,1009],"gradientId":null},{"index":50,"id":"step-50","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"左侧裸露肩膀与上臂（实心）","titleEn":"Upper Arm Skin","tag":"path","attrs":{"d":"M591 769 C591.9 766.6 591.2 763.7 591.9 761 L594.9 751 L600.5 736.6 C604.1 727.3 607.8 718 611.5 708.6 C622.2 681.4 635.8 655.2 652.2 631.3 L668.7 613.7 C673.2 609.2 681 605.6 687 603.8 C689.9 603 692.5 602.7 695 601 L697 602 C699.4 601.7 700.9 601.1 703 600 C704.5 601.2 705.3 601.5 707 602 C726.7 601.9 740.3 621.2 747.6 637.4 C749.2 640.9 750.1 645 752 648 C752.1 650.9 752.4 654.4 754 657 C753.7 662.7 754.9 668.5 755.7 674.1 L756 683 C757.3 691 757.5 700.8 756.7 708.9 L754 737 L753.7 747.9 C752.3 758.6 750.8 769.1 750.7 780 C750.5 802.5 753.5 824.6 754 847 C743.5 846.8 732.7 843.3 722 845 L705 848 L701.7 849.6 L688.3 854.2 C677.5 859.5 668.1 866.3 659.2 874.1 L656.7 875.7 L655.2 878.2 L651.6 880.6 L649 884 L644 856 C640.3 836 637 815.9 632.9 796 L622.9 745.1 L621.7 745.9 L618.9 770 L625.8 790.1 L630 821 L631.7 830.1 L632 836 L632.9 843 L632 844.3 C627.5 840.6 623.6 835.2 620.6 830.4 L615.7 824.3 L607.3 811.7 C604.8 807.5 602.6 801.1 599 798 L597.8 793.2 L596 791 L593.9 782.1 L592 778 L591 769 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"平滑三次贝塞尔肩臂外轮廓，作为「01」印记的干净画布基底。","vertexCount":52,"commands":["M","L","C","Z"],"bbox":[591.0,600.0,757.1,884.0],"gradientId":null},{"index":51,"id":"step-51","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"右袖套 · 上段","titleEn":"Arm Warmer Upper","tag":"path","attrs":{"d":"M677 900 C678.8 898.1 680.1 897.6 682.6 896.4 L689.2 892.1 L710 883.9 L716.9 883.6 L722 881.8 C728.2 880.5 734.8 880.9 741.1 881.7 C746.5 882.4 754.2 881.7 758.3 885.7 C762.4 883.9 763.6 888.5 767.8 887.2 L771.3 890.7 C773 890 773.4 890.5 775 891.6 L777 891 L783.9 965 C785.3 973.8 783.4 984.6 787 992 L779.4 996.4 L773.7 1000.7 L763.4 1006.4 L760.7 1008.7 C755 1011.7 749.2 1015.3 744.5 1019.5 L737.4 1023.4 L713.4 1039.5 L709.7 1042.7 C699.2 1048.4 690.6 1057.1 680.4 1063.4 C675.7 1066.2 672 1070.7 667 1073 L664.1 1073.9 L651.2 966 L645 926 L646 924 L648 924.7 L654 920 L658.9 917.9 L667 907 C670.8 905.9 674.4 903.2 677 900 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"与上臂和青色收边共享曲线边界。","vertexCount":34,"commands":["M","L","C","Z"],"bbox":[645.0,881.0,787.0,1073.9],"gradientId":null},{"index":52,"id":"step-52","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"右袖套 · 下段","titleEn":"Arm Warmer Lower","tag":"path","attrs":{"d":"M669 1097 C672.3 1093.8 676.5 1092.8 680.5 1090.4 L686.2 1086.2 L689.5 1085.5 L691 1083.8 L693.6 1083.5 L708.2 1075.1 C717.4 1070.6 727.4 1067.1 736.2 1062.2 L744.6 1059.4 L762 1052 L768.4 1065.7 L789.2 1100.2 L788 1102 L787.8 1104.8 C782.9 1109.2 779.8 1115.6 776.3 1121.3 L775.6 1123.6 C769.7 1130.3 764 1142.6 759.7 1150.7 L755.4 1157.4 L754.5 1160.6 C752.6 1162.7 751.1 1164.7 751.7 1167.7 L750.3 1167.3 L749.5 1170.5 L747.4 1172.4 L745.5 1177.5 C743.4 1180 741 1183.3 741.7 1186.7 C738.7 1188.6 736.5 1192.9 735.4 1196.3 L735.6 1197.6 C733.6 1199.4 732.9 1202.2 731.7 1204.7 L723.4 1221.4 L719.6 1231.7 L716.5 1236.4 L706.5 1260.4 L702.7 1271.7 L692.5 1296.4 L687.8 1311.8 C684.2 1319.7 679.5 1332.6 678 1341 L676.2 1345.1 C674.8 1351.5 667.6 1370.1 668.6 1375 C667.4 1376.1 660.4 1391.5 660.3 1393 C660.3 1395.3 660.1 1395 659.4 1397.3 L659.6 1398.7 L657.5 1401.4 L656.9 1405 C656.3 1408 653.7 1410.8 654.7 1413.7 C652.7 1415.9 651.3 1420 651.6 1423 C649.3 1425.3 649.6 1428.6 649.7 1431.7 L648.4 1431.3 C647.2 1432.5 645.3 1442.3 645.8 1443.8 L644 1445 L641 1442 L640.9 1445.8 C638.7 1448.1 632.9 1443.3 632 1452 L629 1453 L627.7 1452.1 L627.7 1449.1 L626.8 1447 L626.6 1442.1 L624 1433 L644.9 1373.9 L650 1372 C652.4 1367.3 652.8 1357.8 651.9 1352 L651.1 1350 L651 1344 C654 1336.6 651 1321.8 652.2 1313 L655 1245 L657 1208 L659.8 1150 C659.8 1137 659.5 1123.6 661.9 1111 L663.7 1099.7 L669 1097 Z","fill":"#41343B","stroke":"#41343B","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#41343B","colorName":"炭灰紫","note":"平滑延伸至裙摆右侧的长袖套下段。","vertexCount":71,"commands":["M","L","C","Z"],"bbox":[624.0,1052.0,789.2,1453.0],"gradientId":null},{"index":53,"id":"step-53","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"右袖套顶端青色收边","titleEn":"Arm Warmer Cyan Band","tag":"path","attrs":{"d":"M649 884 L651.6 880.6 L655.2 878.2 L656.7 875.7 L659.2 874.1 C668.1 866.3 677.5 859.5 688.3 854.2 L701.7 849.6 L705 848 L722 845 C732.7 843.3 743.5 846.8 754 847 C757.5 849.5 761.7 849.8 765.7 851.4 L777.1 857 C778 859.7 777.1 861.3 777.1 864 L777 891 L775 891.6 C773.4 890.5 773 890 771.3 890.7 L767.8 887.2 C763.6 888.5 762.4 883.9 758.3 885.7 C754.2 881.7 746.5 882.4 741.1 881.7 C734.8 880.9 728.2 880.5 722 881.8 L716.9 883.6 L710 883.9 L689.2 892.1 L682.6 896.4 C680.1 897.6 678.8 898.1 677 900 L674.1 900.1 L667 907 C662.2 908.9 655.2 915.2 654 920 L648 924.7 L646 924 C644.4 919.7 644.8 914.5 642 911 L641 894 L649 884 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"流畅弧形的初音青束口饰带。","vertexCount":34,"commands":["M","L","C","Z"],"bbox":[641.0,844.6,777.5,924.7],"gradientId":null},{"index":54,"id":"step-54","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"「01」印记 · 数字 0（镂空复合路径）","titleEn":"Tattoo Digit \"0\"","tag":"path","attrs":{"d":"M690 707 L709 707 Q714 707 714 713 L714 755 Q714 761 709 761 L691 761 Q685 761 685 755 L684 713 Q684 707 690 707 Z M694.5 717 L704 717 L704.5 751 L695 751 Z","fill":"#ED3E7E","fill-rule":"evenodd"},"color":"#ED3E7E","colorName":"玫红高光","note":"用外框与内孔两条子路径配合 fill-rule=\"evenodd\" 精准镂空露出手臂肌肤，Q 二次贝塞尔打造圆润转角。","vertexCount":14,"commands":["M","L","Q","Z"],"bbox":[684,707,714,761],"gradientId":null},{"index":55,"id":"step-55","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"「01」印记 · 数字 1","titleEn":"Tattoo Digit \"1\"","tag":"polygon","attrs":{"points":"729,707 738.5,707 738.5,761 729,761 729,719 722,719 722,713","fill":"#ED3E7E"},"color":"#ED3E7E","colorName":"玫红高光","note":"7 顶点锐利玫红「1」，笔直利落。","vertexCount":7,"commands":["points"],"bbox":[722,707,738.5,761],"gradientId":null},{"index":56,"id":"step-56","group":"arms","groupTitle":"05 · 袖套、肘部折光与「01」印记","groupTitleEn":"05 · Arms, Sleeve & \"01\"","title":"「01」印记 · 弧形下划线","titleEn":"Tattoo Underline","tag":"path","attrs":{"d":"M687 770 Q713 764.5 739 768.5 L739 777 Q713 773 687 778.5 Z","fill":"#ED3E7E"},"color":"#ED3E7E","colorName":"玫红高光","note":"两条平行二次贝塞尔曲线模拟手臂曲面上的弧形底线。","vertexCount":5,"commands":["M","Q","L","Z"],"bbox":[687,764.5,739,778.5],"gradientId":null},{"index":57,"id":"step-57","group":"collar","groupTitle":"06 · 领口、领结暗影与长领带","groupTitleEn":"06 · Collar & Necktie","title":"右翻领亮灰主面","titleEn":"Right Collar Flap","tag":"path","attrs":{"d":"M707 602 C705.3 601.5 704.5 601.2 703 600 C700.9 601.1 699.4 601.7 697 602 L695 601 L680 596.7 L655 622 L650 621 L637.3 630.3 L631.7 635.7 L627.7 637.7 L626.7 639.7 L623.7 640.7 L574 691 C570.5 686.7 565.1 670.8 563.9 665 L560.1 656 L548 616 C547.4 613.2 546.1 611.1 545.9 608.1 C544.3 607.8 544.1 607.6 543 607 L575.3 589.2 C580 586.8 586.8 585.2 590 581 C592.9 582 597.3 579.6 600.2 578.1 L623.2 569.2 L635.9 565.7 L646 562.9 C658.7 560.1 680.9 556.6 693.7 559.3 C694.2 566.3 702.8 597.1 707 602 Z","fill":"#C8C3C4","stroke":"#C8C3C4","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#C8C3C4","colorName":"浅银灰","note":"浅银灰（#C8C3C4）主领片，与相邻青色领边严格共边零缝隙。","vertexCount":27,"commands":["M","L","C","Z"],"bbox":[543.0,558.3,707.0,691.0],"gradientId":null},{"index":58,"id":"step-58","group":"collar","groupTitle":"06 · 领口、领结暗影与长领带","groupTitleEn":"06 · Collar & Necktie","title":"左翻领内侧暗面","titleEn":"Left Collar Inner","tag":"path","attrs":{"d":"M530 619 L532 623 C531.8 630.3 526.9 657.6 523 662.7 C521.3 660.1 521.9 656.7 521.9 653 L521.1 646 C521.1 638.8 523.1 625.5 520 620 C521.4 618.1 521.8 617.4 522 615 C514 610.9 513.3 619.3 509.3 623.3 L506.7 624.7 L499.7 638.7 L497.3 640.3 L490.3 651.3 C486.7 656.9 484.6 663.8 478 666 L499.4 632.6 L514 605 C518.7 606.6 526.2 610.9 528.8 615.2 L526.8 634.2 C529.2 630.1 529.8 624.2 530 619 Z","fill":"#AAA1A6","stroke":"#AAA1A6","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#AAA1A6","colorName":"衬衫灰","note":"领结左侧翻领夹角灰块。","vertexCount":19,"commands":["M","L","C","Z"],"bbox":[478.0,605.0,532.0,666.0],"gradientId":null},{"index":59,"id":"step-59","group":"collar","groupTitle":"06 · 领口、领结暗影与长领带","groupTitleEn":"06 · Collar & Necktie","title":"左领口青色饰边","titleEn":"Left Collar Cyan Trim","tag":"path","attrs":{"d":"M478 666 C484.6 663.8 486.7 656.9 490.3 651.3 L497.3 640.3 L499.7 638.7 L506.7 624.7 L509.3 623.3 C513.3 619.3 514 610.9 522 615 C521.8 617.4 521.4 618.1 520 620 L498.2 654.3 C493.1 661.9 489 670.1 483.1 677.2 L475.1 687.1 C470.5 692.6 460.8 700.5 459 707 C457.1 708.4 454.5 712.2 452 712 L450.9 711.1 L449.8 710.1 L454.6 701.7 L469 679 L478 666 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"与左翻领共用直线边线的青绿镶边。","vertexCount":19,"commands":["M","L","C","Z"],"bbox":[449.8,614.0,522.0,712.0],"gradientId":null},{"index":60,"id":"step-60","group":"collar","groupTitle":"06 · 领口、领结暗影与长领带","groupTitleEn":"06 · Collar & Necktie","title":"招牌青色长领带与右领边","titleEn":"Signature Cyan Necktie","tag":"path","attrs":{"d":"M530 619 L531 614 L543 607 C544.1 607.6 544.3 607.8 545.9 608.1 C546.1 611.1 547.4 613.2 548 616 L560.1 656 L563.9 665 C565.1 670.8 570.5 686.7 574 691 L623.7 640.7 L626.7 639.7 L627.7 637.7 L631.7 635.7 L637.3 630.3 L650 621 L655 622 L650.4 626.4 L649.2 629.2 L632.2 648.2 L630.3 649.3 L622.1 659.2 L619.3 661.2 L594.2 690.2 L587.2 697.3 L579.2 707.2 C575.9 711.1 571.3 714.2 570 719 L566.1 717.9 L565 716 L551 676 L547.4 672.7 C545.9 670.1 548.5 669.3 545.2 666.8 C542.3 667.8 541.4 669.5 538.7 670.7 L533.9 671.9 C536.4 677.5 542.4 687.5 543 693 C541.2 697.7 533.5 704.8 529.7 708.7 L509 733 L502.8 729.8 C503 737.9 499.7 744.4 497.9 752 L491.7 776.9 L488.9 785 L479.3 818.3 L479.6 819.7 C478.6 822.2 478.1 824.3 477.7 826.9 L471.7 850.9 L466.9 869 L457.7 912.9 L447.9 957 L444.7 976.9 L442 988 L430.7 1057.9 L424.9 1094 L421.9 1120 L421.7 1128.9 L418 1167 L417.7 1178.9 L415.9 1198 L415.7 1212.9 C415.1 1217.5 414.7 1222 414.8 1226.8 C409.2 1231.6 404.7 1237.4 399.6 1242.6 L370.2 1273.3 L337.7 1309.7 L318.2 1332.3 C315.6 1335.7 312.9 1340.3 309 1342.2 C305.8 1338.4 304.2 1333.7 301.6 1329.4 L270 1268 L262.3 1252.7 L258.7 1243.3 L256.1 1238 C255.3 1233.6 257.2 1229.1 257.9 1225 C258.6 1221 258.5 1217.5 261.9 1214.9 C261.9 1212.1 261.8 1209.8 263.3 1207.3 L265 1205 L267.3 1192.3 L269.7 1188.7 L270.3 1184.3 L271.7 1182.8 L272 1179 L274 1175 L275 1168 C276 1163.2 279 1162.1 279 1156 L281 1155 L335 1147 C342.8 1145.4 356.5 1146.1 363 1143 C364 1140.6 365.3 1131.2 365.7 1127.9 C366.2 1124.9 365.6 1122 366.9 1119.1 C359.4 1118 348.5 1120.7 340.9 1121.7 C324.2 1123.9 307.6 1125.8 291 1129 L289 1127 C290.1 1123.3 291.1 1120.1 291.1 1116.1 L293 1114 C300.4 1113.7 307.9 1112.5 315 1110.9 L319.9 1110.7 L343 1107 C351.3 1105.4 360.5 1106 368.1 1103.1 C370.5 1097.3 371.7 1085.8 372 1079 L358.9 1080.7 L324 1084.9 C316.8 1086.4 309.4 1087.7 301.9 1088.1 C302.2 1082.8 304.4 1077.6 306.5 1072.6 L309 1064 L317.5 1041.6 L338.3 988.3 C341.6 981.3 343.9 974.2 347.2 967.3 L349.5 963.6 L354.2 951.3 L365.2 926.3 C367.4 922 370.2 917.7 371 913 C374.3 908.8 378 898.6 380.3 893.3 L383.7 888.7 L389.3 876.3 L391.7 872.7 L396.2 860.3 L398.7 857.7 L404.7 846.7 L412.7 830.7 L413.2 828.3 L418.7 820.7 L428.7 803.7 L429.3 801.3 L431.7 799.7 L432.3 797.3 L436.9 788.9 L438.6 787.6 L443.7 779.7 L446.3 774.3 L449.7 770.7 L453.3 763.3 L459.7 754.7 C461.5 751.6 462.9 749 465.3 746.3 C468.4 742.9 468.3 737.6 472.9 735.9 L474 732 L474.9 731 L474.2 729.2 L476.9 716 L484.5 688.6 L489.1 675.2 C492.1 670.4 498.6 669.9 502 666 C502.5 664.5 502.2 662.7 502.8 661 C503.6 658.1 506.6 655.9 509.2 654.8 L511.6 658.3 C512.3 659.9 512.2 661.7 512.8 663.2 C514.2 663.8 518.3 664.8 520 664.8 L522 664.1 L527.8 665.8 C532.4 660.1 539.3 656.4 542.7 650 C542.4 644.3 536.8 624.8 534 620.1 L532 623 L530 619 Z","fill":"#77C7BF","stroke":"#77C7BF","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#77C7BF","colorName":"初音青","note":"完整贯通右领边与垂坠长领带的主体曲线，下段两条锋利暗槽还原招牌双横纹。","vertexCount":148,"commands":["M","L","C","Z"],"bbox":[255.9,607.0,655.0,1342.2],"gradientId":null},{"index":61,"id":"step-61","group":"face","groupTitle":"07 · 颈部、面部与右手曲线","groupTitleEn":"07 · Face & Hand","title":"颈部左侧受光三角","titleEn":"Neck Highlight Left","tag":"path","attrs":{"d":"M595 574 L594.1 575.2 L590 574.8 L571.2 580.8 C572.2 575.7 578.1 572.1 580.5 567.6 L598.2 543.2 C601.2 539.3 605.1 531.6 609 529 C608.8 533.5 607 536.8 606 541 L603.6 551.6 L600 561 L597.6 569.7 L595 574 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"锐利折角受光面，展现极简二次元光影。","vertexCount":13,"commands":["M","L","C","Z"],"bbox":[571.2,529.0,609.0,580.8],"gradientId":null},{"index":62,"id":"step-62","group":"face","groupTitle":"07 · 颈部、面部与右手曲线","groupTitleEn":"07 · Face & Hand","title":"颈部右侧极简亮面","titleEn":"Neck Highlight Right","tag":"path","attrs":{"d":"M603 570 C610 563.8 616.9 557.4 623.2 550.2 C626.9 546 630.5 538.9 635 536 L635.7 538 L634.5 542.6 C632.4 547.7 626.7 560.7 623 564 L605 570.6 L603 570 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"靠近发梢的微小三角反光面。","vertexCount":9,"commands":["M","L","C","Z"],"bbox":[603.0,536.0,635.7,570.6],"gradientId":null},{"index":63,"id":"step-63","group":"face","groupTitle":"07 · 颈部、面部与右手曲线","groupTitleEn":"07 · Face & Hand","title":"极简面部与轻抬的右手（贝塞尔）","titleEn":"Face, Chin & Hand","tag":"path","attrs":{"d":"M538 442 L538.6 441.4 L533.2 428.8 L523.8 401.8 C530.1 404.4 534.6 411 540.3 414.8 L554.3 424.7 L577.6 437.4 C581.3 439.2 585 441.5 589 442 L589.8 443.8 C588.8 446 589.3 447.1 588.6 448.7 L580.6 474.7 L574.9 487.1 L575.8 488.2 L576.7 488.7 L579.3 486.2 L584 484 C590.4 481.7 601.1 470.5 606.2 465.2 C608.2 463.1 609.8 460.5 612 459 C613.9 463.1 613.8 472.8 614 478 C613.9 486.1 615 495.4 612 503 L593.2 520.1 C577.3 533.2 561.6 547.3 544 557.7 C537.8 557.6 530.4 553.9 524.7 551.3 L478.8 536.8 C482.1 541.6 490.4 549.5 495.3 552.8 C498.9 555.2 503.3 557.5 506 561 C491.1 568.2 483 561.1 470.7 554.4 L463 552.8 L447 547.8 C440.5 549.7 428 552.9 422.9 556 C426.6 558.8 432.4 560.2 437 561.1 L445.1 563.9 C450.6 565.1 457.3 566.3 462 569 L481.6 602.3 L488.9 641.9 C478.4 639 471.2 630.8 469 620 L467.6 612.3 C466.2 609.3 459.6 601 457 599 L457.8 634 L452.9 648 C451.5 653.9 450.2 662.9 448 667.8 C441.5 664.7 440.7 657.6 438 652 C433.2 655.2 432.4 663.1 428.1 666.9 L424 655 C424 649.5 427.5 642.1 429.7 637 L423 618 C413.9 613.6 402.7 610.8 393 607.9 L336.6 640.5 C331.1 642.8 323.8 643.9 317.9 644.7 C313.8 645.2 309.3 645.1 305.8 646.8 C300.2 657.4 296.9 669.4 292.5 680.6 C289.8 687.4 286.8 694.7 285.7 701.9 L283.9 707 L279.7 723.9 L277.9 729 C276.2 736.1 273.3 743.8 273 751 C267.6 749.3 257.3 736.8 252.7 732.3 C243.9 723.7 233.7 716.6 224.3 708.7 L216 703 L220.5 691.6 L230.5 666.6 L246.5 625.6 C248.7 620 250.8 613.8 253.9 608.9 C261.5 602.9 270.8 598.1 279.6 593.5 L296.2 584.2 L341.2 563.2 L368.3 551.2 C372.7 549.1 376.9 547.8 381 545 L382 543 C385.1 543.1 387 541.9 390 541 L396 542.8 L445 526.6 C453.3 526.1 467.4 538.8 476.3 536.3 C470.5 531.5 459.4 528.7 452.3 524.7 L441.7 516.3 C438.9 513.1 429.1 494.8 428 491 C432.2 492.1 445.2 493.5 449.1 492.1 C448 488.8 443 483.2 440 481 C439.4 476.9 436 471 434.2 466.8 L424.9 438.9 C430.2 440.8 434.5 444.8 439.3 447.7 C446 451.8 463.9 461.3 471 462 C474.1 463.7 477.1 465 481.1 465.1 C480.3 459.2 471.8 452.9 470 447 C474.6 447.5 479.1 450.6 483.3 452.7 C489.8 455.9 513.1 463.9 519.3 462.3 C516.7 459.2 512.3 458.2 510 455 L521 457.9 L538 460 C541.9 460.7 545.3 461.7 549.2 460.2 L549 457 L544.7 452.3 L538 442 Z","fill":"#FCEAE3","stroke":"#FCEAE3","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#FCEAE3","colorName":"暖象牙肤","note":"全画最具表现力的暖肤色曲线剪影，多段三次贝塞尔流畅衔接下颌与修长手指。","vertexCount":94,"commands":["M","L","C","Z"],"bbox":[216.0,401.8,614.1,751.0],"gradientId":null},{"index":64,"id":"step-64","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"左侧几何折角发饰 · 左带","titleEn":"Left Hair Ribbon Band","tag":"path","attrs":{"d":"M257 302 C252 298.7 248.8 291.4 245.7 286.3 L225 254 L295.1 90.1 C302.1 87.3 313.5 83.6 321 84 C319.8 87.3 319.8 90.7 319 94 L316.9 94.9 C312.8 98.2 311.5 105.8 309.5 110.6 L298.6 136.6 L266.5 212.6 L255.5 238.6 L251 251 L267 278 C265.3 282.7 259.9 299.5 257 302 Z","fill":"#ED3E7E","stroke":"#ED3E7E","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#ED3E7E","colorName":"玫红高光","note":"锋利折角玫红发饰外环左带，顶边精准衔接中间凹陷折角。","vertexCount":15,"commands":["M","L","C","Z"],"bbox":[225.0,84.0,321.0,302.0],"gradientId":null},{"index":65,"id":"step-65","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"左侧几何折角发饰 · 右带","titleEn":"Left Ribbon Right Band","tag":"path","attrs":{"d":"M340 81 C347.2 81.6 351.4 88 357.3 91.8 L386.2 113.8 L376.8 123.8 L376 126 L368 131 L362.8 124.2 L334 94 C336.3 89.9 338.8 85.2 340 81 Z","fill":"#ED3E7E","stroke":"#ED3E7E","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#ED3E7E","colorName":"玫红高光","note":"右侧斜向下延伸的玫红折片，内侧精准衔接发饰顶峰凹陷面。","vertexCount":10,"commands":["M","L","C","Z"],"bbox":[334.0,81.0,386.2,131.0],"gradientId":null},{"index":66,"id":"step-66","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"左侧发饰凹陷折角 · 暗部折面（渐变）","titleEn":"Ribbon Concave Fold Dark","tag":"polygon","attrs":{"points":"319.4,82.8 332.6,94.2 315.2,94.2","fill":"url(#grad-ribbon-fold-dark)","stroke":"#4F7B7C","stroke-width":"0.35","stroke-linejoin":"round"},"color":"#4B8283","colorName":"折角暗青渐变","note":"精确还原放大指出的凹陷折角！左半三角用 #88B4B5→#496163 线性渐变表现背光内凹折痕，与左侧粉红发带严丝合缝。","vertexCount":3,"commands":["points"],"bbox":[315.2,82.8,332.6,94.2],"gradientId":"grad-ribbon-fold-dark"},{"index":67,"id":"step-67","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"左侧发饰凹陷折角 · 亮部折面（渐变）","titleEn":"Ribbon Concave Fold Lit","tag":"polygon","attrs":{"points":"319.4,82.8 337.2,77.2 340.2,81.4 332.6,94.2","fill":"url(#grad-ribbon-fold-lit)","stroke":"#78C2BB","stroke-width":"0.35","stroke-linejoin":"round"},"color":"#78C2BB","colorName":"折角亮青渐变","note":"右半三角与暗部共用精确对角折棱 (319.4,82.8)→(332.6,94.2)，用 #A4D0CB→#67ABA5 渐变体现顶峰受光面，立体折纸感拉满。","vertexCount":4,"commands":["points"],"bbox":[319.4,77.2,340.2,94.2],"gradientId":"grad-ribbon-fold-lit"},{"index":68,"id":"step-68","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"右侧几何折角发饰 · 主框","titleEn":"Right Hair Ribbon","tag":"path","attrs":{"d":"M753.9 20.1 L727.8 126.9 L719.8 159.9 L717.9 165 L715 183 L781.8 297.8 L756.2 301.8 L684.9 185 L725.9 24.9 C731.1 22.3 747.7 19.5 753.9 20.1 Z","fill":"#ED3E7E","stroke":"#ED3E7E","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#ED3E7E","colorName":"玫红高光","note":"右侧视觉重心的玫红折角主框，精准贴合后方青绿马尾。","vertexCount":11,"commands":["M","L","C","Z"],"bbox":[684.9,20.1,781.8,301.8],"gradientId":null},{"index":69,"id":"step-69","group":"accents","groupTitle":"08 · 玫红几何发饰与凹陷折角高光","groupTitleEn":"08 · Ribbons & Origami Fold","title":"右侧几何折角发饰 · 后折","titleEn":"Right Ribbon Back Flap","tag":"path","attrs":{"d":"M817 87 L808 88 L774.1 32 C773.8 27.9 775.2 23.2 777 20.1 L789.2 39.8 L809.2 72.8 L817 87 Z","fill":"#ED3E7E","stroke":"#ED3E7E","stroke-width":"0.6","stroke-linejoin":"round"},"color":"#ED3E7E","colorName":"玫红高光","note":"主发饰后方的斜切细折片，补足三维环绕关系。","vertexCount":8,"commands":["M","L","C","Z"],"bbox":[774.1,20.1,817.0,88.0],"gradientId":null}],"svgSizeKB":46.6};
+		var STEPS = DATA.steps;
+		var DEFS = DATA.defs || [];
+		var DEFS_MAP = {};
+		DEFS.forEach(function (d) { DEFS_MAP[d.id] = d; });
+		var TOTAL = STEPS.length;
+		var W = DATA.width;
+		var H = DATA.height;
+		var NS = 'http://www.w3.org/2000/svg';
+
+		// DOM refs
+		var svgEl = document.getElementById('miku-svg');
+		var svgDefsEl = document.getElementById('svg-defs');
+		var artLayers = document.getElementById('art-layers');
+		var fxLayer = document.getElementById('fx-layer');
+		var origSpotlight = document.getElementById('orig-spotlight');
+		var svgStageWrap = document.getElementById('svg-stage-wrap');
+		var origStageWrap = document.getElementById('orig-stage-wrap');
+		var onionImg = document.getElementById('onion-img');
+		var onionSlider = document.getElementById('onion-slider');
+		var onionVal = document.getElementById('onion-val');
+		var chkSyncBox = document.getElementById('chk-sync-box');
+		var chkStroke = document.getElementById('chk-stroke-anim');
+		var chkHighlight = document.getElementById('chk-highlight');
+		var chkWireframe = document.getElementById('chk-wireframe');
+		var chkLoop = document.getElementById('chk-loop');
+		var speedSelect = document.getElementById('speed-select');
+		var scrubber = document.getElementById('step-scrubber');
+		var stepCounter = document.getElementById('step-counter');
+		var stageStatus = document.getElementById('svg-stage-status');
+		var hudSwatch = document.getElementById('hud-swatch');
+		var hudText = document.getElementById('hud-text');
+		var layerSegmentsEl = document.getElementById('layer-segments');
+		var timelineEl = document.getElementById('timeline-scroll');
+		var tlProgressLabel = document.getElementById('tl-progress-label');
+
+		var btnReset = document.getElementById('btn-reset');
+		var btnPrev = document.getElementById('btn-prev');
+		var btnPlay = document.getElementById('btn-play');
+		var btnNext = document.getElementById('btn-next');
+		var btnEnd = document.getElementById('btn-end');
+		var btnCopy = document.getElementById('btn-copy-code');
+		var btnDownload = document.getElementById('btn-download-svg');
+		var btnTheme = document.getElementById('btn-theme');
+		var btnClearColor = document.getElementById('btn-clear-color');
+
+		var inspGroup = document.getElementById('insp-group');
+		var inspTitle = document.getElementById('insp-title');
+		var inspTitleEn = document.getElementById('insp-title-en');
+		var inspTag = document.getElementById('insp-tag');
+		var inspMeta = document.getElementById('insp-meta');
+		var inspNote = document.getElementById('insp-note');
+		var codePre = document.getElementById('code-pre');
+		var swatchGrid = document.getElementById('swatch-grid');
+
+		// Mount <defs> gradients into SVG DOM
+		DEFS.forEach(function (g) {
+			var node = document.createElementNS(NS, g.tag);
+			node.setAttribute('id', g.id);
+			Object.keys(g.attrs).forEach(function (k) { node.setAttribute(k, g.attrs[k]); });
+			g.stops.forEach(function (st) {
+				var sn = document.createElementNS(NS, 'stop');
+				sn.setAttribute('offset', st.offset);
+				sn.setAttribute('stop-color', st['stop-color']);
+				node.appendChild(sn);
+			});
+			svgDefsEl.appendChild(node);
+		});
+
+		// Stats summary
+		var tagCounts = { rect: 0, polygon: 0, path: 0 };
+		var totalC = 0, totalQ = 0;
+		var colorStats = {};
+		STEPS.forEach(function (s) {
+			tagCounts[s.tag] = (tagCounts[s.tag] || 0) + 1;
+			var dStr = s.attrs.d || '';
+			var cm = dStr.match(/C/g);
+			var qm = dStr.match(/Q/g);
+			if (cm) totalC += cm.length;
+			if (qm) totalQ += qm.length;
+			if (!colorStats[s.color]) {
+				colorStats[s.color] = { color: s.color, name: s.colorName, count: 0 };
+			}
+			colorStats[s.color].count++;
+		});
+		document.getElementById('stat-steps').textContent = String(TOTAL);
+		document.getElementById('tl-total-num').textContent = String(TOTAL);
+		document.getElementById('stat-tags').textContent = 'R' + tagCounts.rect + ' · Poly' + tagCounts.polygon + ' · Path' + tagCounts.path;
+		document.getElementById('stat-curves').textContent = totalC + ' C · ' + DEFS.length + ' Grad';
+		document.getElementById('stat-size').textContent = (DATA.svgSizeKB || 46.5) + ' KB · 3.35';
+		scrubber.max = String(TOTAL);
+
+		// Build SVG DOM elements once
+		var groupNodes = {};
+		var stepNodes = [];
+		var groups = [];
+		var curG = null;
+		STEPS.forEach(function (s, idx) {
+			if (!groupNodes[s.group]) {
+				var g = document.createElementNS(NS, 'g');
+				g.setAttribute('id', 'layer-' + s.group);
+				artLayers.appendChild(g);
+				groupNodes[s.group] = g;
+				curG = { id: s.group, title: s.groupTitle, titleEn: s.groupTitleEn, start: idx, count: 0 };
+				groups.push(curG);
+			}
+			curG.count++;
+			var el = document.createElementNS(NS, s.tag);
+			el.setAttribute('id', s.id);
+			el.setAttribute('data-step', String(s.index));
+			el.setAttribute('data-color', s.color);
+			Object.keys(s.attrs).forEach(function (k) { el.setAttribute(k, s.attrs[k]); });
+			el.style.display = 'none';
+			groupNodes[s.group].appendChild(el);
+			stepNodes.push(el);
+		});
+
+		// Segmented layer bar
+		var segNodes = [];
+		groups.forEach(function (grp) {
+			var seg = document.createElement('div');
+			seg.className = 'layer-seg';
+			seg.style.flex = String(grp.count);
+			seg.title = grp.title + '（第 ' + (grp.start + 1) + ' 步起）';
+			var fill = document.createElement('div');
+			fill.className = 'layer-seg__fill';
+			fill.style.width = '0%';
+			seg.appendChild(fill);
+			seg.addEventListener('click', function () { stopPlay(); goToStep(grp.start + 1, { animate: true }); });
+			layerSegmentsEl.appendChild(seg);
+			segNodes.push({ el: seg, fill: fill, grp: grp });
+		});
+
+		// Timeline list
+		var tlButtons = [];
+		var lastG = null;
+		STEPS.forEach(function (s) {
+			if (s.group !== lastG) {
+				lastG = s.group;
+				var gObj = groups.find(function (g) { return g.id === s.group; });
+				var hd = document.createElement('div');
+				hd.className = 'tl-group-head';
+				hd.innerHTML = '<span>' + escapeHtml(s.groupTitle) + '</span><span>' + (gObj ? gObj.count + ' 步' : '') + '</span>';
+				timelineEl.appendChild(hd);
+			}
+			var btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'tl-item is-future';
+			btn.setAttribute('role', 'option');
+			var swBg = s.gradientId && DEFS_MAP[s.gradientId]
+				? 'linear-gradient(135deg,' + DEFS_MAP[s.gradientId].stops.map(function (st) { return st['stop-color']; }).join(',') + ')'
+				: s.color;
+			btn.innerHTML =
+				'<span class="tl-no">' + pad2(s.index) + '</span>' +
+				'<span class="tl-swatch" style="background:' + swBg + '"></span>' +
+				'<span class="tl-name">' + escapeHtml(s.title) + '</span>' +
+				'<span class="tl-tag">&lt;' + s.tag + '&gt;</span>';
+			btn.addEventListener('click', function () { stopPlay(); goToStep(s.index, { animate: true }); });
+			timelineEl.appendChild(btn);
+			tlButtons.push(btn);
+		});
+
+		// Palette swatches
+		var activeColorFilter = null;
+		var swatchBtns = [];
+		Object.keys(colorStats).forEach(function (hex) {
+			var info = colorStats[hex];
+			var btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'swatch-btn';
+			btn.innerHTML =
+				'<span class="swatch-dot" style="background:' + hex + '"></span>' +
+				'<span class="swatch-info"><span>' + escapeHtml(info.name) + '</span><small>' + hex + ' · ' + info.count + '层</small></span>';
+			btn.addEventListener('click', function () { setColorFilter(activeColorFilter === hex ? null : hex); });
+			swatchGrid.appendChild(btn);
+			swatchBtns.push({ btn: btn, hex: hex });
+		});
+		btnClearColor.addEventListener('click', function () { setColorFilter(null); });
+
+		function setColorFilter(hex) {
+			activeColorFilter = hex;
+			svgEl.classList.toggle('has-color-filter', !!hex);
+			btnClearColor.style.display = hex ? '' : 'none';
+			stepNodes.forEach(function (node) {
+				node.setAttribute('data-color-match', (!hex || node.getAttribute('data-color') === hex) ? '1' : '0');
+			});
+			swatchBtns.forEach(function (item) { item.btn.classList.toggle('is-active', item.hex === hex); });
+		}
+
+		// Synced 2.8x click-to-zoom inspection on BOTH canvases!
+		var isZoomed = false;
+		function applyZoom(clientX, clientY, wrapEl) {
+			var rect = wrapEl.getBoundingClientRect();
+			var px = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+			var py = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
+			[svgStageWrap, origStageWrap].forEach(function (w) {
+				w.style.setProperty('--zx', px.toFixed(1) + '%');
+				w.style.setProperty('--zy', py.toFixed(1) + '%');
+				w.classList.toggle('is-zoomed', isZoomed);
+			});
+		}
+		[svgStageWrap, origStageWrap].forEach(function (w) {
+			w.addEventListener('click', function (e) {
+				isZoomed = !isZoomed;
+				applyZoom(e.clientX, e.clientY, w);
+			});
+			w.addEventListener('mousemove', function (e) {
+				if (isZoomed) applyZoom(e.clientX, e.clientY, w);
+			});
+		});
+
+		// State
+		var currentStep = 0;
+		var isPlaying = false;
+		var playTimer = null;
+		var animToken = 0;
+		var rafId = null;
+		var codeTab = 'step';
+
+		function pad2(n) { return n < 10 ? '0' + n : String(n); }
+		function escapeHtml(str) {
+			return String(str).replace(/[&<>"']/g, function (c) {
+				return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+			});
+		}
+
+		function formatGradMarkup(g, indent) {
+			var pad = indent || '';
+			var a = Object.keys(g.attrs).map(function (k) { return k + '="' + g.attrs[k] + '"'; }).join(' ');
+			var lines = [pad + '<' + g.tag + ' id="' + g.id + '" ' + a + '>'];
+			g.stops.forEach(function (st) {
+				lines.push(pad + '  <stop offset="' + st.offset + '" stop-color="' + st['stop-color'] + '" />');
+			});
+			lines.push(pad + '</' + g.tag + '>');
+			return lines.join('\n');
+		}
+
+		function formatStepMarkup(s, indent) {
+			var pad = indent || '';
+			var lines = [];
+			if (s.gradientId && DEFS_MAP[s.gradientId]) {
+				lines.push(pad + '<defs>');
+				lines.push(formatGradMarkup(DEFS_MAP[s.gradientId], pad + '  '));
+				lines.push(pad + '</defs>');
+			}
+			lines.push(pad + '<' + s.tag);
+			var attrs = [['id', s.id]].concat(Object.keys(s.attrs).map(function (k) { return [k, s.attrs[k]]; }));
+			attrs.forEach(function (pair) {
+				lines.push(pad + '  ' + pair[0] + '="' + String(pair[1]) + '"');
+			});
+			lines[lines.length - 1] += ' />';
+			return lines.join('\n');
+		}
+
+		function buildFullSvgString(upToStep) {
+			var limit = (typeof upToStep === 'number') ? upToStep : TOTAL;
+			var out = [
+				'<?xml version="1.0" encoding="UTF-8"?>',
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" shape-rendering="geometricPrecision">',
+				'  <title>Hatsune Miku Geometric Minimalist Vector (v3 Cubic Bezier)</title>',
+				'  <defs>'
+			];
+			DEFS.forEach(function (g) { out.push(formatGradMarkup(g, '    ')); });
+			out.push('  </defs>');
+			var curGroup = null;
+			for (var i = 0; i < limit; i++) {
+				var s = STEPS[i];
+				if (s.group !== curGroup) {
+					if (curGroup !== null) out.push('  </g>');
+					out.push('  <g id="layer-' + s.group + '">');
+					curGroup = s.group;
+				}
+				var attrStr = Object.keys(s.attrs).map(function (k) { return k + '="' + s.attrs[k] + '"'; }).join(' ');
+				out.push('    <' + s.tag + ' id="' + s.id + '" ' + attrStr + ' />');
+			}
+			if (curGroup !== null) out.push('  </g>');
+			out.push('</svg>');
+			return out.join('\n');
+		}
+
+		function highlightSvgCode(raw) {
+			var esc = escapeHtml(raw);
+			esc = esc.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="tok-cmt">$1</span>');
+			esc = esc.replace(/(&lt;\/?)([a-zA-Z][\w:-]*)/g, '<span class="tok-pun">$1</span><span class="tok-tag">$2</span>');
+			esc = esc.replace(/([a-zA-Z_:][\w:.-]*)(=)(&quot;[\s\S]*?&quot;)/g, '<span class="tok-attr">$1</span><span class="tok-pun">$2</span><span class="tok-str">$3</span>');
+			esc = esc.replace(/(\/?&gt;)/g, '<span class="tok-pun">$1</span>');
+			return esc;
+		}
+
+		function getCurrentCodeText() {
+			if (codeTab === 'cumulative') {
+				if (currentStep === 0) {
+					return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536">\n  <!-- 当前为空白画布，点击「播放」或「下一步」开始累加元素 -->\n</svg>';
+				}
+				var out = [
+					'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" shape-rendering="geometricPrecision">',
+					'  <defs> <!-- ' + DEFS.length + ' 组线性渐变 --> </defs>',
+					'  <!-- 已绘入 ' + currentStep + ' / ' + TOTAL + ' 个元素 -->'
+				];
+				var lastGrp = null;
+				for (var i = 0; i < currentStep; i++) {
+					var st = STEPS[i];
+					if (st.group !== lastGrp) {
+						if (lastGrp !== null) out.push('  </g>');
+						out.push('  <g id="layer-' + st.group + '"> <!-- ' + st.groupTitle + ' -->');
+						lastGrp = st.group;
+					}
+					var a = Object.keys(st.attrs).map(function (k) {
+						var v = String(st.attrs[k]);
+						if ((k === 'd' || k === 'points') && v.length > 88) v = v.slice(0, 88) + '…';
+						return k + '="' + v + '"';
+					}).join(' ');
+					out.push('    <' + st.tag + ' id="' + st.id + '" ' + a + ' />');
+				}
+				if (lastGrp !== null) out.push('  </g>');
+				out.push('</svg>');
+				return out.join('\n');
+			}
+			if (currentStep === 0) {
+				return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1536" shape-rendering="geometricPrecision">\n  <!-- 第 0 步：画布尚未落笔 -->\n</svg>';
+			}
+			var s = STEPS[currentStep - 1];
+			return '<!-- ' + s.groupTitle + ' · ' + s.title + ' -->\n' + formatStepMarkup(s, '');
+		}
+
+		function clearFx() {
+			animToken++;
+			if (rafId != null) { cancelAnimationFrame(rafId); rafId = null; }
+			while (fxLayer.firstChild) fxLayer.removeChild(fxLayer.firstChild);
+			while (origSpotlight.firstChild) origSpotlight.removeChild(origSpotlight.firstChild);
+		}
+
+		function createBoxOverlay(parent, bbox, strokeColor, labelText) {
+			var pad = 6;
+			var rx = Math.max(0, bbox[0] - pad), ry = Math.max(0, bbox[1] - pad);
+			var rw = Math.min(W, bbox[2] + pad) - rx;
+			var rh = Math.min(H, bbox[3] + pad) - ry;
+
+			var r = document.createElementNS(NS, 'rect');
+			r.setAttribute('x', rx.toFixed(1));
+			r.setAttribute('y', ry.toFixed(1));
+			r.setAttribute('width', Math.max(10, rw).toFixed(1));
+			r.setAttribute('height', Math.max(10, rh).toFixed(1));
+			r.setAttribute('fill', 'none');
+			r.setAttribute('stroke', strokeColor);
+			r.setAttribute('stroke-width', '2.5');
+			r.setAttribute('stroke-dasharray', '10 6');
+			r.setAttribute('opacity', '0.92');
+			parent.appendChild(r);
+
+			var tick = Math.min(20, rw * 0.28, rh * 0.28);
+			[
+				'M' + rx + ' ' + (ry + tick) + ' L' + rx + ' ' + ry + ' L' + (rx + tick) + ' ' + ry,
+				'M' + (rx + rw - tick) + ' ' + ry + ' L' + (rx + rw) + ' ' + ry + ' L' + (rx + rw) + ' ' + (ry + tick),
+				'M' + rx + ' ' + (ry + rh - tick) + ' L' + rx + ' ' + (ry + rh) + ' L' + (rx + tick) + ' ' + (ry + rh),
+				'M' + (rx + rw - tick) + ' ' + (ry + rh) + ' L' + (rx + rw) + ' ' + (ry + rh) + ' L' + (rx + rw) + ' ' + (ry + rh - tick)
+			].forEach(function (d) {
+				var c = document.createElementNS(NS, 'path');
+				c.setAttribute('d', d);
+				c.setAttribute('fill', 'none');
+				c.setAttribute('stroke', '#ffffff');
+				c.setAttribute('stroke-width', '3.5');
+				parent.appendChild(c);
+			});
+
+			if (labelText && rw < W * 0.92) {
+				var ly = ry > 46 ? ry - 12 : Math.min(H - 12, ry + rh + 40);
+				var lblW = 24;
+				for (var li = 0; li < labelText.length; li++) {
+					lblW += labelText.charCodeAt(li) > 127 ? 24 : 14.5;
+				}
+				lblW = Math.max(120, Math.round(lblW));
+				var lx = Math.max(6, Math.min(W - lblW - 6, rx));
+				var tbg = document.createElementNS(NS, 'rect');
+				tbg.setAttribute('x', lx);
+				tbg.setAttribute('y', ly - 30);
+				tbg.setAttribute('width', lblW);
+				tbg.setAttribute('height', '36');
+				tbg.setAttribute('fill', strokeColor);
+				parent.appendChild(tbg);
+
+				var t = document.createElementNS(NS, 'text');
+				t.setAttribute('x', lx + 12);
+				t.setAttribute('y', ly - 6);
+				t.setAttribute('fill', '#faf8f3');
+				t.setAttribute('font-family', 'JetBrains Mono, Consolas, monospace');
+				t.setAttribute('font-size', '22');
+				t.setAttribute('font-weight', '700');
+				t.textContent = labelText;
+				parent.appendChild(t);
+			}
+		}
+
+		function estimateShapeLength(el, tag, attrs) {
+			try {
+				if (el.getTotalLength) {
+					var L = el.getTotalLength();
+					if (L && isFinite(L) && L > 0) return L;
+				}
+			} catch (e) { /* fallback */ }
+			return tag === 'rect' ? 2 * (parseFloat(attrs.width) + parseFloat(attrs.height)) : 2000;
+		}
+
+		function runStrokeAnimation(step, el, durationMs, token) {
+			var pen = document.createElementNS(NS, step.tag);
+			Object.keys(step.attrs).forEach(function (k) {
+				if (k !== 'fill' && k !== 'stroke' && k !== 'stroke-width') pen.setAttribute(k, step.attrs[k]);
+			});
+			pen.setAttribute('fill', 'none');
+			var contrastStroke = (step.color === '#1F0F14' || step.color === '#2D1E24' || step.color === '#382930') ? '#0abab5' : '#ffffff';
+			pen.setAttribute('stroke', contrastStroke);
+			pen.setAttribute('stroke-width', step.vertexCount <= 12 ? '3.8' : '3.0');
+			pen.setAttribute('stroke-linejoin', 'round');
+			pen.setAttribute('stroke-linecap', 'round');
+			pen.setAttribute('class', 'draw-pen-outline');
+			fxLayer.appendChild(pen);
+
+			var totalLen = estimateShapeLength(pen, step.tag, step.attrs);
+			pen.style.strokeDasharray = totalLen + ' ' + totalLen;
+			pen.style.strokeDashoffset = String(totalLen);
+
+			el.style.opacity = '0';
+			var start = performance.now();
+
+			function frame(now) {
+				if (token !== animToken) return;
+				var p = Math.min(1, (now - start) / durationMs);
+				var eased = 1 - Math.pow(1 - p, 2.2);
+				pen.style.strokeDashoffset = String(totalLen * (1 - eased));
+				el.style.opacity = p > 0.55 ? String(Math.min(1, (p - 0.55) / 0.45)) : '0';
+				if (p < 1) {
+					rafId = requestAnimationFrame(frame);
+				} else {
+					el.style.opacity = '1';
+					pen.setAttribute('opacity', '0.52');
+					pen.setAttribute('stroke-width', '2.2');
+					rafId = null;
+				}
+			}
+			rafId = requestAnimationFrame(frame);
+		}
+
+		function updateInspector() {
+			if (currentStep === 0) {
+				inspGroup.textContent = 'STEP 00 / ' + TOTAL + ' · READY';
+				inspTitle.textContent = '空白画布，准备开始描绘';
+				inspTitleEn.textContent = 'Click Play or Next Step to watch shared-edge Bezier reconstruction';
+				inspTag.textContent = '<svg>';
+				inspTag.className = 'tag-pill';
+				inspMeta.innerHTML =
+					'<span class="meta-chip">画布 1024×1536</span>' +
+					'<span class="meta-chip">8 大图层 · ' + TOTAL + ' 步</span>' +
+					'<span class="meta-chip">' + totalC + ' 条三次贝塞尔 (C)</span>' +
+					'<span class="meta-chip">' + DEFS.length + ' 组线性渐变</span>';
+				inspNote.innerHTML = '本版重构彻底解决了拼接缝隙、多边形锯齿与细节缺失：所有相邻色块均通过共享平面半边拓扑共用精确的 <code>C</code> 三次贝塞尔曲线与直边 <code>L</code>，并还原左发饰凹陷双折面渐变、百褶裙高光折棱与暗部阴影、左肘银灰折边以及发丝遮挡耳机的真实层级。<strong>点击任意一侧画布可 2.8× 同步放大检验细节。</strong>';
+				hudSwatch.style.background = '#1F0F14';
+				hudText.textContent = 'STEP 00 / ' + TOTAL + ' · 空白画布';
+			} else {
+				var s = STEPS[currentStep - 1];
+				inspGroup.textContent = 'STEP ' + pad2(s.index) + ' / ' + TOTAL + ' · ' + s.groupTitle;
+				inspTitle.textContent = s.title;
+				inspTitleEn.textContent = s.titleEn;
+				inspTag.textContent = '<' + s.tag + '>';
+				inspTag.className = 'tag-pill tag-pill--' + s.tag;
+
+				var cmdHtml = s.commands.map(function (c) {
+					return '<span class="cmd-chip">' + escapeHtml(c) + '</span>';
+				}).join('');
+				var swBg = s.gradientId && DEFS_MAP[s.gradientId]
+					? 'linear-gradient(90deg,' + DEFS_MAP[s.gradientId].stops.map(function (st) { return st['stop-color']; }).join(',') + ')'
+					: s.color;
+				var gradChip = s.gradientId
+					? '<span class="meta-chip">渐变 <b>#' + escapeHtml(s.gradientId) + '</b></span>'
+					: '';
+				var ruleChip = s.attrs['fill-rule']
+					? '<span class="meta-chip">fill-rule: <b>' + escapeHtml(s.attrs['fill-rule']) + '</b></span>'
+					: '';
+				inspMeta.innerHTML =
+					'<span class="meta-chip"><span class="meta-chip__swatch" style="background:' + swBg + '"></span>' + escapeHtml(s.colorName) + ' ' + s.color + '</span>' +
+					'<span class="meta-chip">指令 ' + cmdHtml + '</span>' +
+					'<span class="meta-chip">段/顶点 ' + s.vertexCount + '</span>' +
+					'<span class="meta-chip">坐标 [' + Math.round(s.bbox[0]) + ',' + Math.round(s.bbox[1]) + ' → ' + Math.round(s.bbox[2]) + ',' + Math.round(s.bbox[3]) + ']</span>' +
+					gradChip + ruleChip;
+				inspNote.textContent = s.note;
+
+				hudSwatch.style.background = swBg;
+				hudText.textContent = '#' + pad2(s.index) + ' <' + s.tag + '> ' + s.title;
+			}
+			codePre.innerHTML = highlightSvgCode(getCurrentCodeText());
+		}
+
+		function updateTimelineAndBar() {
+			scrubber.value = String(currentStep);
+			stepCounter.innerHTML = currentStep + ' <span>/ ' + TOTAL + '</span>';
+			stageStatus.textContent = 'STEP ' + currentStep + ' / ' + TOTAL + (currentStep === TOTAL ? ' · DONE' : '');
+			tlProgressLabel.textContent = Math.round((currentStep / TOTAL) * 100) + '%';
+
+			btnPrev.disabled = currentStep <= 0;
+			btnReset.disabled = currentStep <= 0;
+			btnNext.disabled = currentStep >= TOTAL;
+			btnEnd.disabled = currentStep >= TOTAL;
+			if (!isPlaying) {
+				btnPlay.textContent = currentStep >= TOTAL ? '↻ 重播' : '▶ 播放';
+			}
+
+			segNodes.forEach(function (sn) {
+				var start = sn.grp.start;
+				var end = start + sn.grp.count;
+				var done = Math.max(0, Math.min(sn.grp.count, currentStep - start));
+				sn.fill.style.width = ((done / sn.grp.count) * 100) + '%';
+				sn.el.classList.toggle('is-current', currentStep > start && currentStep <= end);
+			});
+
+			tlButtons.forEach(function (btn, idx) {
+				var stepNo = idx + 1;
+				btn.classList.toggle('is-current', stepNo === currentStep);
+				btn.classList.toggle('is-done', stepNo < currentStep);
+				btn.classList.toggle('is-future', stepNo > currentStep);
+			});
+
+			if (currentStep > 0) {
+				var act = tlButtons[currentStep - 1];
+				if (act) {
+					var top = act.offsetTop;
+					var bot = top + act.offsetHeight;
+					var viewTop = timelineEl.scrollTop;
+					var viewBot = viewTop + timelineEl.clientHeight;
+					if (top < viewTop + 40) timelineEl.scrollTop = Math.max(0, top - 44);
+					else if (bot > viewBot - 16) timelineEl.scrollTop = bot - timelineEl.clientHeight + 24;
+				}
+			}
+		}
+
+		function goToStep(target, opts) {
+			var options = opts || {};
+			currentStep = Math.max(0, Math.min(TOTAL, target));
+			clearFx();
+
+			stepNodes.forEach(function (node, idx) {
+				node.style.display = idx < currentStep ? '' : 'none';
+				node.style.opacity = '1';
+			});
+
+			if (currentStep > 0) {
+				var s = STEPS[currentStep - 1];
+				var el = stepNodes[currentStep - 1];
+				if (chkStroke.checked && options.animate !== false) {
+					var speed = parseFloat(speedSelect.value) || 1;
+					runStrokeAnimation(s, el, Math.max(110, Math.min(580, 390 / speed)), animToken);
+				}
+				if (chkHighlight.checked && s.tag !== 'rect' && s.bbox[2] - s.bbox[0] < W * 0.96) {
+					createBoxOverlay(fxLayer, s.bbox, '#ed3e7e', '#' + pad2(s.index) + ' <' + s.tag + '>');
+				}
+				if (chkSyncBox.checked && s.tag !== 'rect' && s.bbox[2] - s.bbox[0] < W * 0.96) {
+					createBoxOverlay(origSpotlight, s.bbox, '#0abab5', '#' + pad2(s.index) + ' 原图对照');
+				}
+			}
+			updateTimelineAndBar();
+			updateInspector();
+		}
+
+		function stepDelayMs() {
+			var speed = parseFloat(speedSelect.value) || 1;
+			return Math.max(120, Math.round(680 / speed));
+		}
+		function scheduleNext() {
+			if (!isPlaying) return;
+			clearTimeout(playTimer);
+			playTimer = setTimeout(function () {
+				if (!isPlaying) return;
+				if (currentStep < TOTAL) {
+					goToStep(currentStep + 1, { animate: true });
+					scheduleNext();
+				} else if (chkLoop.checked) {
+					goToStep(0, { animate: false });
+					scheduleNext();
+				} else {
+					stopPlay();
+				}
+			}, stepDelayMs());
+		}
+		function startPlay() {
+			if (currentStep >= TOTAL) goToStep(0, { animate: false });
+			isPlaying = true;
+			btnPlay.textContent = '⏸ 暂停';
+			goToStep(Math.min(TOTAL, currentStep + 1), { animate: true });
+			scheduleNext();
+		}
+		function stopPlay() {
+			isPlaying = false;
+			clearTimeout(playTimer);
+			playTimer = null;
+			btnPlay.textContent = currentStep >= TOTAL ? '↻ 重播' : '▶ 播放';
+		}
+
+		btnPlay.addEventListener('click', function () { if (isPlaying) stopPlay(); else startPlay(); });
+		btnPrev.addEventListener('click', function () { stopPlay(); goToStep(currentStep - 1, { animate: false }); });
+		btnNext.addEventListener('click', function () { stopPlay(); goToStep(currentStep + 1, { animate: true }); });
+		btnReset.addEventListener('click', function () { stopPlay(); goToStep(0, { animate: false }); });
+		btnEnd.addEventListener('click', function () { stopPlay(); goToStep(TOTAL, { animate: false }); });
+
+		scrubber.addEventListener('input', function () {
+			stopPlay();
+			goToStep(parseInt(scrubber.value, 10) || 0, { animate: false });
+		});
+		onionSlider.addEventListener('input', function () {
+			var v = parseInt(onionSlider.value, 10) || 0;
+			onionImg.style.opacity = String(v / 100);
+			onionVal.textContent = v + '%';
+		});
+		chkWireframe.addEventListener('change', function () { svgEl.classList.toggle('is-wireframe', chkWireframe.checked); });
+		chkHighlight.addEventListener('change', function () { goToStep(currentStep, { animate: false }); });
+		chkSyncBox.addEventListener('change', function () { goToStep(currentStep, { animate: false }); });
+		speedSelect.addEventListener('change', function () { if (isPlaying) scheduleNext(); });
+
+		document.querySelectorAll('.code-tab').forEach(function (tab) {
+			tab.addEventListener('click', function () {
+				codeTab = tab.getAttribute('data-code-tab');
+				document.querySelectorAll('.code-tab').forEach(function (t) { t.classList.toggle('is-active', t === tab); });
+				codePre.innerHTML = highlightSvgCode(getCurrentCodeText());
+			});
+		});
+
+		btnCopy.addEventListener('click', function () {
+			var txt = codeTab === 'cumulative' ? buildFullSvgString(currentStep) : (currentStep > 0 ? formatStepMarkup(STEPS[currentStep - 1], '') : getCurrentCodeText());
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(txt).then(function () {
+					btnCopy.textContent = '✓ 已复制';
+					setTimeout(function () { btnCopy.textContent = '复制代码'; }, 1400);
+				}).catch(function () {});
+			}
+		});
+
+		btnDownload.addEventListener('click', function () {
+			var svgStr = buildFullSvgString(TOTAL);
+			var blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+			var url = URL.createObjectURL(blob);
+			var a = document.createElement('a');
+			a.href = url;
+			a.download = 'miku-geometric-v3.svg';
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+		});
+
+		btnTheme.addEventListener('click', function () {
+			var root = document.documentElement;
+			var dark = root.getAttribute('data-theme') === 'dark';
+			root.setAttribute('data-theme', dark ? 'light' : 'dark');
+			btnTheme.textContent = dark ? '☾ 深色模式' : '☀ 浅色纸面';
+		});
+
+		document.addEventListener('keydown', function (e) {
+			var tag = (e.target && e.target.tagName || '').toLowerCase();
+			if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+			if (e.code === 'Space') {
+				e.preventDefault();
+				if (isPlaying) stopPlay(); else startPlay();
+			} else if (e.key === 'ArrowRight') {
+				e.preventDefault(); stopPlay(); goToStep(currentStep + 1, { animate: true });
+			} else if (e.key === 'ArrowLeft') {
+				e.preventDefault(); stopPlay(); goToStep(currentStep - 1, { animate: false });
+			}
+		});
+
+		// Default directly to Step 0 auto-play unless reduced-motion is preferred
+		var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (prefersReduced) {
+			goToStep(TOTAL, { animate: false });
+		} else {
+			goToStep(0, { animate: false });
+			setTimeout(startPlay, 350);
+		}
+	})();
+	</script>
+</body>
+</html>

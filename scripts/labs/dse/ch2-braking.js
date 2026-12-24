@@ -62,6 +62,21 @@
 			return v.toFixed(d);
 		}
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function ln(g, x1, y1, x2, y2, color, width, dash) {
 			oLine.color = color;
 			oLine.width = width;
@@ -184,11 +199,13 @@
 		rds.appendChild(rdBrake2.root);
 		rds.appendChild(rdT.root);
 
-		var texBox = el('div', 'pm-tex');
-		var texA = el('div', 'pm-tex__row', '');
-		var texB = el('div', 'pm-tex__row', '');
+		var texBox = el('div', 'pm-tex dl-live');
+		var texA = el('div', 'pm-tex__row dl-live__tex', '');
+		var texB = el('div', 'pm-tex__row dl-live__tex', '');
+		var texSub = el('p', 'dl-live__sub', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
+		texBox.appendChild(texSub);
 
 		var note = el('p', 'dl-note', '');
 
@@ -206,19 +223,10 @@
 
 		/* ---------------- 讀數 ---------------- */
 
-		var lastA = '';
-		var lastB = '';
 		var NOTE = '兩條車道共用同一個比例（同一 px/m，尺上刻度就是公尺），右側四條長條也共用同一個最大值（2v 的總距離）——' +
 			'長度可以直接比。斜線網底＝反應距離（駕駛者，不是煞車），實心＝制動距離。上方 2v 車道是同一 μ、t_r 下的對照: ' +
 			'制動距離恰為 4 倍, 反應距離只有 2 倍, 所以總距離不是 4 倍。';
 		var REDUCED = ' 已依系統設定暫停動態。';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function syncUI() {
 			var s = compute();
@@ -234,10 +242,13 @@
 			rdBrake2.v.textContent = num(s.sBrake2, 1) + ' m';
 			rdT.v.textContent = num(s.tStop, 2) + ' s';
 
-			lastA = setTeX(texA, '\\( s = \\dfrac{v^2}{2\\mu g} \\)', lastA);
-			lastB = setTeX(texB,
-				'\\( s = \\dfrac{' + num(s.v, 1) + '^2}{2(' + num(mu, 2) + ')(' + G + ')} = ' +
-				num(s.sBrake, 2) + '\\ \\mathrm{m} \\)', lastB);
+			liveTex(texA,
+				's_{\\text{brake}} = \\dfrac{v^2}{2\\mu g} = \\dfrac{' + num(s.v, 1) + '^2}{2\\times ' +
+				num(mu, 2) + '\\times 9.81} = ' + num(s.sBrake, 2) + '\\ \\mathrm{m}', false);
+			liveTex(texB,
+				's_{\\text{total}} = vt_r + s_{\\text{brake}} = ' + num(s.v, 1) + '\\times ' +
+				num(tReact, 1) + ' + ' + num(s.sBrake, 2) + ' = ' + num(s.total, 2) + '\\ \\mathrm{m}', false);
+			texSub.textContent = '2v 對照：制動 4× = ' + num(s.sBrake2, 1) + ' m · 反應 2× = ' + num(s.sReact2, 1) + ' m';
 
 			note.textContent = NOTE + (ctx.reduced ? REDUCED : '');
 		}
@@ -364,29 +375,38 @@
 				g.restore();
 			}
 
-			/* 距離尺: 兩條車道共用同一個 px/m, 所以刻度位置完全相同 ——
-			   讀者不必相信文字, 量刻度就知道兩條路是同一把尺 */
+			/* 距離尺: 兩條車道共用同一個 px/m, 按實際尺度自適應步長, 避免高速低 μ 時數字重疊 */
 			function ruler(yBase) {
+				var steps = [10, 20, 25, 50, 100, 200, 400];
+				var majorStep = 50;
+				for (var si = 0; si < steps.length; si++) {
+					if (steps[si] * pxPerM >= 40) { majorStep = steps[si]; break; }
+					majorStep = steps[si];
+				}
+				var minorStep = majorStep / 2;
+				var maxD = Math.ceil(s.total2 / majorStep + 1) * majorStep;
 				var d;
-				for (d = 0; d <= 250; d += 25) {
+				for (d = 0; d <= maxD; d += minorStep) {
 					var x = noseX0 + d * pxPerM;
 					if (x > roadR - 3) break;
-					var major = d % 50 === 0;
+					var major = Math.abs(d % majorStep) < 1e-6;
 					var xr = Math.round(x) + 0.5;
-					ln(g, xr, yBase, xr, yBase - (major ? 5 : 3), 'rgba(242,240,233,0.55)', 1, null);
-					if (major) {
-						lbl(g, d === 0 ? '0 m' : String(d), x + 3, yBase - 9,
-							'rgba(242,240,233,0.78)', 10, 'left', true);
+					ln(g, xr, yBase, xr, yBase - (major ? 5 : 3), 'rgba(242,240,233,0.68)', 1, null);
+					if (major && x < roadR - 22) {
+						lbl(g, d === 0 ? '0 m' : String(Math.round(d)), x + 3, yBase - 9,
+							'rgba(242,240,233,0.90)', 10, 'left', true);
 					}
 				}
 			}
 
-			/* 圖例: 一小塊網底 + 文字, 讓「反應」在兩條車道上都有名字 */
+			/* 圖例: 一小塊網底 + 文字, 帶深底晶片確保在斜線網底上清晰可讀 */
 			function legend(x, y, text) {
 				g.save();
-				g.fillStyle = 'rgba(242,240,233,0.10)';
+				g.fillStyle = ROAD_CHIP;
+				g.fillRect(x - 2, y - 6.5, 13, 13);
+				g.fillStyle = 'rgba(242,240,233,0.14)';
 				g.fillRect(x, y - 4.5, 9, 9);
-				g.strokeStyle = 'rgba(242,240,233,0.38)';
+				g.strokeStyle = 'rgba(242,240,233,0.48)';
 				g.lineWidth = 1;
 				g.beginPath();
 				g.moveTo(x, y + 4.5);
@@ -395,7 +415,7 @@
 				g.lineTo(x + 9, y + 0.5);
 				g.stroke();
 				g.restore();
-				lbl(g, text, x + 13, y, ROAD_INK, 10, 'left', false);
+				lbl(g, text, x + 13, y, ROAD_INK, 10, 'left', false, ROAD_CHIP);
 			}
 
 			/* 上方: 2v 對照 (固定不動, 半透明) */
@@ -424,9 +444,9 @@
 			/* 起點刻線 + 車道說明 (速度晶片在上、圖例在下, 都不壓刻度尺) */
 			ln(g, roadL + 1.5, laneY[1] + 3, roadL + 1.5, laneY[1] + laneH - 12, 'rgba(235,232,220,0.5)', 1, null);
 			lbl(g, '2v = ' + num(vKmh * 2, 0) + ' km/h', roadL + 5, laneY[0] + 10, ROAD_INK, 10, 'left', true, ROAD_CHIP);
-			legend(roadL + 5, laneY[0] + 24, '反應 ' + num(tReact, 1) + ' s');
+			if (laneH >= 56) legend(roadL + 5, laneY[0] + 24, '反應 ' + num(tReact, 1) + ' s');
 			lbl(g, 'v = ' + num(vKmh, 0) + ' km/h', roadL + 5, laneY[1] + 10, ROAD_INK, 10, 'left', true, ROAD_CHIP);
-			legend(roadL + 5, laneY[1] + 24, '反應 ' + num(tReact, 1) + ' s');
+			if (laneH >= 56) legend(roadL + 5, laneY[1] + 24, '反應 ' + num(tReact, 1) + ' s');
 
 			/* ---- 右側長條 ---- */
 			var y0 = pad + 2;
@@ -440,8 +460,8 @@
 
 			function rowLabel(i, label, value, strong) {
 				var yy = y0 + i * rh + rh * 0.30;
-				lbl(g, label, bx0, yy, strong ? C.ink : C.inkFaint, 10, 'left', false);
-				lbl(g, value, bx1, yy, strong ? C.ink : C.inkFaint, 10, 'right', true);
+				lbl(g, label, bx0, yy, strong ? C.ink : C.inkDim, 10, 'left', false);
+				lbl(g, value, bx1, yy, strong ? C.ink : C.inkDim, 10, 'right', true);
 				return yy + 6;
 			}
 
@@ -519,6 +539,21 @@
 			tReact = ctx.clamp(v, 0, 1.5);
 			rerun();
 		});
+
+		/* 物理驗算：平方律 s_brake(2v) = 4 s_brake(v)、反應線性律、功能定理 μgs = ½v² 與制動時間 */
+		(function selfCheck() {
+			var err = 0;
+			var v0 = 72 / KMH, mu0 = 0.70, tr0 = 0.80;
+			var sr = v0 * tr0;
+			var sb = (v0 * v0) / (2 * mu0 * G);
+			var sb2 = ((2 * v0) * (2 * v0)) / (2 * mu0 * G);
+			var tS = v0 / (mu0 * G);
+			err = Math.max(err, Math.abs(sb2 / sb - 4));
+			err = Math.max(err, Math.abs((2 * v0 * tr0) / sr - 2));
+			err = Math.max(err, Math.abs(mu0 * G * sb - 0.5 * v0 * v0));
+			err = Math.max(err, Math.abs(0.5 * v0 * tS - sb));
+			mount.setAttribute('data-bk-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(function () {
 			draw(view.ctx2d, view.w, view.h);

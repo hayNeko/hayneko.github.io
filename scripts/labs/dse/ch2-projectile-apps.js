@@ -50,6 +50,21 @@
 			return n;
 		}
 		function num(v, d) { return fmt(v, d); }
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
 		function estW(text, size) {
 			var w = 0;
 			for (var i = 0; i < text.length; i++) w += text.charCodeAt(i) > 0x2e80 ? size : size * 0.6;
@@ -215,11 +230,13 @@
 			rds.appendChild(cc.root);
 		}
 
-		var texBox = el('div', 'pe-tex');
-		var texA = el('span', 'pe-tex__row', '');
-		var texB = el('span', 'pe-tex__row', '');
+		var texBox = el('div', 'pe-tex dl-live');
+		var texA = el('span', 'pe-tex__row dl-live__tex', '');
+		var texB = el('span', 'pe-tex__row dl-live__tex', '');
+		var texSub = el('p', 'dl-live__sub', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
+		texBox.appendChild(texSub);
 
 		var note = el('p', 'dl-note', '');
 
@@ -238,15 +255,6 @@
 		var NOTE = '四個情境共用同一組方程式：x = (u cosθ)t、y = y₀ + (u sinθ)t − ½gt²。' +
 			'籃球與水柱把兩解都印出來（高弧線／低弧線），細虛線就是那兩條解；實線是目前這一發。' +
 			'無人機不同：它只有水平速度，落地點 x = u√(2h/g)，包裹永遠在機身正下方。';
-		var lastA = '';
-		var lastB = '';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function syncUI() {
 			var p = PRE[idx];
@@ -292,28 +300,56 @@
 				cells[i].v.classList.toggle('pe-mute', (i === 3 && !vd.acc) || v[i] === '—' || v[i] === '無解');
 			}
 
-			var a = '\\( R = \\dfrac{u^2\\sin 2\\theta}{g} \\)　\\( y = y_0 + (u\\sin\\theta)t - \\tfrac{1}{2}gt^2 \\)';
-			var b;
+			var subTxt = '';
 			if (p.id === 'drone') {
-				b = '落地 \\( t = \\sqrt{\\dfrac{2h}{g}} = \\sqrt{\\dfrac{' + num(2 * hDrone, 1) + '}{9.81}} = ' +
-					num(st.tLand, 3) + '\\;\\text{s} \\)，\\( x = u t = ' + num(st.xLand, 2) + '\\;\\text{m} \\)';
-					} else if (p.id === 'hoop') {
-				var hs = solveAngles(p.xT, p.yT - st.y0, p.u);
-				b = hs
-					? '命中解：\\( \\theta = ' + hs[0].toFixed(3) + '^\\circ \\)（高弧線）或 \\( ' +
-						hs[1].toFixed(3) + '^\\circ \\)（低弧線）；兩解都令 \\( y(' + num(p.xT, 1) + ') = 3.05\\;\\text{m} \\)'
-					: '初速不夠：這個 u 沒有任何角度能命中 3.05 m';
-} else if (p.id === 'volley') {
-				b = '過網看 \\( y(' + num(p.xT, 1) + ') \\) 與網頂 2.43 m 的差：差 0.05 m 內算觸網';
+				liveTex(texA,
+					't = \\sqrt{\\dfrac{2h}{g}} = \\sqrt{\\dfrac{2\\times ' + num(hDrone, 1) + '}{9.81}} = ' +
+					num(st.tLand, 3) + '\\ \\mathrm{s}', false);
+				liveTex(texB,
+					'x = u t = ' + num(p.u, 1) + '\\times ' + num(st.tLand, 3) + ' = ' +
+					num(st.xLand, 2) + '\\ \\mathrm{m}', false);
+				subTxt = '目標 30.0 m · 偏差 ' + num(st.xLand - DRONE_TARGET, 2) + ' m（容差 ±1.0 m）';
 			} else {
-				var fs = solveAngles(p.xT, p.yT - st.y0, p.u);
-				b = fs
-					? '命中解：\\( \\theta = ' + fs[0].toFixed(3) + '^\\circ \\) 或 \\( ' + fs[1].toFixed(3) +
-						'^\\circ \\)；水柱中心要落在火點 \\( \\pm 0.15\\;\\text{m} \\) 內'
-					: '初速不夠：這個 u 沒有任何角度能澆到火點';
+				if (st.reached) {
+					liveTex(texA,
+						't = \\dfrac{' + num(p.xT, 1) + '}{' + num(st.ux, 2) + '} = ' + num(st.tAtXT, 3) + '\\ \\mathrm{s},\\quad ' +
+						'y(' + num(p.xT, 1) + ') = ' + num(st.yAtXT, 2) + '\\ \\mathrm{m}', false);
+				} else {
+					liveTex(texA,
+						'R = ' + num(st.xLand, 2) + '\\ \\mathrm{m} < x_T = ' + num(p.xT, 1) + '\\ \\mathrm{m}', false);
+				}
+				if (p.id === 'hoop') {
+					var hs = solveAngles(p.xT, p.yT - st.y0, p.u);
+					if (hs) {
+						liveTex(texB,
+							'\\theta_{\\text{high}} = ' + hs[0].toFixed(2) + '^\\circ,\\quad \\theta_{\\text{low}} = ' + hs[1].toFixed(2) + '^\\circ', false);
+						subTxt = '兩解均滿足 y(' + num(p.xT, 1) + ' m) = 3.05 m（入框需向下落）';
+					} else {
+						liveTex(texB, 'u = ' + num(p.u, 1) + '\\ \\mathrm{m\\,s^{-1}} < u_{\\min}', false);
+						subTxt = '初速不足：此 u 下沒有任何角度能到達 3.05 m 籃框';
+					}
+				} else if (p.id === 'volley') {
+					var dv = st.reached ? st.yAtXT - p.yT : NaN;
+					if (isFinite(dv)) {
+						liveTex(texB,
+							'\\Delta y = y(9.0) - 2.43 = ' + (dv > 0 ? '+' : '') + num(dv, 2) + '\\ \\mathrm{m}', false);
+					} else {
+						liveTex(texB, 'y_{\\text{net}} = 2.43\\ \\mathrm{m},\\quad x_{\\text{land}} = ' + num(st.xLand, 2) + '\\ \\mathrm{m}', false);
+					}
+					subTxt = '過網看 y(9.0 m) 與網頂 2.43 m 之差（±0.05 m 內算觸網）';
+				} else {
+					var fs = solveAngles(p.xT, p.yT - st.y0, p.u);
+					if (fs) {
+						liveTex(texB,
+							'\\theta_{\\text{high}} = ' + fs[0].toFixed(2) + '^\\circ,\\quad \\theta_{\\text{low}} = ' + fs[1].toFixed(2) + '^\\circ', false);
+						subTxt = '兩解均命中火點 y(15.0 m) = 6.00 m（容差 ±0.15 m）';
+					} else {
+						liveTex(texB, 'u = ' + num(p.u, 1) + '\\ \\mathrm{m\\,s^{-1}} < u_{\\min}', false);
+						subTxt = '初速不足：此 u 下水柱無法澆到 6.0 m 火點';
+					}
+				}
 			}
-			lastA = setTeX(texA, a, lastA);
-			lastB = setTeX(texB, b, lastB);
+			texSub.textContent = subTxt;
 			note.textContent = NOTE + (ctx.reduced ? REDUCED_TXT : '');
 		}
 
@@ -458,9 +494,10 @@
 			D.label(g, '出手 ' + num(p.y0, 2) + ' m', PX(0) + 4, PY(p.y0) - 9,
 				{ color: C.inkDim, size: 10, align: 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
 			/* 框高標籤 */
-			D.dashed(g, PX(brdX) + 4, PY(p.yT), PX(brdX) + 20, PY(p.yT), { color: C.inkFaint, width: 1 });
-			D.label(g, '3.05 m', Math.min(W - 4, PX(brdX) + 22), PY(p.yT),
-				{ color: C.inkDim, size: 10, align: 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
+			var rimFlip = PX(brdX) + 22 + estW('3.05 m', 10) > W - 6;
+			D.dashed(g, PX(brdX) + 4, PY(p.yT), Math.min(W - 4, PX(brdX) + 20), PY(p.yT), { color: C.inkFaint, width: 1 });
+			D.label(g, '3.05 m', rimFlip ? W - 6 : PX(brdX) + 22, rimFlip ? PY(p.yT) - 13 : PY(p.yT),
+				{ color: C.inkDim, size: 10, align: rimFlip ? 'right' : 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
 		}
 
 		/* ---- 情境 2: 排球發球 ---- */
@@ -498,9 +535,10 @@
 			g.stroke();
 			g.restore();
 			/* 網頂標籤 */
-			D.dashed(g, nx, topY, Math.min(W - 4, nx + 20), topY, { color: C.inkFaint, width: 1 });
-			D.label(g, '網頂 2.43 m', Math.min(W - 4, nx + 22), topY,
-				{ color: C.inkDim, size: 10, align: 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
+			var netFlip = nx + 22 + estW('網頂 2.43 m', 10) > W - 6;
+			D.dashed(g, nx, topY, netFlip ? nx - 16 : Math.min(W - 4, nx + 20), topY, { color: C.inkFaint, width: 1 });
+			D.label(g, '網頂 2.43 m', netFlip ? nx - 18 : nx + 22, topY,
+				{ color: C.inkDim, size: 10, align: netFlip ? 'right' : 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
 			/* 底線 */
 			D.line(g, PX(0), PY(p.y0), PX(0), geo.groundY, { color: 'rgba(60,50,36,0.5)', width: 1 });
 			D.label(g, '發球 2.0 m', PX(0) + 5, PY(p.y0) - 9,
@@ -599,8 +637,9 @@
 					{ color: k2 === 3 ? '#b8442a' : '#b8442a', width: k2 === 1 ? 2 : 1.2 });
 			}
 			D.line(g, tx, geo.groundY, tx, geo.groundY - r * 1.5, { color: '#6e6a62', width: 1 });
-			D.label(g, '30 m 目標', Math.min(W - 4, tx + 5), geo.groundY - r * 1.5 - 6,
-				{ color: C.inkDim, size: 10, align: 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
+			var tgtFlip = tx + 5 + estW('30 m 目標', 10) > W - 6;
+			D.label(g, '30 m 目標', tgtFlip ? tx - 5 : tx + 5, geo.groundY - r * 1.5 - 6,
+				{ color: C.inkDim, size: 10, align: tgtFlip ? 'right' : 'left', mono: true, bg: 'rgba(248,246,241,0.9)', pad: 2 });
 			/* 無人機水平航線 */
 			D.dashed(g, PX(0), PY(st.y0), PX(Math.min(st.xLand, map.xmax)), PY(st.y0),
 				{ color: C.inkFaint, width: 1, dash: [3, 5] });
@@ -844,6 +883,29 @@
 		}
 		canvas.addEventListener('pointerup', endScrub);
 		canvas.addEventListener('pointercancel', endScrub);
+
+		/* 物理驗算：籃球與消防水柱之雙角反解均精確命中目標，無人機自由落體時間與落點一致 */
+		(function selfCheck() {
+			var err = 0;
+			var checks = [
+				{ xT: 4.6, y0: 2.05, yT: 3.05, u: 9 },
+				{ xT: 15.0, y0: 1.2, yT: 6.0, u: 16 }
+			];
+			for (var c = 0; c < checks.length; c++) {
+				var ck = checks[c];
+				var sol = solveAngles(ck.xT, ck.yT - ck.y0, ck.u);
+				if (!sol) { err = 1; break; }
+				for (var s = 0; s < 2; s++) {
+					var rad = sol[s] * Math.PI / 180;
+					var t = ck.xT / (ck.u * Math.cos(rad));
+					var y = ck.y0 + ck.u * Math.sin(rad) * t - 0.5 * G * t * t;
+					err = Math.max(err, Math.abs(y - ck.yT));
+				}
+			}
+			var tD = Math.sqrt(2 * 20 / G);
+			err = Math.max(err, Math.abs(20 - 0.5 * G * tD * tD));
+			mount.setAttribute('data-pa-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(draw);
 

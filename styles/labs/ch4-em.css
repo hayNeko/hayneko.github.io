@@ -1,0 +1,196 @@
+/* ============================================================================
+   ch4-em.css — 帶電粒子、電磁感應、發電機與輸電 (前綴 em-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+.em-hidden {
+	display: none !important;
+}
+
+.em-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 10px;
+}
+
+.em-tabs .dl-btn {
+	flex: 1 1 auto;
+	min-width: 112px;
+	padding: 6px 10px;
+	letter-spacing: 0.06em;
+}
+
+.em-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	margin-top: 8px;
+	padding-top: 7px;
+	border-top: 1px solid var(--line-faint);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	line-height: 1.4;
+	color: var(--fg-faint);
+}
+
+.em-legend__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.em-swatch {
+	display: inline-block;
+	width: 10px;
+	height: 3px;
+	background: var(--fg);
+}
+
+.em-swatch--dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+.em-swatch--accent { background: var(--accent); }
+.em-swatch--blue { background: var(--prussian); }
+.em-swatch--miku { background: var(--miku); }
+.em-swatch--ochre { background: var(--ochre); }
+
+.em-field--off {
+	opacity: 0.48;
+}
+
+.em-badge-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.em-cmp {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1px;
+	margin-bottom: 10px;
+	border: 1px solid var(--line);
+	background: var(--line);
+}
+
+.em-cmp__col {
+	display: grid;
+	gap: 2px;
+	padding: 8px 10px;
+	border: 0;
+	border-left: 2px solid transparent;
+	background: var(--paper-0);
+	text-align: left;
+	text-transform: none;
+	cursor: pointer;
+	min-width: 0;
+}
+
+.em-cmp__col.is-active {
+	background: var(--paper-1);
+	border-left-color: var(--accent);
+}
+
+.em-cmp__head {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.1em;
+	color: var(--fg-faint);
+}
+
+.em-cmp__main {
+	font-family: var(--font-mono);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg);
+}
+
+.em-cmp__col.is-warn .em-cmp__main {
+	color: var(--accent);
+}
+
+.em-cmp__sub {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg-faint);
+	overflow-wrap: break-word;
+}
+
+.em-bars {
+	display: grid;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid var(--line-faint);
+}
+
+.em-bar {
+	display: grid;
+	gap: 4px;
+}
+
+.em-bar__head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 8px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--fg-dim);
+}
+
+.em-bar__val {
+	font-variant-numeric: tabular-nums;
+	color: var(--fg);
+	white-space: nowrap;
+}
+
+.em-bar__track {
+	position: relative;
+	height: 8px;
+	width: 100%;
+	background: var(--paper-2);
+	border: 1px solid var(--line);
+	overflow: hidden;
+}
+
+.em-bar__fill {
+	height: 100%;
+	width: 0%;
+	background: var(--miku);
+	transition: width var(--dur-1) var(--ease-out);
+}
+
+.em-bar__fill--loss {
+	background: var(--accent);
+}
+
+.em-subbox {
+	padding: 8px 10px;
+	border: 1px solid var(--line-faint);
+	background: var(--paper-1);
+	font-size: 12px;
+	line-height: 1.55;
+	color: var(--fg-dim);
+}
+
+@media (max-width: 480px) {
+	.em-tabs .dl-btn {
+		font-size: 11px;
+		padding: 6px 8px;
+		min-width: 0;
+	}
+
+	.em-cmp {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

@@ -664,6 +664,13 @@
 			});
 		}
 
+		(function selfCheck() {
+			var rGeo = (R_E + 35786) * 1000;
+			var tGeo = TAU * Math.sqrt(rGeo * rGeo * rGeo / GM);
+			var err = Math.abs(tGeo - SIDEREAL) / SIDEREAL;
+			ctx.el.setAttribute('data-ob-check', err < 0.002 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		return {
 			destroy: function () {
 				dead = true;

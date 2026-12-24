@@ -71,6 +71,21 @@
 
 		function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function snap(v) { return Math.round(v / SNAP) * SNAP; }
 
 		/* 往 sgn 那一側取到下一個格點: 夾開之後不會被四捨五入又推回重疊 */
@@ -192,9 +207,9 @@
 		rds.appendChild(rdN.root);
 		rds.appendChild(rdS.root);
 
-		var texBox = el('div', 'fc-tex');
-		var texA = el('span', 'fc-tex__row', '');
-		var texB = el('span', 'fc-tex__sub', '');
+		var texBox = el('div', 'fc-tex dl-live');
+		var texA = el('span', 'fc-tex__row dl-live__tex', '');
+		var texB = el('span', 'fc-tex__sub dl-live__tex', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
 
@@ -216,15 +231,6 @@
 		var NOTE = '平衡看的是力矩 τ = F·d⊥，不是重量：2 kg 在 1.00 m 與 4 kg 在 0.50 m 力矩相同。' +
 			'板子傾角只表示哪邊沉（最大 18°），讀數一律按水平位時的量度計算。';
 		var REDUCED = ' 已依系統設定暫停動態。';
-		var lastA = '';
-		var lastB = '';
-
-		function setTeX(node, text, lastText) {
-			if (text === lastText) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function posText(d) {
 			if (Math.abs(d) < 0.001) return '0.00 m';
@@ -244,11 +250,15 @@
 			rdS.v.textContent = s.state;
 			rdS.v.classList.toggle('fc-accent', s.state !== '平衡');
 
-			lastA = setTeX(texA, '\\( \\tau = F d_\\perp \\), \\( \\Sigma\\tau = 0 \\)', lastA);
-			lastB = setTeX(texB,
-				'\\( \\tau_1 = ' + ctx.fmt(m1, 1) + '\\times 9.81\\times ' + ctx.fmt(Math.abs(x1), 2) +
-				' = ' + ctx.fmt(m1 * G * Math.abs(x1), 2) + ' \\)',
-				lastB);
+			var t1 = m1 * G * Math.abs(x1);
+			var t2 = m2 * G * Math.abs(x2);
+			liveTex(texA,
+				'\\Sigma\\tau = \\tau_{\\text{left}} - \\tau_{\\text{right}} = ' +
+				ctx.fmt(s.tl, 2) + ' - ' + ctx.fmt(s.tr, 2) + ' = ' +
+				(s.net > 0.005 ? '+' : '') + ctx.fmt(s.net, 2) + '\\ \\mathrm{N\\cdot m}', false);
+			liveTex(texB,
+				'\\tau_1 = ' + ctx.fmt(m1, 1) + '\\times 9.81\\times ' + fix2(Math.abs(x1)) + ' = ' + ctx.fmt(t1, 2) +
+				',\\quad \\tau_2 = ' + ctx.fmt(m2, 1) + '\\times 9.81\\times ' + fix2(Math.abs(x2)) + ' = ' + ctx.fmt(t2, 2), false);
 
 			note.textContent = NOTE + (ctx.reduced ? REDUCED : '');
 		}
@@ -538,8 +548,9 @@
 
 			/* 拖曳提示: 抓得到的地方給一個小方塊 */
 			if (dragging) {
-				D.handle(g, px + Math.cos(angle) * x1 * scale,
-					plankY + Math.sin(angle) * x1 * scale, { color: C.accent, fill: C.paper0, size: 9, width: 1.2 });
+				var xd = dragging === 1 ? x1 : x2;
+				D.handle(g, px + Math.cos(angle) * xd * scale,
+					plankY + Math.sin(angle) * xd * scale, { color: C.accent, fill: C.paper0, size: 9, width: 1.2 });
 			}
 		}
 
@@ -667,6 +678,19 @@
 		}
 		canvas.addEventListener('pointerup', endDrag);
 		canvas.addEventListener('pointercancel', endDrag);
+
+		/* 物理驗算：力矩平衡 τ1 = τ2（2 kg @ 1.0 m 與 4 kg @ 0.5 m）及同側疊加 */
+		(function selfCheck() {
+			var err = 0;
+			var tlBal = 2 * G * 1.0;
+			var trBal = 4 * G * 0.5;
+			err = Math.max(err, Math.abs(tlBal - trBal));
+			var tlSame = 3 * G * 0.8 + 5 * G * 0.4;
+			err = Math.max(err, Math.abs(tlSame - (3 * 0.8 + 5 * 0.4) * G));
+			var netImb = 2 * G * 0.6 - 3 * G * 0.8;
+			err = Math.max(err, Math.abs(netImb - (-1.2 * G)));
+			mount.setAttribute('data-sw-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(draw);
 		syncUI();

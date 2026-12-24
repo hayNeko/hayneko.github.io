@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STX 全球大盘模拟交易终端</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="color-western">
+  <div id="app">
+    <!-- 1. 顶部窄行情条（各指数点位+涨跌 + 滚动新闻） -->
+    <div id="ticker-strip">
+      <div id="index-ticker-list" class="ticker-indices"></div>
+      <div class="ticker-divider"></div>
+      <div id="news-marquee" class="news-marquee" title="点击查看新闻流">
+        <span class="marquee-badge">快讯</span>
+        <span id="marquee-text" class="marquee-text">市场已开盘，欢迎来到全球大盘模拟交易终端。</span>
+      </div>
+    </div>
+
+    <!-- 2. 账户信息与控制顶栏 -->
+    <header id="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-logo">STX</span>
+          <span class="brand-name">模拟终端</span>
+        </div>
+        <div class="clock-box">
+          <span id="clock-datetime" class="mono">2027-01-04 09:30</span>
+          <span id="market-status-pill" class="status-pill open">开市中</span>
+        </div>
+        <div class="speed-group" role="group" aria-label="模拟速度">
+          <button type="button" class="speed-btn" id="btn-pause" title="暂停/继续 (空格)">⏸ 暂停</button>
+          <button type="button" class="speed-btn active" data-speed="1">1x</button>
+          <button type="button" class="speed-btn" data-speed="3">3x</button>
+          <button type="button" class="speed-btn" data-speed="10">10x</button>
+          <button type="button" class="speed-btn" data-speed="30">30x</button>
+          <button type="button" class="speed-btn speed-eod" id="btn-fast-eod" title="快进至当日收盘">⏭ 收盘</button>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="metric-item">
+          <span class="metric-label">总权益</span>
+          <span id="hdr-equity" class="metric-val mono">100,000.00</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">可用保证金</span>
+          <span id="hdr-avail" class="metric-val mono">100,000.00</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">浮动盈亏</span>
+          <span id="hdr-upnl" class="metric-val mono">0.00</span>
+        </div>
+        <div class="metric-item margin-meter-item">
+          <div class="margin-meter-top">
+            <span class="metric-label">保证金水平</span>
+            <span id="hdr-margin-lvl" class="metric-val mono">∞</span>
+            <span id="margin-alert-badge" class="margin-alert-badge hidden">追加保证金</span>
+          </div>
+          <div class="margin-bar-track">
+            <div id="hdr-margin-bar" class="margin-bar-fill" style="width: 100%"></div>
+          </div>
+        </div>
+        <div class="metric-item frx-item" title="由各大指数实时波动率推导的市场恐慌情绪指标">
+          <span class="metric-label">恐慌指数 FRX</span>
+          <span id="hdr-frx" class="metric-val mono frx-calm">16.50</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-settings" class="top-action-btn" title="终端设置">⚙ 设置</button>
+        <button id="btn-newgame" class="top-action-btn primary" title="开启新模拟">＋ 新游戏</button>
+      </div>
+    </header>
+
+    <!-- 3. 主三栏工作区 -->
+    <main id="workspace">
+      <!-- 左侧：紧凑自选行情表格 -->
+      <aside id="watchlist-pane">
+        <div class="pane-header">
+          <span class="pane-title">自选行情</span>
+          <div class="wl-filters">
+            <button class="mini-tab active" data-wl-filter="all">全部</button>
+            <button class="mini-tab" data-wl-filter="index">指数</button>
+            <button class="mini-tab" data-wl-filter="stock">个股</button>
+            <button class="mini-tab" id="btn-wl-group" title="按指数分组/平铺切换">分组</button>
+          </div>
+        </div>
+        <div class="wl-table-wrap">
+          <table class="data-table wl-table" id="watchlist-table">
+            <thead>
+              <tr>
+                <th data-sort="symbol" class="col-left sortable">代码/名称</th>
+                <th data-sort="price" class="col-right sortable">最新价</th>
+                <th data-sort="change" class="col-right sortable">涨跌</th>
+                <th data-sort="changePct" class="col-right sortable">涨跌幅</th>
+                <th data-sort="dayVolume" class="col-right sortable">成交量</th>
+              </tr>
+            </thead>
+            <tbody id="watchlist-body"></tbody>
+          </table>
+        </div>
+      </aside>
+
+      <!-- 中央：报价摘要 + 工具栏 + Canvas 主图 -->
+      <section id="chart-pane">
+        <div id="quote-header">
+          <div class="quote-main">
+            <div class="quote-title-row">
+              <span id="q-symbol" class="q-symbol mono">NQX</span>
+              <span id="q-name" class="q-name">星港科技综合指数</span>
+              <span id="q-tag" class="q-tag">指数 · US</span>
+              <span id="q-halt-badge" class="halt-badge hidden">熔断停牌</span>
+            </div>
+            <div class="quote-price-row">
+              <span id="q-price" class="q-price mono">--</span>
+              <span id="q-change" class="q-change mono">--</span>
+              <span id="q-changepct" class="q-changepct mono">--</span>
+            </div>
+          </div>
+          <div class="quote-stats-grid">
+            <div class="q-stat"><span class="q-stat-l">今开</span><span id="q-open" class="q-stat-v mono">--</span></div>
+            <div class="q-stat"><span class="q-stat-l">最高</span><span id="q-high" class="q-stat-v mono">--</span></div>
+            <div class="q-stat"><span class="q-stat-l">最低</span><span id="q-low" class="q-stat-v mono">--</span></div>
+            <div class="q-stat"><span class="q-stat-l">昨收</span><span id="q-prev" class="q-stat-v mono">--</span></div>
+            <div class="q-stat"><span class="q-stat-l">成交量</span><span id="q-vol" class="q-stat-v mono">--</span></div>
+            <div class="q-stat"><span class="q-stat-l">买一/卖一</span><span id="q-bidask" class="q-stat-v mono">--</span></div>
+          </div>
+        </div>
+
+        <div id="chart-toolbar">
+          <div class="tb-left">
+            <div class="tf-group">
+              <button class="tf-btn" data-tf="intraday">分时</button>
+              <button class="tf-btn" data-tf="5m">5分钟</button>
+              <button class="tf-btn active" data-tf="1d">日K</button>
+            </div>
+            <div class="tb-sep"></div>
+            <div class="ind-group">
+              <button type="button" class="ind-btn active" id="ind-ma">MA5/20</button>
+              <button type="button" class="ind-btn active" id="ind-vol">VOL</button>
+              <button type="button" class="ind-btn active" id="ind-pos">持仓线</button>
+              <button type="button" class="ind-btn active" id="ind-news">新闻点</button>
+              <button type="button" class="ind-btn" id="btn-chart-reset" title="重置缩放并回到最新K线 (或双击图表)">⟲ 最新</button>
+            </div>
+          </div>
+        </div>
+        <div id="chart-ohlc-bar">
+          <div id="chart-ohlc-readout" class="tb-readout mono"></div>
+        </div>
+
+        <div id="chart-container">
+          <canvas id="main-chart"></canvas>
+          <div id="chart-news-tooltip" class="chart-news-tooltip hidden"></div>
+        </div>
+      </section>
+
+      <!-- 右侧：五档盘口 + 逐笔成交 + 下单面板 -->
+      <aside id="right-pane">
+        <!-- 上半：五档盘口 & 逐笔成交 -->
+        <div id="book-tape-panel">
+          <div class="book-col">
+            <div class="subpane-header">
+              <span>五档盘口</span>
+              <span class="subpane-hint">点击填限价</span>
+            </div>
+            <div id="orderbook-asks" class="ob-section"></div>
+            <div id="orderbook-mid" class="ob-mid mono">--</div>
+            <div id="orderbook-bids" class="ob-section"></div>
+          </div>
+          <div class="tape-col">
+            <div class="subpane-header">
+              <span>逐笔成交</span>
+              <span class="subpane-hint">价/量</span>
+            </div>
+            <div id="tape-list" class="tape-list mono"></div>
+          </div>
+        </div>
+
+        <!-- 下半：下单面板 -->
+        <div id="order-panel">
+          <div class="order-side-tabs">
+            <button class="side-tab active buy" data-side="long" id="tab-side-long">买入 / 做多</button>
+            <button class="side-tab sell" data-side="short" id="tab-side-short">卖出 / 做空</button>
+          </div>
+
+          <div class="order-form">
+            <div class="form-row split">
+              <div class="seg-control">
+                <button class="seg-btn active" data-otype="market">市价单</button>
+                <button class="seg-btn" data-otype="limit">限价单</button>
+              </div>
+              <div class="seg-control">
+                <button class="seg-btn active" data-qmode="notional">名义金额</button>
+                <button class="seg-btn" data-qmode="qty">数量/手</button>
+              </div>
+            </div>
+
+            <div class="form-row hidden" id="row-limit-price">
+              <label for="inp-limit-price">委托价格</label>
+              <input type="number" id="inp-limit-price" class="num-input mono" step="any" placeholder="输入限价" />
+            </div>
+
+            <div class="form-row">
+              <div class="label-line">
+                <label for="inp-amount" id="lbl-amount">名义金额</label>
+                <div class="quick-pcts">
+                  <button type="button" class="pct-btn" data-pct="0.10">10%</button>
+                  <button type="button" class="pct-btn" data-pct="0.25">25%</button>
+                  <button type="button" class="pct-btn" data-pct="0.50">50%</button>
+                  <button type="button" class="pct-btn" data-pct="0.90">90%</button>
+                </div>
+              </div>
+              <input type="number" id="inp-amount" class="num-input mono" step="any" value="50000" />
+            </div>
+
+            <div class="form-row">
+              <div class="label-line">
+                <label for="inp-lev-slider">杠杆倍数</label>
+                <span id="lbl-leverage-val" class="lev-val mono">5x</span>
+              </div>
+              <div class="lev-presets">
+                <button type="button" class="lev-btn" data-lev="1">1x</button>
+                <button type="button" class="lev-btn" data-lev="2">2x</button>
+                <button type="button" class="lev-btn active" data-lev="5">5x</button>
+                <button type="button" class="lev-btn" data-lev="10">10x</button>
+                <button type="button" class="lev-btn" data-lev="20">20x</button>
+                <button type="button" class="lev-btn" data-lev="50">50x</button>
+                <button type="button" class="lev-btn" data-lev="100">100x</button>
+              </div>
+              <input type="range" id="inp-lev-slider" min="1" max="100" value="5" />
+            </div>
+
+            <div class="form-row sltp-row">
+              <div class="sltp-field">
+                <label for="inp-sl">止损价 (可选)</label>
+                <input type="number" id="inp-sl" class="num-input mono" step="any" placeholder="止损" />
+              </div>
+              <div class="sltp-field">
+                <label for="inp-tp">止盈价 (可选)</label>
+                <input type="number" id="inp-tp" class="num-input mono" step="any" placeholder="止盈" />
+              </div>
+            </div>
+
+            <div class="order-submit-wrap">
+              <div class="order-preview mono">
+                <div class="prev-item"><span>参考价</span><span id="prev-price">--</span></div>
+                <div class="prev-item"><span>名义价值</span><span id="prev-notional">--</span></div>
+                <div class="prev-item"><span>预估保证金</span><span id="prev-margin">--</span></div>
+                <div class="prev-item"><span>预估手续费</span><span id="prev-fee">--</span></div>
+                <div class="prev-item"><span>预估强平价</span><span id="prev-liq" class="warn-txt">--</span></div>
+              </div>
+
+              <button type="button" id="btn-submit-order" class="submit-btn buy">买入做多 NQX (B)</button>
+              <div id="order-feedback" class="order-feedback"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 可拖拽高度分隔条 -->
+    <div id="bottom-resizer" title="上下拖拽调整面板高度"></div>
+
+    <!-- 4. 底部多标签面板（持仓/委托/成交/资金/新闻/财经日历） -->
+    <section id="bottom-panel">
+      <div class="bottom-tabs-bar">
+        <div class="bottom-tabs">
+          <button class="btab active" data-btab="positions">持仓 (<span id="cnt-pos">0</span>)</button>
+          <button class="btab" data-btab="orders">委托 (<span id="cnt-ord">0</span>)</button>
+          <button class="btab" data-btab="trades">成交历史</button>
+          <button class="btab" data-btab="funds">资金账户</button>
+          <button class="btab" data-btab="news">新闻流 (<span id="cnt-news">0</span>)</button>
+          <button class="btab" data-btab="calendar">财经日历</button>
+        </div>
+        <div class="bottom-actions">
+          <div id="news-filter-bar" class="news-filter-bar hidden">
+            <button class="mini-tab active" data-nfilter="all">全部</button>
+            <button class="mini-tab" data-nfilter="breaking">仅突发</button>
+            <button class="mini-tab" data-nfilter="symbol">当前标的</button>
+          </div>
+          <button id="btn-close-all" class="danger-outline-btn">全部平仓</button>
+        </div>
+      </div>
+
+      <div class="bottom-content">
+        <!-- 持仓 -->
+        <div class="btab-pane active" id="pane-positions">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-left">标的</th>
+                <th class="col-center">方向</th>
+                <th class="col-right">杠杆</th>
+                <th class="col-right">数量</th>
+                <th class="col-right">开仓均价</th>
+                <th class="col-right">最新标价</th>
+                <th class="col-right">占用保证金</th>
+                <th class="col-right">未实现盈亏</th>
+                <th class="col-right">盈亏率</th>
+                <th class="col-right">预估强平价</th>
+                <th class="col-right">止损 / 止盈</th>
+                <th class="col-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="positions-body"></tbody>
+          </table>
+        </div>
+
+        <!-- 委托 -->
+        <div class="btab-pane" id="pane-orders">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-left">委托时间</th>
+                <th class="col-left">标的</th>
+                <th class="col-center">方向</th>
+                <th class="col-right">杠杆</th>
+                <th class="col-right">委托价格</th>
+                <th class="col-right">数量</th>
+                <th class="col-right">止损 / 止盈</th>
+                <th class="col-center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="orders-body"></tbody>
+          </table>
+        </div>
+
+        <!-- 成交历史 -->
+        <div class="btab-pane" id="pane-trades">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-left">成交时间</th>
+                <th class="col-left">标的</th>
+                <th class="col-center">动作</th>
+                <th class="col-right">杠杆</th>
+                <th class="col-right">成交价</th>
+                <th class="col-right">数量</th>
+                <th class="col-right">手续费</th>
+                <th class="col-right">已实现盈亏</th>
+              </tr>
+            </thead>
+            <tbody id="trades-body"></tbody>
+          </table>
+        </div>
+
+        <!-- 资金账户 -->
+        <div class="btab-pane" id="pane-funds">
+          <div id="funds-grid" class="funds-grid mono"></div>
+        </div>
+
+        <!-- 新闻流 -->
+        <div class="btab-pane" id="pane-news">
+          <div id="news-list" class="news-list"></div>
+        </div>
+
+        <!-- 财经日历 -->
+        <div class="btab-pane" id="pane-calendar">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-left">日期</th>
+                <th class="col-left">时间</th>
+                <th class="col-left">重要事件</th>
+                <th class="col-center">重要度</th>
+                <th class="col-left">公布结果</th>
+              </tr>
+            </thead>
+            <tbody id="calendar-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 底部状态栏 -->
+    <footer id="statusbar">
+      <div class="sb-left">
+        <span class="conn-dot" id="sb-conn-dot"></span>
+        <span id="sb-conn-text">模拟引擎已连接 (本地运行)</span>
+        <span class="sb-sep">|</span>
+        <span id="sb-clock" class="mono">2027-01-04 09:30</span>
+        <span class="sb-sep">|</span>
+        <span id="sb-day" class="mono">存活交易日: 0</span>
+      </div>
+      <div class="sb-center mono">
+        <span>种子: <strong id="sb-seed">--</strong></span>
+        <span class="sb-sep">|</span>
+        <span>速度: <strong id="sb-speed">1x</strong></span>
+      </div>
+      <div class="sb-right">
+        <span>快捷键: <kbd>Space</kbd> 暂停/继续 &nbsp;<kbd>B</kbd> 快速做多 &nbsp;<kbd>S</kbd> 快速做空 &nbsp;滚轮缩放图表</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 突发新闻 Toast 容器 -->
+  <div id="toast-container"></div>
+
+  <!-- 设置弹窗 -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>终端设置</h3>
+        <button class="modal-close" data-close="settings-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">涨跌颜色方案</div>
+            <div class="setting-desc">切换中国习惯（红涨绿跌）或欧美习惯（绿涨红跌）</div>
+          </div>
+          <div class="seg-control">
+            <button type="button" class="seg-btn" id="set-color-cn">红涨绿跌</button>
+            <button type="button" class="seg-btn active" id="set-color-west">绿涨红跌</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">突发新闻时自动暂停</div>
+            <div class="setting-desc">当出现严重度 ≥ 4 的突发事件时自动暂停时钟，方便调整仓位</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-autopause" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" data-close="settings-modal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新游戏弹窗 -->
+  <div id="newgame-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>开始新模拟</h3>
+        <button class="modal-close" data-close="newgame-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ng-field">
+          <label for="ng-seed">随机种子（相同种子将生成完全一致的行情与新闻）</label>
+          <div class="ng-seed-row">
+            <input type="text" id="ng-seed" class="num-input mono" placeholder="留空或点击随机" />
+            <button type="button" id="btn-rand-seed" class="btn-secondary">随机种子</button>
+          </div>
+        </div>
+        <div class="ng-field">
+          <label>初始资金</label>
+          <div class="capital-options">
+            <button type="button" class="cap-btn" data-cap="10000">10,000</button>
+            <button type="button" class="cap-btn active" data-cap="100000">100,000</button>
+            <button type="button" class="cap-btn" data-cap="1000000">1,000,000</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close="newgame-modal">取消</button>
+        <button id="btn-start-newgame" class="btn-primary">生成250日历史并开盘</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 爆仓全屏遮罩 -->
+  <div id="liquidation-overlay" class="liq-overlay hidden">
+    <div class="liq-card">
+      <div class="liq-header">
+        <h2>💥 爆仓 — 模拟结束</h2>
+        <span id="liq-bankrupt-badge" class="bankrupt-badge hidden">穿仓（权益为负）</span>
+      </div>
+      <p class="liq-sub">您的账户权益已触及或跌破维持保证金红线，所有持仓已被强制平仓，模拟时钟已永久停止。</p>
+      <div id="liq-stats" class="liq-stats-grid mono"></div>
+      <div id="liq-news-box" class="liq-news-box">
+        <div class="liq-news-title">触发爆仓前最近一条市场新闻</div>
+        <div id="liq-news-headline" class="liq-news-headline">--</div>
+        <div id="liq-news-body" class="liq-news-body">--</div>
+      </div>
+      <div class="liq-actions">
+        <button id="btn-liq-newseed" class="btn-primary">重新开始（新种子）</button>
+        <button id="btn-liq-sameseed" class="btn-secondary">同种子重开</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts loaded sequentially without ES modules for file:// compatibility -->
+  <script src="js/rng.js"></script>
+  <script src="js/news.js"></script>
+  <script src="js/market.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

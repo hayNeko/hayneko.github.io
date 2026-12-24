@@ -1,0 +1,1298 @@
+(function (root) {
+  'use strict';
+  const SIM = (root.SIM = root.SIM || {});
+
+  const POOLS = {
+    fedChair: ['霍华德·格雷', '艾琳·沃克', '马尔科姆·里德', '克莱尔·本森'],
+    bojGov: ['黑田真一', '高桥健太', '松井悠介', '渡边直树'],
+    country: ['北境联邦', '阿卡迪亚共和国', '红海走廊国', '南洋联盟', '东欧克罗尼亚', '中东沙海国'],
+    bank: ['盛世商业银行', '硅谷先锋银行', '大西洋信托银行', '凯旋投资银行', '瑞兰联合银行'],
+    regionCity: ['东海道沿海', '关西海槽', '九州外海', '北海岸工业带'],
+    regulator: ['联邦贸易监管署', '星港金融管理局', '香江证券监管会', '环太平洋竞争委员会'],
+    oilGroup: ['沙海产油国组织', '北极能源联盟', '泛欧佩亚能源理事会'],
+    bps: ['25', '50', '75'],
+    pctSmall: ['0.3', '0.4', '0.5', '0.6'],
+    pctMed: ['8', '12', '15', '18', '22'],
+    pctBig: ['25', '30', '40', '50'],
+    billion: ['180', '260', '340', '480', '620']
+  };
+
+  function fillTemplate(str, rng, extra) {
+    return str.replace(/\{(\w+)\}/g, function (_, key) {
+      if (extra && extra[key] !== undefined) return extra[key];
+      const pool = POOLS[key];
+      return pool ? rng.pick(pool) : key;
+    });
+  }
+
+  // At least 40 rich templates (52 templates covering all categories)
+  // Impacts calibrated to realistic index moves:
+  // Sev 1-2: 0.15%-0.45%, Sev 3: 0.45%-0.90%, Sev 4: 1.2%-2.2%, Sev 5: 3.5%-6.5%
+  const NEWS_TEMPLATES = [
+    // === 1. 联邦储备委员会 (Fed-style) ===
+    {
+      id: 'fed_hike_surprise',
+      cat: '央行',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.50,
+      regimeBias: { BEAR: 0.0018, CRISIS: 0.0004 },
+      impacts: { NQX: -0.022, SPR: -0.015, DJW: -0.011, TKX: -0.008, HSX: -0.014 },
+      headline: '联邦储备委员会意外宣布加息{bps}个基点，措辞严厉',
+      body: '联邦储备委员会主席{fedChair}强调通胀黏性超预期，市场对高利率维持更长时间的担忧迅速升温，成长股与科技板块承压。'
+    },
+    {
+      id: 'fed_cut_surprise',
+      cat: '央行',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.45,
+      regimeBias: { BULL: 0.0022, CRISIS: -0.0010 },
+      impacts: { NQX: 0.024, SPR: 0.016, DJW: 0.012, TKX: 0.010, HSX: 0.015 },
+      headline: '联邦储备委员会超预期降息{bps}个基点，释放宽松信号',
+      body: '联邦储备委员会宣布下调基准利率并表示将全力护航经济软着陆，全球风险资产集体拉升，科技指数领涨。'
+    },
+    {
+      id: 'fed_pause_hawkish',
+      cat: '央行',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 25,
+      volBoost: 0.18,
+      impacts: { NQX: -0.007, SPR: -0.005, DJW: -0.003, HSX: -0.004 },
+      headline: '联邦储备委员会意外暂停降息步伐，点阵图偏向鹰派',
+      body: '{fedChair}在新闻发布会上表示尚未看到通胀稳步回到目标区间的充分证据，短期利率期货随之下挫。'
+    },
+    {
+      id: 'fed_hawkish_speech',
+      cat: '央行',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 18,
+      volBoost: 0.06,
+      impacts: { NQX: -0.0035, SPR: -0.0022, DJW: -0.0016 },
+      headline: '联邦储备委员会官员发表鹰派讲话，警告金融条件过于宽松',
+      body: '多位货币政策委员暗示年内缩表节奏不会放缓，债市收益率走高令高估值成长股承压。'
+    },
+    {
+      id: 'fed_dovish_speech',
+      cat: '央行',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 18,
+      volBoost: 0.06,
+      impacts: { NQX: 0.0038, SPR: 0.0024, DJW: 0.0018, HSX: 0.0025 },
+      headline: '联邦储备委员会主席{fedChair}释放鸽派信号，称政策已具充分限制性',
+      body: '市场迅速上调未来两个季度降息概率，科技与成长板块买盘涌入。'
+    },
+
+    // === 2. 东瀛央行 (BOJ-style) & 日元 ===
+    {
+      id: 'boj_hike',
+      cat: '东瀛央行',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 40,
+      volBoost: 0.45,
+      impacts: { TKX: -0.025, NQX: -0.007, SPR: -0.005, HSX: -0.009 },
+      headline: '东瀛央行意外收紧货币政策，引发套息交易剧烈平仓',
+      body: '东瀛央行行长{bojGov}宣布上调政策利率并缩减购债规模，日元飙升导致出口板块重挫，全球流动性短期抽紧。'
+    },
+    {
+      id: 'boj_hold_dovish',
+      cat: '东瀛央行',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.08,
+      impacts: { TKX: 0.0055, HSX: 0.002 },
+      headline: '东瀛央行维持超宽松立场，行长{bojGov}重申耐心观察薪资通胀',
+      body: '宽松预期延续推动日元温和走弱，东瀛225出口权重大幅走强。'
+    },
+    {
+      id: 'yen_plunge_export',
+      cat: '外汇',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.07,
+      impacts: { TKX: 0.005, auto_jp: 0.012, industrial_jp: 0.009 },
+      headline: '日元汇率急跌破关键整数关口，出口型制造企业迎盈利上修',
+      body: '外资回流东瀛股市，汽车与重工精密制造板块率先领涨。'
+    },
+    {
+      id: 'yen_surge_carry',
+      cat: '外汇',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.20,
+      impacts: { TKX: -0.0095, NQX: -0.0035, SPR: -0.0025, auto_jp: -0.015 },
+      headline: '日元盘中暴涨逾2%，东瀛财务省疑似入市干预汇率',
+      body: '汇率剧烈波动迫使杠杆套息资金紧急减仓，东瀛225指数与高Beta科技股同步回落。'
+    },
+
+    // === 3. 通胀与就业宏观数据 ===
+    {
+      id: 'cpi_hot',
+      cat: '宏观数据',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 30,
+      volBoost: 0.22,
+      impacts: { NQX: -0.0085, SPR: -0.006, DJW: -0.0045, TKX: -0.003, HSX: -0.005 },
+      headline: '核心CPI通胀同比反弹超预期{pctSmall}个百分点，降息预期受挫',
+      body: '服务业与居住分项顽固上涨，美债收益率全线跳涨，大盘遭遇抛售。'
+    },
+    {
+      id: 'cpi_cool',
+      cat: '宏观数据',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 30,
+      volBoost: 0.18,
+      impacts: { NQX: 0.0085, SPR: 0.006, DJW: 0.0045, TKX: 0.0035, HSX: 0.005 },
+      headline: '月度CPI通胀全面降温低于预期，市场重燃宽松憧憬',
+      body: '核心商品与服务通胀同步回落，风险偏好显著回升。'
+    },
+    {
+      id: 'ppi_spike',
+      cat: '宏观数据',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 18,
+      volBoost: 0.06,
+      impacts: { DJW: -0.003, SPR: -0.0025, NQX: -0.003, industrial: -0.008 },
+      headline: '生产者价格指数(PPI)环比跳升，上游成本压力重现',
+      body: '原材料与运输成本攀升引发制造业毛利率担忧。'
+    },
+    {
+      id: 'jobs_strong',
+      cat: '宏观数据',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.07,
+      impacts: { DJW: 0.0038, SPR: 0.0035, NQX: 0.0028, consumer: 0.009 },
+      headline: '月度就业报告稳健超预期，薪资增速温和显示经济韧性',
+      body: '强劲的劳动力市场缓解衰退担忧，周期与消费蓝筹获得资金青睐。'
+    },
+    {
+      id: 'jobs_weak',
+      cat: '宏观数据',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 30,
+      volBoost: 0.20,
+      regimeBias: { BEAR: 0.0010 },
+      impacts: { SPR: -0.007, DJW: -0.007, NQX: -0.0065, TKX: -0.0045, HSX: -0.0055 },
+      headline: '失业率意外跳升、新增就业大幅不及预期，衰退交易升温',
+      body: '劳动力市场降温速度超出市场预期，周期股与金融股领跌大盘。'
+    },
+
+    // === 4. 战争 / 地缘冲突 / 停火 ===
+    {
+      id: 'geo_war_outbreak',
+      cat: '地缘政治',
+      severity: 5,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 75,
+      volBoost: 0.95,
+      regimeBias: { BEAR: 0.0025, CRISIS: 0.0025 },
+      impacts: { NQX: -0.048, SPR: -0.040, DJW: -0.036, TKX: -0.044, HSX: -0.052, defense: 0.050, energy: 0.038 },
+      headline: '突发：{country}爆发大规模军事冲突，全球避险情绪瞬间引爆',
+      body: '地区局势骤然升级导致能源运输要道面临封锁风险，全球股市遭遇恐慌性抛售，防务与能源板块逆势大涨。'
+    },
+    {
+      id: 'geo_shipping_crisis',
+      cat: '地缘政治',
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      halfLife: 30,
+      volBoost: 0.18,
+      impacts: { DJW: -0.0055, SPR: -0.0045, TKX: -0.0075, HSX: -0.007, energy: 0.014 },
+      headline: '{country}附近关键航运水道遇袭，国际集装箱运价飙升',
+      body: '多艘商船被迫绕行，全球制造业供应链面临延误与运费暴涨双重冲击。'
+    },
+    {
+      id: 'geo_escalation',
+      cat: '地缘政治',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.50,
+      regimeBias: { BEAR: 0.0012, CRISIS: 0.0008 },
+      impacts: { NQX: -0.020, SPR: -0.017, DJW: -0.015, TKX: -0.019, HSX: -0.023, defense: 0.028 },
+      headline: '{country}边境摩擦升级并宣布进入战备状态，风险资产承压',
+      body: '外交斡旋陷入僵局，机构资金加速撤离高风险资产转向现金与避险品种。'
+    },
+    {
+      id: 'geo_ceasefire',
+      cat: '地缘政治',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.35,
+      regimeBias: { BULL: 0.0020, CRISIS: -0.0015 },
+      impacts: { NQX: 0.020, SPR: 0.017, DJW: 0.015, TKX: 0.020, HSX: 0.022, defense: -0.022, energy: -0.016 },
+      headline: '{country}冲突各方达成全面停火协议，全球股市迎来强势反弹',
+      body: '地缘风险溢价迅速回吐，航空、工业与新兴市场资产全面回暖。'
+    },
+    {
+      id: 'geo_summit_thaw',
+      cat: '地缘政治',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.06,
+      impacts: { SPR: 0.003, DJW: 0.0032, HSX: 0.0055, TKX: 0.004 },
+      headline: '多边高层外交会谈释放积极信号，跨洋经贸沟通机制重启',
+      body: '外部环境预期改善提振亚太与跨国蓝筹股表现。'
+    },
+
+    // === 5. 疫情与公共卫生 ===
+    {
+      id: 'pandemic_shock',
+      cat: '公共卫生',
+      severity: 5,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: false,
+      halfLife: 85,
+      volBoost: 1.05,
+      regimeBias: { BEAR: 0.0030, CRISIS: 0.0035 },
+      impacts: { NQX: -0.044, SPR: -0.050, DJW: -0.052, TKX: -0.048, HSX: -0.058, healthcare: 0.042, consumer: -0.048 },
+      headline: '突发：新型高传染性呼吸道病毒在全球多地扩散，国际卫生组织拉响最高警报',
+      body: '多国紧急收紧跨境流动并讨论限制措施，消费、航空与周期板块暴跌，医药股逆势大涨。'
+    },
+    {
+      id: 'health_alert_local',
+      cat: '公共卫生',
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.18,
+      impacts: { HSX: -0.0085, TKX: -0.0065, SPR: -0.0045, DJW: -0.0045, healthcare: 0.014 },
+      headline: '{country}出现聚集性变异株病例，市场担忧区域性消费受阻',
+      body: '医疗检测与医药股走强，旅游零售板块短线承压。'
+    },
+    {
+      id: 'vaccine_breakthrough',
+      cat: '公共卫生',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.35,
+      regimeBias: { BULL: 0.0020, CRISIS: -0.0015 },
+      impacts: { DJW: 0.019, SPR: 0.017, NQX: 0.014, TKX: 0.017, HSX: 0.020, healthcare: 0.026 },
+      headline: '广谱抗病毒特效疗法三期临床有效率超90%，经济复苏预期大振',
+      body: '公共卫生风险显著缓解，线下消费与工业蓝筹全面大涨。'
+    },
+
+    // === 6. 关税与贸易战 ===
+    {
+      id: 'tariff_escalation',
+      cat: '贸易政策',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 50,
+      volBoost: 0.50,
+      regimeBias: { BEAR: 0.0015, CRISIS: 0.0005 },
+      impacts: { DJW: -0.018, SPR: -0.016, NQX: -0.019, TKX: -0.021, HSX: -0.026, industrial: -0.022 },
+      headline: '跨洋贸易摩擦升级：宣布对价值{billion}亿美元商品加征{pctBig}%关税',
+      body: '贸易伙伴随即宣布对等反制清单，跨国工业、半导体供应链与亚洲出口股遭遇集中抛压。'
+    },
+    {
+      id: 'tariff_truce',
+      cat: '贸易政策',
+      severity: 3,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 32,
+      volBoost: 0.18,
+      impacts: { DJW: 0.007, SPR: 0.0065, NQX: 0.0075, TKX: 0.0085, HSX: 0.011 },
+      headline: '双边经贸代表团达成阶段性关税减免协议，贸易阴霾消散',
+      body: '制造业与跨境电商板块大幅走强，亚洲市场率先领涨。'
+    },
+    {
+      id: 'export_controls',
+      cat: '贸易政策',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.18,
+      impacts: { NQX: -0.0075, HSX: -0.0085, TKX: -0.0055, tech_semi: -0.024 },
+      headline: '高端芯片与精密制造设备出口管制范围扩大',
+      body: '半导体设备商与算力芯片板块盘中跳水，机构重新评估海外订单增速。'
+    },
+
+    // === 7. 能源与油价冲击 ===
+    {
+      id: 'oil_shock_up',
+      cat: '能源商品',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      halfLife: 42,
+      volBoost: 0.42,
+      impacts: { DJW: -0.014, SPR: -0.012, NQX: -0.012, TKX: -0.016, energy: 0.040, industrial: -0.016 },
+      headline: '{oilGroup}意外宣布大幅减产，国际原油单日飙升逾12%',
+      body: '能源通胀二次抬头风险加剧，航空与制造业承压，油气能源板块独领风骚。'
+    },
+    {
+      id: 'oil_pipeline_disrupt',
+      cat: '能源商品',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 25,
+      volBoost: 0.15,
+      impacts: { DJW: -0.004, TKX: -0.005, energy: 0.020 },
+      headline: '主要跨国输油管道因技术故障暂停输送，燃料期货走高',
+      body: '短期能源供应趋紧推高上游油气股，下游化工与工业承压。'
+    },
+    {
+      id: 'oil_crash_supply',
+      cat: '能源商品',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.16,
+      impacts: { DJW: 0.005, SPR: 0.0045, NQX: 0.004, TKX: 0.006, energy: -0.026, consumer: 0.011 },
+      headline: '{oilGroup}内部配额协议破裂并启动增产，国际油价暴跌',
+      body: '能源价格大幅回落显著缓解全球通胀与企业成本，消费与运输板块走强，能源股大跌。'
+    },
+
+    // === 8. 银行倒闭 / 流动性危机 / 救市 ===
+    {
+      id: 'bank_collapse',
+      cat: '金融危机',
+      severity: 5,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: false,
+      halfLife: 80,
+      volBoost: 1.00,
+      regimeBias: { BEAR: 0.0030, CRISIS: 0.0040 },
+      impacts: { SPR: -0.048, DJW: -0.044, NQX: -0.048, TKX: -0.042, HSX: -0.054, finance: -0.080 },
+      headline: '突发：{bank}因严重挤兑与流动性枯竭宣告破产接管，金融传染风险蔓延',
+      body: '市场恐慌情绪急剧蔓延至区域性银行与信用债市场，银行板块断崖式下跌，大盘触发剧烈抛售。'
+    },
+    {
+      id: 'credit_crunch',
+      cat: '金融危机',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      halfLife: 50,
+      volBoost: 0.55,
+      regimeBias: { BEAR: 0.0020, CRISIS: 0.0018 },
+      impacts: { SPR: -0.020, DJW: -0.018, NQX: -0.022, HSX: -0.025, finance: -0.038 },
+      headline: '商业地产违约潮冲击{bank}资本充足率，银行间拆借利率飙升',
+      body: '美元与离岸资金市场出现流动性紧张信号，金融板块与高杠杆资产普遍遭抛售。'
+    },
+    {
+      id: 'hedge_fund_blowup',
+      cat: '金融危机',
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 25,
+      volBoost: 0.22,
+      impacts: { NQX: -0.008, SPR: -0.0055, HSX: -0.0075, finance: -0.015 },
+      headline: '百亿级对冲基金爆仓触发主经纪商强平，多只权重股遭甩卖',
+      body: '连锁去杠杆令市场短期剧烈波动，券商与投行股承压。'
+    },
+    {
+      id: 'bailout_liquidity',
+      cat: '政策救市',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 50,
+      volBoost: 0.45,
+      regimeBias: { BULL: 0.0028, CRISIS: -0.0025 },
+      impacts: { SPR: 0.024, DJW: 0.022, NQX: 0.028, TKX: 0.022, HSX: 0.028, finance: 0.038 },
+      headline: '多国央行联合推出紧急流动性工具并兜底储户存款，市场恐慌骤降',
+      body: '大规模定向注资迅速稳定银行间市场信心，金融与成长股暴力反弹。'
+    },
+    {
+      id: 'fiscal_stimulus',
+      cat: '政策救市',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.35,
+      regimeBias: { BULL: 0.0022, BEAR: -0.0010 },
+      impacts: { DJW: 0.018, SPR: 0.018, NQX: 0.018, HSX: 0.022, industrial: 0.030, consumer: 0.020 },
+      headline: '跨年度{billion}亿美元财政基建与消费刺激法案获批',
+      body: '大规模财政扩张显著提升未来两年GDP增长预期，工业与消费板块全面走强。'
+    },
+
+    // === 9. 科技突破与反垄断 ===
+    {
+      id: 'ai_chip_breakthrough',
+      cat: '科技产业',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.38,
+      regimeBias: { BULL: 0.0015 },
+      impacts: { NQX: 0.024, SPR: 0.014, TKX: 0.012, tech_semi: 0.042, tech_ai: 0.045, tech_cloud: 0.028 },
+      headline: '新一代光量子AI算力芯片架构发布，训练能效提升十倍',
+      body: '算力基础设施周期再度拉长，半导体、云计算与人工智能产业链全线大涨。'
+    },
+    {
+      id: 'quantum_cloud_milestone',
+      cat: '科技产业',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.16,
+      impacts: { NQX: 0.0075, SPR: 0.004, tech_cloud: 0.022, tech_ai: 0.018 },
+      headline: '企业级大模型商业化落地加速，云基础设施资本开支预期上调{pctMed}%',
+      body: '机构研报纷纷上调头部科技公司未来四个季度盈利预测。'
+    },
+    {
+      id: 'ev_battery_breakthrough',
+      cat: '科技产业',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.07,
+      impacts: { NQX: 0.0038, TKX: 0.0035, tech_ev: 0.022, auto_jp: 0.014 },
+      headline: '全固态电池量产良率突破临界点，续航与快充迎来代际跃升',
+      body: '智能电动车及上游新能源产业链获资金追捧。'
+    },
+    {
+      id: 'antitrust_crackdown',
+      cat: '监管政策',
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 30,
+      volBoost: 0.20,
+      impacts: { NQX: -0.0095, SPR: -0.005, tech_cloud: -0.022, tech_ai: -0.018, asia_tech: -0.018 },
+      headline: '{regulator}对大型科技平台发起反垄断拆分调查并拟处巨额罚款',
+      body: '监管不确定性骤增导致头部科技股集体回撤，星港科技综合指数承压。'
+    },
+    {
+      id: 'data_privacy_fine',
+      cat: '监管政策',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 18,
+      volBoost: 0.06,
+      impacts: { NQX: -0.0035, asia_tech: -0.010, tech_cloud: -0.009 },
+      headline: '{regulator}出台严格数据合规新规，平台商业化变现短期受限',
+      body: '互联网与软件服务板块小幅走低，市场消化合规成本上升影响。'
+    },
+
+    // === 10. 日本地震 & 亚洲监管 ===
+    {
+      id: 'japan_earthquake',
+      cat: '自然灾害',
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 50,
+      volBoost: 0.55,
+      impacts: { TKX: -0.032, HSX: -0.010, NQX: -0.007, SPR: -0.005, auto_jp: -0.040, industrial_jp: -0.036, tech_semi: -0.018 },
+      headline: '突发：{regionCity}发生7.4级强烈地震，多家精密制造与晶圆厂紧急停产排查',
+      body: '东瀛225指数盘中急挫，汽车与半导体关键元器件全球供应链面临短期中断评估。'
+    },
+    {
+      id: 'japan_supply_resume',
+      cat: '自然灾害',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.07,
+      impacts: { TKX: 0.0055, auto_jp: 0.014, industrial_jp: 0.012 },
+      headline: '东瀛主要工业园区完成安全评估并提前恢复产线运转',
+      body: '供应链担忧缓解，制造业与出口龙头展开修复行情。'
+    },
+    {
+      id: 'asia_reg_tighten',
+      cat: '亚洲监管',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.50,
+      impacts: { HSX: -0.030, TKX: -0.008, SPR: -0.004, asia_tech: -0.045, finance: -0.015 },
+      headline: '{regulator}发布平台经济与跨境资本监管新规，离岸市场剧烈震荡',
+      body: '香江恒升指数大跌，互联网科技及离岸金融权重遭遇外资阶段性减持。'
+    },
+    {
+      id: 'asia_reg_relax',
+      cat: '亚洲监管',
+      severity: 3,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 32,
+      volBoost: 0.20,
+      impacts: { HSX: 0.013, TKX: 0.0045, asia_tech: 0.028, finance: 0.014 },
+      headline: '香江宣布优化互联互通机制并下调股票印花税，提振亚太流动性',
+      body: '南向与外资买盘同步放大，香江恒升指数强势拉升。'
+    },
+
+    // === 11. 主权债务违约与并购 ===
+    {
+      id: 'sovereign_default',
+      cat: '主权信用',
+      severity: 5,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: false,
+      halfLife: 75,
+      volBoost: 0.90,
+      regimeBias: { BEAR: 0.0025, CRISIS: 0.0030 },
+      impacts: { SPR: -0.038, DJW: -0.035, NQX: -0.042, TKX: -0.040, HSX: -0.048, finance: -0.052 },
+      headline: '突发：{country}宣布暂停偿还外债并启动主权债务重组，全球信用利差飙升',
+      body: '新兴市场汇率重挫，跨国银行主权敞口引发抛售潮，全球股指全线下挫。'
+    },
+    {
+      id: 'sovereign_downgrade',
+      cat: '主权信用',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.18,
+      impacts: { SPR: -0.006, DJW: -0.005, NQX: -0.0065, finance: -0.012 },
+      headline: '国际三大评级机构下调主要经济体主权信用展望至负面',
+      body: '长期国债拍卖遇冷推高无风险利率，股债双杀拖累风险资产。'
+    },
+    {
+      id: 'mega_ma_deal',
+      cat: '企业并购',
+      severity: 3,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 25,
+      volBoost: 0.14,
+      impacts: { SPR: 0.0045, DJW: 0.0045, NQX: 0.0055, finance: 0.012 },
+      headline: '跨国巨头达成{billion}亿美元世纪并购案，激发行业整合热潮',
+      body: '溢价收购提振市场对企业资产重估与投行并购回暖的乐观预期。'
+    },
+    {
+      id: 'ma_blocked',
+      cat: '企业并购',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 18,
+      volBoost: 0.06,
+      impacts: { NQX: -0.003, SPR: -0.002 },
+      headline: '{regulator}以反竞争为由否决大型跨行业并购交易',
+      body: '套利资金撤出相关板块，并购风险溢价小幅走阔。'
+    },
+
+    // === 12. 个股专属模板 (6 templates, dynamically bound to a stock) ===
+    {
+      id: 'stock_earnings_beat',
+      cat: '个股财报',
+      stockSpecific: true,
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 35,
+      volBoost: 0.12,
+      stockShock: 0.055,
+      headline: '{stockName}({stockSym})季报营收与净利大超预期{pctMed}%，上调全年指引',
+      body: '公司核心业务毛利率创历史新高并宣布扩大股票回购计划，盘中买盘蜂拥而至。'
+    },
+    {
+      id: 'stock_earnings_miss',
+      cat: '个股财报',
+      stockSpecific: true,
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 35,
+      volBoost: 0.14,
+      stockShock: -0.065,
+      headline: '{stockName}({stockSym})业绩暴雷大幅不及预期，下调下季订单展望',
+      body: '行业需求放缓与库存减值拖累净利润大幅下滑，多家投行紧急下调目标价。'
+    },
+    {
+      id: 'stock_ceo_scandal',
+      cat: '公司治理',
+      stockSpecific: true,
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 40,
+      volBoost: 0.16,
+      stockShock: -0.075,
+      headline: '{stockName}({stockSym})突发高管内幕交易丑闻，CEO宣布引咎辞职',
+      body: '监管部门已介入立案调查，治理风险引发机构投资者紧急减仓。'
+    },
+    {
+      id: 'stock_buyout_offer',
+      cat: '企业并购',
+      stockSpecific: true,
+      severity: 3,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 35,
+      volBoost: 0.14,
+      stockShock: 0.080,
+      headline: '传产业资本拟以溢价{pctMed}%收购{stockName}({stockSym})控股权',
+      body: '潜在要约收购消息点燃二级市场估值重估行情，该股成交量急剧放大。'
+    },
+    {
+      id: 'stock_major_order',
+      cat: '个股动态',
+      stockSpecific: true,
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 25,
+      volBoost: 0.06,
+      stockShock: 0.036,
+      headline: '{stockName}({stockSym})斩获长期战略大单，锁定未来三年核心产能',
+      body: '重磅合同显著增强业绩确定性，股价应声拉升。'
+    },
+    {
+      id: 'stock_product_recall',
+      cat: '个股动态',
+      stockSpecific: true,
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 25,
+      volBoost: 0.07,
+      stockShock: -0.042,
+      headline: '{stockName}({stockSym})因核心部件缺陷宣布大规模产品召回',
+      body: '一次性召回成本与品牌声誉受损令股价短线承压。'
+    }
+  ];
+
+  // Scheduled macro calendar definitions
+  const CALENDAR_DEFS = [
+    {
+      key: 'fed_rate',
+      title: '联邦储备委员会利率决议',
+      intervalDays: 30,
+      offsetDays: 14,
+      tickOfDay: 270, // 14:00
+      importance: 5,
+      outcomes: [
+        {
+          label: '超预期（鸽派利好）',
+          severity: 4,
+          sentiment: 1,
+          impacts: { NQX: 0.022, SPR: 0.016, DJW: 0.013, TKX: 0.010, HSX: 0.014 },
+          headline: '【议息决议】联邦储备委员会立场偏鸽超预期，市场大涨',
+          body: '利率决议与政策声明较市场定价更为宽松，科技与风险资产全线走高。'
+        },
+        {
+          label: '符合预期',
+          severity: 2,
+          sentiment: 0,
+          impacts: { NQX: 0.003, SPR: 0.002, DJW: 0.002 },
+          headline: '【议息决议】联邦储备委员会按兵不动，声明完全符合市场预期',
+          body: '政策路径平稳未引发剧烈重新定价，市场温和消化决议内容。'
+        },
+        {
+          label: '低于预期（鹰派利空）',
+          severity: 4,
+          sentiment: -1,
+          impacts: { NQX: -0.024, SPR: -0.017, DJW: -0.014, TKX: -0.010, HSX: -0.016 },
+          headline: '【议息决议】联邦储备委员会释放鹰派信号超预期，股市跳水',
+          body: '利率指引高于期货隐含路径，成长股与高估值资产遭遇抛压。'
+        }
+      ]
+    },
+    {
+      key: 'jobs_report',
+      title: '联邦月度非农就业报告',
+      intervalDays: 21,
+      offsetDays: 4,
+      tickOfDay: 30, // 10:00
+      importance: 4,
+      outcomes: [
+        {
+          label: '超预期',
+          severity: 3,
+          sentiment: 1,
+          impacts: { DJW: 0.012, SPR: 0.010, NQX: 0.008, TKX: 0.006 },
+          headline: '【就业数据】月度新增就业强劲超预期，经济软着陆前景稳固',
+          body: '就业增长稳健且薪资通胀可控，美股蓝筹与大盘同步上扬。'
+        },
+        {
+          label: '符合预期',
+          severity: 1,
+          sentiment: 0,
+          impacts: { SPR: 0.002, DJW: 0.002 },
+          headline: '【就业数据】月度非农就业与失业率双双符合市场预期',
+          body: '劳动力市场延续温和平衡态势，大盘维持窄幅震荡。'
+        },
+        {
+          label: '低于预期',
+          severity: 3,
+          sentiment: -1,
+          impacts: { DJW: -0.014, SPR: -0.013, NQX: -0.011, HSX: -0.008 },
+          headline: '【就业数据】新增就业大幅低于预期、失业率抬头，市场担忧增长失速',
+          body: '数据疲软引发衰退担忧，周期板块领跌。'
+        }
+      ]
+    },
+    {
+      key: 'cpi_report',
+      title: '联邦月度CPI通胀数据',
+      intervalDays: 21,
+      offsetDays: 11,
+      tickOfDay: 30, // 10:00
+      importance: 4,
+      outcomes: [
+        {
+          label: '低于预期（通胀降温）',
+          severity: 3,
+          sentiment: 1,
+          impacts: { NQX: 0.018, SPR: 0.012, DJW: 0.009, HSX: 0.010 },
+          headline: '【通胀数据】月度CPI低于市场预期，降息窗口进一步打开',
+          body: '核心通胀压力显著缓解，成长与科技股强势领涨。'
+        },
+        {
+          label: '符合预期',
+          severity: 1,
+          sentiment: 0,
+          impacts: { SPR: 0.001, NQX: 0.002 },
+          headline: '【通胀数据】月度CPI与核心通胀均符合市场一致预期',
+          body: '数据未偏离基准路径，股债波动趋于收敛。'
+        },
+        {
+          label: '超预期（通胀反弹）',
+          severity: 4,
+          sentiment: -1,
+          impacts: { NQX: -0.020, SPR: -0.014, DJW: -0.011, TKX: -0.008, HSX: -0.011 },
+          headline: '【通胀数据】月度核心CPI超预期反弹，利率预期再度抬升',
+          body: '通胀二次抬头担忧压制风险偏好，科技与长久期资产承压。'
+        }
+      ]
+    },
+    {
+      key: 'boj_meeting',
+      title: '东瀛央行货币政策会议',
+      intervalDays: 35,
+      offsetDays: 20,
+      tickOfDay: 60, // 10:30
+      importance: 4,
+      outcomes: [
+        {
+          label: '超预期宽松',
+          severity: 3,
+          sentiment: 1,
+          impacts: { TKX: 0.020, HSX: 0.006, SPR: 0.004 },
+          headline: '【东瀛央行】决议偏向宽松超预期，东瀛225大幅走强',
+          body: '央行淡化近期紧缩预期，日元走弱助推东瀛出口龙头上攻。'
+        },
+        {
+          label: '符合预期',
+          severity: 1,
+          sentiment: 0,
+          impacts: { TKX: 0.002 },
+          headline: '【东瀛央行】维持现行政策框架不变，决议符合市场预期',
+          body: '亚太市场表现平稳，日元维持区间波动。'
+        },
+        {
+          label: '意外鹰派',
+          severity: 4,
+          sentiment: -1,
+          impacts: { TKX: -0.028, NQX: -0.008, HSX: -0.010 },
+          headline: '【东瀛央行】货币政策意外转鹰，日元飙升拖累东瀛225跳水',
+          body: '套息资金回撤令亚太股市承压，出口板块领跌。'
+        }
+      ]
+    }
+  ];
+
+  class NewsEngine {
+    constructor(rng, instruments) {
+      this.rng = rng;
+      this.instruments = instruments || [];
+      this.stocks = this.instruments.filter(function (ins) {
+        return ins.type === 'stock';
+      });
+      this._nextId = 1;
+      this.history = []; // most recent last, capped to keep memory bounded
+      this.maxHistory = 600;
+      this.activeDrifts = []; // { impacts, remainingTicks, decay, volBoost, overshootAt, overshootImpacts, overshootDone }
+      this.pendingRumors = []; // { resolveTick, template, extra, rumorImpacts, targetSymbol }
+      this.calendar = []; // generated dynamically for a rolling window
+      this.regimeBias = { BULL: 0, SIDEWAYS: 0, BEAR: 0, CRISIS: 0 };
+
+      // Split templates by severity buckets
+      this._smallTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !t.stockSpecific && t.severity <= 3;
+      });
+      this._majorTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !t.stockSpecific && t.severity === 4;
+      });
+      this._swanTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !t.stockSpecific && t.severity === 5;
+      });
+      this._stockTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !!t.stockSpecific;
+      });
+    }
+
+    static getTemplateCount() {
+      return NEWS_TEMPLATES.length;
+    }
+
+    initCalendar(startDayIndex, formatDayFn) {
+      this._formatDayFn = formatDayFn;
+      this.calendar = [];
+      this._lastCalendarGenDay = startDayIndex - 1;
+      this._ensureCalendarUpTo(startDayIndex + 65);
+    }
+
+    _ensureCalendarUpTo(targetDayIndex) {
+      const fromDay = Math.max(0, (this._lastCalendarGenDay || -1) + 1);
+      if (targetDayIndex < fromDay) return;
+      for (let d = fromDay; d <= targetDayIndex; d++) {
+        for (let i = 0; i < CALENDAR_DEFS.length; i++) {
+          const def = CALENDAR_DEFS[i];
+          if (d >= def.offsetDays && (d - def.offsetDays) % def.intervalDays === 0) {
+            const hh = Math.floor((9 * 60 + 30 + def.tickOfDay) / 60);
+            const mm = (9 * 60 + 30 + def.tickOfDay) % 60;
+            const timeStr = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+            this.calendar.push({
+              id: 'cal_' + def.key + '_' + d,
+              key: def.key,
+              title: def.title,
+              dayIndex: d,
+              dateStr: this._formatDayFn ? this._formatDayFn(d) : 'Day ' + d,
+              tickOfDay: def.tickOfDay,
+              timeStr: timeStr,
+              importance: def.importance,
+              status: 'pending',
+              outcomeLabel: '待公布'
+            });
+          }
+        }
+      }
+      this._lastCalendarGenDay = targetDayIndex;
+      // Trim very old completed calendar events (keep last 40 past + all upcoming)
+      if (this.calendar.length > 100) {
+        this.calendar = this.calendar.slice(this.calendar.length - 100);
+      }
+    }
+
+    getCalendar(currentDayIndex) {
+      this._ensureCalendarUpTo(currentDayIndex + 60);
+      return this.calendar.filter(function (ev) {
+        return ev.dayIndex >= currentDayIndex - 15 && ev.dayIndex <= currentDayIndex + 60;
+      });
+    }
+
+    decayDailyRegimeBias() {
+      this.regimeBias.BULL *= 0.45;
+      this.regimeBias.SIDEWAYS *= 0.45;
+      this.regimeBias.BEAR *= 0.45;
+      this.regimeBias.CRISIS *= 0.45;
+    }
+
+    getRegimeBias() {
+      return this.regimeBias;
+    }
+
+    _applyImpactsToState(impacts, halfLife, volBoost, overshoot) {
+      const hl = halfLife || 30;
+      const decay = Math.pow(0.5, 1 / hl);
+      const immediate = {};
+      const driftKeys = [];
+      const driftVals = [];
+      const rawVals = [];
+      const normSum = 1 / (1 - decay);
+      for (const k in impacts) {
+        if (!Object.prototype.hasOwnProperty.call(impacts, k)) continue;
+        const v = impacts[k];
+        immediate[k] = v * 0.58;
+        driftKeys.push(k);
+        driftVals.push((v * 0.42) / normSum);
+        rawVals.push(v);
+      }
+      const entry = {
+        keys: driftKeys,
+        vals: driftVals,
+        rawVals: rawVals,
+        decay: decay,
+        volBoost: volBoost || 0.15,
+        volDecay: Math.pow(0.5, 1 / Math.max(12, hl * 0.5)),
+        age: 0,
+        maxAge: Math.min(200, Math.round(hl * 3.5)),
+        overshootAt: overshoot ? Math.max(8, Math.round(hl * 0.55)) : -1,
+        overshootTriggered: false
+      };
+      this.activeDrifts.push(entry);
+      return immediate;
+    }
+
+    _recordNews(item) {
+      this.history.push(item);
+      if (this.history.length > this.maxHistory) {
+        this.history.shift();
+      }
+    }
+
+    _emitFromTemplate(tpl, clock, options) {
+      const opts = options || {};
+      const rng = this.rng;
+      const extra = {};
+      let targetSymbol = null;
+      let impacts = {};
+
+      if (tpl.stockSpecific && this.stocks.length > 0) {
+        const stock = opts.stock || rng.pick(this.stocks);
+        extra.stockName = stock.name;
+        extra.stockSym = stock.symbol;
+        targetSymbol = stock.symbol;
+        const scale = rng.range(0.75, 1.30);
+        impacts[stock.symbol] = tpl.stockShock * scale;
+      } else {
+        const scale = rng.range(0.78, 1.28);
+        for (const k in tpl.impacts) {
+          if (Object.prototype.hasOwnProperty.call(tpl.impacts, k)) {
+            impacts[k] = tpl.impacts[k] * scale;
+          }
+        }
+      }
+
+      // Check rumor path
+      const canRumor = tpl.rumorable && !opts.forceReal && !opts.isOvernight && rng.chance(0.22);
+      if (canRumor) {
+        const rumorImpacts = {};
+        for (const k in impacts) {
+          rumorImpacts[k] = impacts[k] * 0.28;
+        }
+        const headline = '【传闻】' + fillTemplate(tpl.headline, rng, extra);
+        const body = '市场流传未经证实的消息：' + fillTemplate(tpl.body, rng, extra) + ' 资金暂时小幅试探性反应，等待官方确认。';
+        const rumorSev = Math.max(1, tpl.severity - 2);
+        const item = {
+          id: this._nextId++,
+          time: clock.totalTicks,
+          dateStr: clock.dateStr,
+          timeStr: clock.timeStr,
+          dayIndex: clock.dayIndex,
+          tickOfDay: clock.tickOfDay,
+          headline: headline,
+          body: body,
+          severity: rumorSev,
+          sentiment: tpl.sentiment,
+          tags: [tpl.cat, '传闻'].concat(targetSymbol ? [targetSymbol] : Object.keys(rumorImpacts).slice(0, 3)),
+          impacts: rumorImpacts,
+          isBreaking: rumorSev >= 4,
+          isRumor: true,
+          targetSymbol: targetSymbol
+        };
+        this._recordNews(item);
+        const immediate = this._applyImpactsToState(rumorImpacts, 18, (tpl.volBoost || 0.3) * 0.4, false);
+
+        // Schedule confirmation or denial
+        const delay = rng.randInt(20, 95);
+        this.pendingRumors.push({
+          resolveTick: clock.totalTicks + delay,
+          template: tpl,
+          extra: extra,
+          fullImpacts: impacts,
+          rumorImpacts: rumorImpacts,
+          targetSymbol: targetSymbol,
+          baseHeadline: fillTemplate(tpl.headline, rng, extra),
+          baseBody: fillTemplate(tpl.body, rng, extra)
+        });
+        return { item: item, immediate: immediate };
+      }
+
+      // Standard direct event
+      const headline = fillTemplate(tpl.headline, rng, extra);
+      const body = fillTemplate(tpl.body, rng, extra);
+      const item = {
+        id: this._nextId++,
+        time: clock.totalTicks,
+        dateStr: clock.dateStr,
+        timeStr: clock.timeStr,
+        dayIndex: clock.dayIndex,
+        tickOfDay: clock.tickOfDay,
+        headline: headline,
+        body: body,
+        severity: tpl.severity,
+        sentiment: tpl.sentiment,
+        tags: [tpl.cat].concat(tpl.severity >= 4 ? ['突发'] : []).concat(targetSymbol ? [targetSymbol] : Object.keys(impacts).slice(0, 3)),
+        impacts: impacts,
+        isBreaking: tpl.severity >= 4,
+        isRumor: false,
+        targetSymbol: targetSymbol
+      };
+      this._recordNews(item);
+
+      if (tpl.regimeBias) {
+        for (const rk in tpl.regimeBias) {
+          if (Object.prototype.hasOwnProperty.call(this.regimeBias, rk)) {
+            this.regimeBias[rk] += tpl.regimeBias[rk];
+          }
+        }
+      }
+
+      const immediate = this._applyImpactsToState(impacts, tpl.halfLife, tpl.volBoost, tpl.overshoot);
+      return { item: item, immediate: immediate };
+    }
+
+    _resolveRumor(rumor, clock) {
+      const confirmed = this.rng.chance(0.60);
+      const impacts = {};
+      if (confirmed) {
+        for (const k in rumor.fullImpacts) {
+          impacts[k] = rumor.fullImpacts[k] * 0.80;
+        }
+      } else {
+        for (const k in rumor.rumorImpacts) {
+          impacts[k] = -rumor.rumorImpacts[k] * 1.15;
+        }
+      }
+      const sev = confirmed ? rumor.template.severity : Math.max(2, rumor.template.severity - 1);
+      const item = {
+        id: this._nextId++,
+        time: clock.totalTicks,
+        dateStr: clock.dateStr,
+        timeStr: clock.timeStr,
+        dayIndex: clock.dayIndex,
+        tickOfDay: clock.tickOfDay,
+        headline: (confirmed ? '【证实】' : '【辟谣】') + rumor.baseHeadline,
+        body: confirmed
+          ? '官方消息正式证实先前传闻。' + rumor.baseBody
+          : '相关方面正式出面辟谣，否认此前市场流传消息，资产价格出现反向修正。',
+        severity: sev,
+        sentiment: confirmed ? rumor.template.sentiment : -rumor.template.sentiment,
+        tags: [rumor.template.cat, confirmed ? '证实' : '辟谣'].concat(sev >= 4 ? ['突发'] : []).concat(rumor.targetSymbol ? [rumor.targetSymbol] : []),
+        impacts: impacts,
+        isBreaking: sev >= 4,
+        isRumor: false,
+        targetSymbol: rumor.targetSymbol
+      };
+      this._recordNews(item);
+      if (confirmed && rumor.template.regimeBias) {
+        for (const rk in rumor.template.regimeBias) {
+          this.regimeBias[rk] += rumor.template.regimeBias[rk];
+        }
+      }
+      const immediate = this._applyImpactsToState(
+        impacts,
+        confirmed ? rumor.template.halfLife : 20,
+        confirmed ? rumor.template.volBoost : 0.35,
+        confirmed && rumor.template.overshoot
+      );
+      return { item: item, immediate: immediate };
+    }
+
+    // Called at market open for potential overnight news shock
+    stepOvernight(clock) {
+      const newsItems = [];
+      const shockMap = {};
+      const rng = this.rng;
+
+      // ~32% chance of small overnight news, ~1.5% chance of major overnight news
+      if (rng.chance(0.015)) {
+        const tpl = rng.pick(this._majorTemplates);
+        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true });
+        newsItems.push(res.item);
+        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      } else if (rng.chance(0.30)) {
+        const useStock = this.stocks.length > 0 && rng.chance(0.35);
+        const tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
+        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true });
+        newsItems.push(res.item);
+        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      }
+
+      return { newsItems: newsItems, shockMap: shockMap };
+    }
+
+    // Called every tick during trading hours
+    stepTick(clock) {
+      let newsItems = null;
+      let shockMap = null;
+      let volBoost = 0;
+      const rng = this.rng;
+
+      // 1. Check scheduled calendar events ONLY on scheduled ticks (30, 60, 270)
+      const tk = clock.tickOfDay;
+      if (tk === 30 || tk === 60 || tk === 270) {
+        if (this._lastCalendarGenDay < clock.dayIndex + 10) {
+          this._ensureCalendarUpTo(clock.dayIndex + 60);
+        }
+        for (let i = 0; i < this.calendar.length; i++) {
+          const ev = this.calendar[i];
+          if (ev.status === 'pending' && ev.dayIndex === clock.dayIndex && ev.tickOfDay === tk) {
+            const def = CALENDAR_DEFS.find(function (d) { return d.key === ev.key; });
+            if (def) {
+              const u = rng.uniform();
+              const outcome = u < 0.25 ? def.outcomes[0] : (u < 0.75 ? def.outcomes[1] : def.outcomes[2]);
+              ev.status = 'released';
+              ev.outcomeLabel = outcome.label;
+              const scale = rng.range(0.60, 0.90);
+              const scaledImpacts = {};
+              for (const k in outcome.impacts) {
+                scaledImpacts[k] = outcome.impacts[k] * scale;
+              }
+              const item = {
+                id: this._nextId++,
+                time: clock.totalTicks,
+                dateStr: clock.dateStr,
+                timeStr: clock.timeStr,
+                dayIndex: clock.dayIndex,
+                tickOfDay: tk,
+                headline: outcome.headline,
+                body: outcome.body,
+                severity: outcome.severity,
+                sentiment: outcome.sentiment,
+                tags: ['财经日历', ev.title].concat(outcome.severity >= 4 ? ['突发'] : []),
+                impacts: scaledImpacts,
+                isBreaking: outcome.severity >= 4,
+                isRumor: false,
+                targetSymbol: null
+              };
+              this._recordNews(item);
+              if (!newsItems) newsItems = [];
+              newsItems.push(item);
+              const imm = this._applyImpactsToState(scaledImpacts, 30, outcome.severity >= 4 ? 0.35 : 0.12, outcome.severity >= 3);
+              if (!shockMap) shockMap = Object.create(null);
+              for (const k in imm) shockMap[k] = (shockMap[k] || 0) + imm[k];
+            }
+          }
+        }
+      }
+
+      // 2. Check pending rumors due to resolve
+      if (this.pendingRumors.length > 0) {
+        for (let i = this.pendingRumors.length - 1; i >= 0; i--) {
+          if (this.pendingRumors[i].resolveTick <= clock.totalTicks) {
+            const r = this.pendingRumors.splice(i, 1)[0];
+            const res = this._resolveRumor(r, clock);
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          }
+        }
+      }
+
+      // 3. Poisson random news arrivals
+      const pSwan = 1 / (180 * 390);
+      const pMajor = 1 / (22 * 390);
+      const pSmall = 4.0 / 390;
+
+      const uNews = rng.uniform();
+      if (uNews < pSwan + pMajor + pSmall) {
+        let tpl;
+        if (uNews < pSwan) {
+          tpl = rng.pick(this._swanTemplates);
+        } else if (uNews < pSwan + pMajor) {
+          tpl = rng.pick(this._majorTemplates);
+        } else {
+          const useStock = this.stocks.length > 0 && rng.chance(0.45);
+          tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
+        }
+        const res = this._emitFromTemplate(tpl, clock);
+        if (!newsItems) newsItems = [];
+        newsItems.push(res.item);
+        if (!shockMap) shockMap = Object.create(null);
+        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      }
+
+      // 4. Accumulate persistent decaying drifts & short-term volatility boost (fast array loop, no for..in)
+      const dLen = this.activeDrifts.length;
+      if (dLen > 0) {
+        if (!shockMap) shockMap = Object.create(null);
+        for (let i = dLen - 1; i >= 0; i--) {
+          const d = this.activeDrifts[i];
+          d.age++;
+          const keys = d.keys;
+          const vals = d.vals;
+          const kLen = keys.length;
+          if (d.overshootAt > 0 && !d.overshootTriggered && d.age >= d.overshootAt) {
+            d.overshootTriggered = true;
+            const pullDecay = Math.pow(0.5, 1 / 18);
+            const pullNorm = 1 / (1 - pullDecay);
+            const raws = d.rawVals;
+            for (let j = 0; j < kLen; j++) {
+              vals[j] -= (raws[j] * 0.30) / pullNorm;
+            }
+          }
+          const dec = d.decay;
+          for (let j = 0; j < kLen; j++) {
+            const key = keys[j];
+            const v = vals[j];
+            shockMap[key] = (shockMap[key] || 0) + v;
+            vals[j] = v * dec;
+          }
+          volBoost += d.volBoost;
+          d.volBoost *= d.volDecay;
+          if (d.age >= d.maxAge) {
+            this.activeDrifts.splice(i, 1);
+          }
+        }
+      }
+
+      if (volBoost > 1.5) volBoost = 1.5;
+      return { newsItems: newsItems, shockMap: shockMap, volBoost: volBoost };
+    }
+  }
+
+  SIM.NewsEngine = NewsEngine;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -29,7 +29,7 @@
 		var aT = 2;              /* 紙帶加速度 m/s² */
 		var aC = 6;              /* 汽車加速度 m/s² */
 		var prog = ctx.reduced ? 1 : 0;   /* 0..1, 動畫進度; 靜止時直接停在 1 */
-		var frame = 0;
+		var texAcc = 0;
 
 		var view = null;
 		var canvas = null;
@@ -52,6 +52,21 @@
 			if (typeof v !== 'number' || !isFinite(v)) return '—';
 			if (Math.abs(v) < 5e-4) v = 0;
 			return v.toFixed(d);
+		}
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
 		}
 
 		function ln(g, x1, y1, x2, y2, color, width, dash) {
@@ -186,12 +201,13 @@
 		rds.appendChild(rdT.root);
 		rds.appendChild(rdS.root);
 
-		var texBox = el('div', 'kn-formula');
-		var texA = el('div', 'kn-formula__tex', '\\( v = u + at \\)　\\( s = ut + \\tfrac{1}{2}at^{2} \\)');
-		var texB = el('p', 'kn-formula__sub', '');
+		var texBox = el('div', 'kn-formula dl-live');
+		var texA = el('div', 'kn-formula__tex dl-live__tex', '');
+		var texA2 = el('div', 'kn-formula__tex dl-live__tex', '');
+		var texB = el('p', 'kn-formula__sub dl-live__sub', '');
 		texBox.appendChild(texA);
+		texBox.appendChild(texA2);
 		texBox.appendChild(texB);
-		ctx.tex(texA);
 
 		var note = el('p', 'dl-note', '');
 
@@ -243,11 +259,25 @@
 
 			var sub;
 			if (mode === 'tape') {
+				var tTape = nNow * T_TICK;
+				var vTape = u + aT * tTape;
+				var daMm = aT * T_TICK * T_TICK * 1000;
+				liveTex(texA,
+					'v = u + at = ' + num(u, 1) + ' + ' + num(aT, 1) + '\\times ' + num(tTape, 2) +
+					' = ' + num(vTape, 2) + '\\ \\mathrm{m\\,s^{-1}}', false);
+				liveTex(texA2,
+					'\\Delta(\\Delta s) = aT^2 = ' + num(aT, 1) + '\\times 0.02^2 = ' + num(daMm, 2) + '\\ \\mathrm{mm}', false);
 				sub = 'T = 0.02 s · 起頭三間距 ' + num(gapMm(1), 1) + ' / ' + num(gapMm(2), 1) + ' / ' +
-					num(gapMm(3), 1) + ' mm（每格 +' + num(gapMm(2) - gapMm(1), 1) + ' mm）';
+					num(gapMm(3), 1) + ' mm（每格 +' + num(daMm, 1) + ' mm）';
 			} else {
-				sub = '0–100：t = 27.78 / ' + num(aa, 1) + ' = ' + (isFinite(tStr) ? num(tStr, 2) : '—') +
-					' s · s = 27.78² / (2a) = ' + (isFinite(sStr) ? num(sStr, 1) : '—') + ' m';
+				var vCarNow = isFinite(carT) ? aC * carT * 3.6 : 0;
+				liveTex(texA,
+					't = \\dfrac{v - u}{a} = \\dfrac{27.78 - 0}{' + num(aC, 1) + '} = ' +
+					(isFinite(tStr) ? num(tStr, 2) + '\\ \\mathrm{s}' : '\\infty'), false);
+				liveTex(texA2,
+					's = \\dfrac{v^2 - u^2}{2a} = \\dfrac{27.78^2}{2\\times ' + num(aC, 1) + '} = ' +
+					(isFinite(sStr) ? num(sStr, 1) + '\\ \\mathrm{m}' : '\\infty'), false);
+				sub = '目前 t = ' + (isFinite(carT) ? num(carT, 2) : '—') + ' s · v = ' + num(vCarNow, 0) + ' km/h';
 			}
 			if (sub !== lastSub) {
 				texB.textContent = sub;
@@ -627,15 +657,34 @@
 
 		var offResize = ctx.onResize(draw);
 
+		/* 物理驗算：紙帶二階差分 Δ(Δs) = aT²、段平均速與 0–100 km/h 運動學恆等 */
+		(function selfCheck() {
+			var err = 0;
+			var s1 = dotAt(1, 1.0, 2.0) - dotAt(0, 1.0, 2.0);
+			var s2 = dotAt(2, 1.0, 2.0) - dotAt(1, 1.0, 2.0);
+			var s3 = dotAt(3, 1.0, 2.0) - dotAt(2, 1.0, 2.0);
+			err = Math.max(err, Math.abs((s2 - s1) - 2.0 * T_TICK * T_TICK));
+			err = Math.max(err, Math.abs((s3 - s2) - 2.0 * T_TICK * T_TICK));
+			err = Math.max(err, Math.abs(s2 / T_TICK - (1.0 + 2.0 * 1.5 * T_TICK)));
+			var t5 = V100 / 5.0;
+			var s5 = V100 * V100 / (2 * 5.0);
+			err = Math.max(err, Math.abs(0.5 * 5.0 * t5 * t5 - s5));
+			err = Math.max(err, Math.abs(0.5 * V100 * t5 - s5));
+			mount.setAttribute('data-tt-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		syncUI();
 		draw();
 
 		if (!ctx.reduced) {
 			ctx.raf(function (dt) {
-				frame++;
 				if (prog < 1) prog = Math.min(1, prog + dt / 4.5);
 				draw();
-				if (frame % 8 === 0) syncUI();
+				texAcc += dt;
+				if (texAcc >= 0.12) {
+					texAcc = 0;
+					syncUI();
+				}
 			});
 		}
 

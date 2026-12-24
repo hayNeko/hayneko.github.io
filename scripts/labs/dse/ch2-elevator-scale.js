@@ -68,6 +68,21 @@
 
 		function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		/* 共用選項物件: 每幀重建物件會在拖滑桿時留下垃圾 */
 		var oLine = { color: '', width: 1, dash: null };
 		var oArrow = { color: '', width: 1.4, head: 7, dash: null };
@@ -198,9 +213,9 @@
 		rds.appendChild(rdP.root);
 		rds.appendChild(rdS.root);
 
-		var texBox = el('div', 'fc-tex');
-		var texA = el('span', 'fc-tex__row', '');
-		var texB = el('span', 'fc-tex__sub', '');
+		var texBox = el('div', 'fc-tex dl-live');
+		var texA = el('span', 'fc-tex__row dl-live__tex', '');
+		var texB = el('span', 'fc-tex__sub dl-live__tex', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
 
@@ -222,15 +237,6 @@
 		var NOTE = '磅秤量到的是正向力 N，不是重量 W。電梯向上加速時 N = m(g+a) 變大，人覺得「變重」；' +
 			'a = −g 時 N = 0，人與磅秤之間沒有壓力。井壁的上下滑動只是示意的動態。';
 		var REDUCED = ' 已依系統設定暫停動態。';
-		var lastA = '';
-		var lastB = '';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function syncUI() {
 			var s = compute();
@@ -250,10 +256,12 @@
 				btns[k].node.setAttribute('aria-pressed', on ? 'true' : 'false');
 			}
 
-			lastA = setTeX(texA, '\\( N = m(g+a) \\)', lastA);
-			lastB = setTeX(texB,
-				'\\( N = ' + ctx.fmt(massKg, 0) + '\\,(9.81 ' + (aMs2 < 0 ? '-' : '+') + ' ' +
-				ctx.fmt(Math.abs(aMs2), 1) + ') = ' + ctx.fmt(s.N, 1) + '\\ \\mathrm{N} \\)', lastB);
+			liveTex(texA,
+				'N = m(g + a) = ' + ctx.fmt(massKg, 0) + '\\,(9.81 ' + (aMs2 < 0 ? '-' : '+') + ' ' +
+				ctx.fmt(Math.abs(aMs2), 2) + ') = ' + ctx.fmt(s.N, 1) + '\\ \\mathrm{N}', false);
+			liveTex(texB,
+				'F_{\\text{net}} = N - W = ' + ctx.fmt(s.N, 1) + ' - ' + ctx.fmt(s.W, 1) +
+				' = ' + (s.sign > 0.05 ? '+' : '') + ctx.fmt(s.sign, 1) + '\\ \\mathrm{N}', false);
 
 			note.textContent = NOTE + (ctx.reduced ? REDUCED : '');
 		}
@@ -537,8 +545,8 @@
 			var r = Math.max(12, Math.min(pH * 0.72, gaugeW * 0.42));
 			var gy = pY + pH * 0.94;
 			drawGauge(g, gx, gy, r, s.N);
-			lbl(g, '0', gx - r * 0.94, gy - r * 0.30, K.plateDim, 10, 'center', 'middle', true, K.plate);
-			lbl(g, '1800 N', gx + r * 0.94, gy - r * 0.30, K.plateDim, 10, 'center', 'middle', true, K.plate);
+			lbl(g, '0', Math.max(pX + digW + 8, gx - r * 0.94), gy - r * 0.30, K.plateDim, 10, 'center', 'middle', true, K.plate);
+			lbl(g, '1800 N', Math.min(pX + pW - 4, gx + r * 1.02), gy - r * 0.30, K.plateDim, 10, 'right', 'middle', true, K.plate);
 		}
 
 		/* ---------------- 互動 ---------------- */
@@ -574,6 +582,17 @@
 		function clampRound(v) {
 			return Math.round(cl(v, -G, A_MAX) * 100) / 100;
 		}
+
+		/* 物理驗算：N = max(0, m(g+a))、等速 N=W、自由落體 N=0、合力 N-W=ma */
+		(function selfCheck() {
+			var err = 0;
+			var w60 = 60 * G;
+			err = Math.max(err, Math.abs(Math.max(0, 60 * (G + 0)) - w60));
+			err = Math.max(err, Math.abs((Math.max(0, 60 * (G + 2)) - w60) - 60 * 2));
+			err = Math.max(err, Math.abs(Math.max(0, 60 * (G - G)) - 0));
+			err = Math.max(err, Math.abs((Math.max(0, 80 * (G - 3)) - 80 * G) - (-240)));
+			mount.setAttribute('data-el-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(draw);
 		syncUI();

@@ -61,6 +61,21 @@
 			return v.toFixed(d);
 		}
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function ln(g, x1, y1, x2, y2, color, width, dash) {
 			oLine.color = color;
 			oLine.width = width;
@@ -224,14 +239,16 @@
 		rds.appendChild(rdC.root);
 		rds.appendChild(rdQ.root);
 
-		/* 公式列: 兩行都隨參數即時重繪 (KaTeX 由 ctx.tex 負責) */
-		var texBox = el('div', 'ry-tex');
-		var texA = el('span', 'ry-tex__row', '');
-		var texB = el('span', 'ry-tex__row', '');
+		/* 公式列: 兩行都隨參數即時重繪 (KaTeX 由 ctx.katex 負責) */
+		var texBox = el('div', 'ry-tex dl-live');
+		var texA = el('span', 'ry-tex__row dl-live__tex', '');
+		var texB = el('span', 'ry-tex__row dl-live__tex', '');
+		var texSub = el('p', 'dl-live__sub', '');
 		texA.setAttribute('aria-live', 'off');
 		texB.setAttribute('aria-live', 'off');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
+		texBox.appendChild(texSub);
 
 		var alertEl = el('p', 'ry-alert', '全反射：折射線消失，光全部反射回玻璃，只剩反射線。');
 		alertEl.hidden = true;
@@ -251,16 +268,6 @@
 		view = ctx.setupCanvas(canvas, { aspect: '16 / 10' });
 
 		/* ---------------- 讀數與公式 ---------------- */
-
-		var lastA = '';
-		var lastB = '';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		var NOTE_A = '光疏→光密：折射線永遠比入射線更貼近法線，入射角再大也不會全反射。';
 		var NOTE_B = '全反射只發生在「由光密射向光疏」且入射角大於臨界角時；光纖與內窺鏡靠的就是它。';
@@ -305,29 +312,34 @@
 
 			/* 比值列 */
 			var a;
+			var subTxt;
 			if (s.tir) {
-				a = '\\( \\sin i = ' + num(s.si, 3) + ' > \\sin C = ' + num(Math.sin(s.cDeg * DEG), 3) +
-					' \\)　折射線消失';
+				a = '\\sin ' + num(iDeg, 0) + '^\\circ = ' + num(s.si, 3) + ' > \\sin C = ' + num(Math.sin(s.cDeg * DEG), 3);
+				subTxt = '入射角大於臨界角：發生全內反射，折射線消失';
 			} else if (iDeg < 0.5) {
-				a = '\\( \\dfrac{\\sin i}{\\sin r} = n = ' + num(nG, 2) + ' \\)';
+				a = 'n_1\\sin 0^\\circ = n_2\\sin 0^\\circ \\Rightarrow r = 0^\\circ';
+				subTxt = '垂直入射：光線沿法線直行，不偏折';
 			} else if (toAir) {
-				a = '\\( \\dfrac{\\sin r}{\\sin i} = \\dfrac{' + num(Math.sin(s.rDeg * DEG), 3) + '}{' +
-					num(s.si, 3) + '} = ' + num(nG, 2) + ' \\)';
+				a = 'n\\sin i = \\sin r \\Rightarrow ' + num(nG, 2) + '\\sin ' + num(iDeg, 0) + '^\\circ = \\sin ' +
+					num(s.rDeg, 2) + '^\\circ = ' + num(Math.sin(s.rDeg * DEG), 3);
+				subTxt = '光密 → 光疏：折射角 r 大於入射角 i';
 			} else {
-				a = '\\( \\dfrac{\\sin i}{\\sin r} = \\dfrac{' + num(s.si, 3) + '}{' +
-					num(Math.sin(s.rDeg * DEG), 3) + '} = ' + num(nG, 2) + ' \\)';
+				a = '\\dfrac{\\sin ' + num(iDeg, 0) + '^\\circ}{\\sin ' + num(s.rDeg, 2) + '^\\circ} = \\dfrac{' +
+					num(s.si, 3) + '}{' + num(Math.sin(s.rDeg * DEG), 3) + '} = ' + num(nG, 2);
+				subTxt = '光疏 → 光密：折射線偏近法線，不會全反射';
 			}
 			/* 臨界角列 */
 			var b;
 			if (toAir) {
-				b = '\\( \\sin C = \\dfrac{1}{n} = \\dfrac{1}{' + num(nG, 2) + '} = ' +
-					num(1 / nG, 3) + ' \\)　\\( C = ' + num(s.cDeg, 2) + '^{\\circ} \\)';
+				b = '\\sin C = \\dfrac{1}{n} = \\dfrac{1}{' + num(nG, 2) + '} = ' +
+					num(1 / nG, 3) + ' \\Rightarrow C = ' + num(s.cDeg, 2) + '^\\circ';
 			} else {
-				b = '\\( \\sin C = \\dfrac{1}{n} = ' + num(1 / nG, 3) + ' \\)　由光疏射向光密：不適用';
+				b = '\\sin C = \\dfrac{1}{n} = \\dfrac{1}{' + num(nG, 2) + '} = ' + num(1 / nG, 3);
 			}
 
-			lastA = setTeX(texA, a, lastA);
-			lastB = setTeX(texB, b, lastB);
+			liveTex(texA, a, false);
+			liveTex(texB, b, false);
+			texSub.textContent = subTxt;
 
 			alertEl.hidden = !s.tir;
 			note.textContent = (toAir ? NOTE_B : NOTE_A) + (ctx.reduced ? REDUCED : '');
@@ -445,18 +457,18 @@
 			D.handle(g, ex, ey, oHandle);
 
 			/* 介質標籤: 右上(空氣)與左下(玻璃)是兩條射線都不經過的角落 */
-			lbl(g, '空氣 n = 1.00', right - 3, cy - 12, C.inkFaint, 10, 'right', 'middle', true, C.paper0);
-			lbl(g, glassLbl, left + 3, cy + 12, C.inkFaint, 10, 'left', 'middle', true, C.paper2);
+			lbl(g, '空氣 n = 1.00', right - 3, cy - 12, C.inkDim, 10, 'right', 'middle', true, C.paper0);
+			lbl(g, glassLbl, left + 3, cy + 12, C.inkDim, 10, 'left', 'middle', true, C.paper2);
 
-			/* 圖例 */
+			/* 圖例（帶紙色底板，避免空氣→玻璃模式的反射線穿過文字） */
 			var lx0 = right - 46;
 			var ly0 = top + 6;
 			ln(g, lx0, ly0, lx0 + 15, ly0, C.ink, 2, null);
-			lbl(g, '入射', lx0 + 20, ly0, C.inkFaint, 10, 'left', 'middle', false, null);
+			lbl(g, '入射', lx0 + 20, ly0, C.inkDim, 10, 'left', 'middle', false, C.paper0);
 			ln(g, lx0, ly0 + 15, lx0 + 15, ly0 + 15, C.accent, 2, null);
-			lbl(g, '折射', lx0 + 20, ly0 + 15, C.inkFaint, 10, 'left', 'middle', false, null);
+			lbl(g, '折射', lx0 + 20, ly0 + 15, C.inkDim, 10, 'left', 'middle', false, C.paper0);
 			ln(g, lx0, ly0 + 30, lx0 + 15, ly0 + 30, C.inkDim, 2, null);
-			lbl(g, '反射', lx0 + 20, ly0 + 30, C.inkFaint, 10, 'left', 'middle', false, null);
+			lbl(g, '反射', lx0 + 20, ly0 + 30, C.inkDim, 10, 'left', 'middle', false, C.paper0);
 
 			/* 光脈衝: 沿入射線走, 過了 O 分成折射與反射兩支 */
 			if (!ctx.reduced) {
@@ -556,6 +568,19 @@
 
 		btnA.addEventListener('click', function () { setMode(false); });
 		btnB.addEventListener('click', function () { setMode(true); });
+
+		/* 物理驗算：Snell 定律 sin i / sin r = n、臨界角 n sin C = 1 與全內反射門檻 */
+		(function selfCheck() {
+			var err = 0;
+			var n0 = 1.5;
+			var si30 = Math.sin(30 * DEG);
+			var sr30 = si30 / n0;
+			err = Math.max(err, Math.abs(si30 / sr30 - n0));
+			var cRad = Math.asin(1 / n0);
+			err = Math.max(err, Math.abs(n0 * Math.sin(cRad) - 1));
+			if (!(n0 * Math.sin(cRad + DEG) > 1) || !(n0 * Math.sin(cRad - DEG) < 1)) err = 1;
+			mount.setAttribute('data-rt-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(draw);
 

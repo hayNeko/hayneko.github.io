@@ -946,3 +946,51 @@ h2.dl-chapter__title {
 	color: var(--fg-faint);
 	text-align: center;
 }
+
+/* ---------------------------------------------------------------- 即時公式 */
+/* 各實驗面板內共用: 上面一行 KaTeX(代入目前數值), 下面一行簡短說明 */
+
+.dl-live {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+}
+
+.dl-live__row {
+	display: grid;
+	gap: 3px;
+	min-width: 0;
+}
+
+.dl-live__row + .dl-live__row {
+	margin-top: 6px;
+}
+
+.dl-live__tex {
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--fg);
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.dl-live__tex .katex { font-size: 1em; }
+
+.dl-live__sub {
+	margin: 0;
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.02em;
+	color: var(--fg-faint);
+	overflow-wrap: break-word;
+}
+
+/* 由公式算出來、不是由滑桿直接設定的讀數 */
+.dl-readout__v.is-derived { color: var(--accent); }
+
+/* 延伸課題標記: 虛線邊框與必修區分 */
+.dl-lab__tag--ext {
+	border-style: dashed;
+	color: var(--fg-faint);
+}

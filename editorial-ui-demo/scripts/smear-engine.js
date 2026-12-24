@@ -535,14 +535,26 @@
 		el.textContent = '';
 
 		var frag = doc.createDocumentFragment();
-		for (var i = 0; i < text.length; i++) {
-			var ch = text.charAt(i);
-			var span = doc.createElement('span');
-			span.className = 'ed-char';
-			span.setAttribute('aria-hidden', 'true');
-			span.style.setProperty('--ci', String(i));
-			span.textContent = ch === ' ' ? '\u00a0' : ch;
-			frag.appendChild(span);
+		var words = text.trim().split(/\s+/);
+		var ci = 0;
+		for (var w = 0; w < words.length; w++) {
+			if (w > 0) {
+				frag.appendChild(doc.createTextNode(' '));
+				ci++;
+			}
+			var wordWrap = doc.createElement('span');
+			wordWrap.style.display = 'inline-block';
+			wordWrap.style.whiteSpace = 'nowrap';
+			var word = words[w];
+			for (var i = 0; i < word.length; i++) {
+				var span = doc.createElement('span');
+				span.className = 'ed-char';
+				span.setAttribute('aria-hidden', 'true');
+				span.style.setProperty('--ci', String(ci++));
+				span.textContent = word.charAt(i);
+				wordWrap.appendChild(span);
+			}
+			frag.appendChild(wordWrap);
 		}
 		el.appendChild(frag);
 	}

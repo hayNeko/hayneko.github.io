@@ -1,0 +1,121 @@
+/* ============================================================================
+   ch4-circuit.css — 電路、家居用電、磁場與電動機 (前綴 ci-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+.ci-hidden { display: none !important; }
+
+.ci-wide { grid-column: 1 / -1; }
+
+.ci-field--off { opacity: 0.45; }
+
+.ci-badge {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	min-height: 22px;
+	padding: 2px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	color: var(--fg-faint);
+}
+
+/* 家電開關格: 兩欄等寬, 手機 360px 亦不爆框 */
+.ci-checks {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.ci-app {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	min-height: 36px;
+	padding: 6px 9px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--fg-dim);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.25;
+	text-align: left;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-user-select: none;
+	transition: color var(--dur-1) var(--ease-out),
+		border-color var(--dur-1) var(--ease-out),
+		background var(--dur-1) var(--ease-out);
+}
+
+.ci-app__name {
+	color: inherit;
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+
+.ci-app__watt {
+	font-variant-numeric: tabular-nums;
+	font-size: 10px;
+	opacity: 0.78;
+	white-space: nowrap;
+}
+
+.ci-app.is-on {
+	color: var(--paper-0);
+	background: var(--fg);
+	border-color: var(--fg);
+}
+
+.ci-app.is-on .ci-app__watt { opacity: 0.85; }
+
+/* 危險／警告觸發按鈕 */
+.ci-btn--danger.is-on {
+	background: #b52b20;
+	border-color: #b52b20;
+	color: #fff;
+}
+
+/* 狀態文字配色(於紙面與讀數格保持足夠對比) */
+.ci-status--ok { color: #1f6f43; }
+.ci-status--warn { color: #a15c07; }
+.ci-status--danger { color: #b52b20; }
+
+/* 即時公式的延伸標籤 */
+.ci-tex-note {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	color: var(--fg-faint);
+}
+
+/* 3D 實驗面板內滑桿在窄螢幕的標籤微調 */
+.ci-field-short {
+	grid-template-columns: 78px minmax(0, 1fr) 68px;
+}
+
+@media (max-width: 420px) {
+	.ci-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.ci-app { padding: 6px 7px; font-size: 10.5px; }
+	.ci-app__name { font-size: 11px; }
+	.ci-field-short { grid-template-columns: 68px minmax(0, 1fr) 60px; }
+}
+
+@media (pointer: coarse) {
+	.ci-app { min-height: 44px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.ci-app:hover:not(.is-on) {
+		color: var(--fg);
+		border-color: var(--fg);
+	}
+}

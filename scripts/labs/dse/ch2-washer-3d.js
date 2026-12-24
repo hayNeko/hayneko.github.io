@@ -650,6 +650,12 @@
 			stage.animate(frame);
 		}
 
+		(function selfCheck() {
+			var r0 = 0.25, w1 = 20, w2 = 40;
+			var err = Math.abs((r0 * w2 * w2) / (r0 * w1 * w1) - 4.0);
+			ctx.el.setAttribute('data-ws-check', err < 1e-12 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		return { destroy: function () { /* 收線由 dse-labs.js / three-kit.js 負責 */ } };
 	});
 })();

@@ -1,0 +1,66 @@
+/* ============================================================================
+   ch2-extra.css — 第二章新增實驗（終端速度、滑輪連接體、彈簧簡諧、開普勒與逃逸）
+   前綴一律使用 c2x-，勿重寫 .dl-* 共用語彙。
+   ========================================================================== */
+
+/* 橫跨兩欄的讀數格：保留 wide 後綴以配合 dse-labs.css 自動奇偶補格規則 */
+.c2x-wide {
+	grid-column: 1 / -1;
+}
+
+/* 隱藏切換控制列（.dl-field 為 display: grid，.dl-panel__group 為 display: flex） */
+.c2x-field[hidden],
+.c2x-group[hidden] {
+	display: none;
+}
+
+/* 狀態徽章行 */
+.c2x-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.c2x-badge--accent {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+/* 動作強調按鈕（開傘張開等狀態） */
+.c2x-btn--accent.is-on,
+.c2x-btn--accent[aria-pressed="true"] {
+	color: var(--paper-0);
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+/* 預設速率按鈕組：360px 下緊湊換行 */
+.c2x-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.c2x-presets .dl-btn {
+	padding: 6px 9px;
+	font-size: 11px;
+	letter-spacing: 0.06em;
+}
+
+/* 開普勒星空畫布：首幀前保持深底，提示字改淺色以維持對比 */
+.c2x-canvas--space {
+	background: #0d1524;
+}
+
+.c2x-hint--dark {
+	color: rgba(226, 234, 246, 0.72);
+}
+
+@media (max-width: 420px) {
+	.c2x-presets .dl-btn {
+		padding: 6px 7px;
+		font-size: 10.5px;
+	}
+}

@@ -1,0 +1,99 @@
+/* ============================================================================
+   ch1-heat.css — 熱量、熱轉移與物態變化 (前綴 ht-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+/* 徽章內含物理符號或倍率(k、e、T_f、5×), 保留原本大小寫 */
+.ht-badge {
+	text-transform: none;
+	letter-spacing: 0.06em;
+}
+
+/* 圖例列: 曲線與物質對照 */
+.ht-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	margin-top: 8px;
+	padding-top: 6px;
+	border-top: 1px solid var(--line-faint);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.04em;
+	color: var(--fg-faint);
+}
+
+.ht-legend__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.ht-swatch {
+	display: inline-block;
+	width: 10px;
+	height: 3px;
+	flex: 0 0 auto;
+	background: var(--fg);
+}
+
+.ht-swatch--hot { background: #b83227; }
+.ht-swatch--cold { background: #2c6496; }
+.ht-swatch--ideal {
+	height: 0;
+	background: transparent;
+	border-top: 2px dashed var(--fg-dim);
+}
+.ht-swatch--accent { background: var(--accent); }
+.ht-swatch--warn { background: #b86f1c; }
+
+/* 按鈕與狀態列 */
+.ht-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+/* 讓關鍵讀數橫跨兩欄(尾綴 wide 配合 dse-labs.css 偵測) */
+.dl-readout.ht-wide {
+	grid-column: 1 / -1;
+}
+
+/* 停用中的滑桿列 */
+.ht-field--off .dl-field__label,
+.ht-field--off .dl-field__val { color: var(--fg-ghost); }
+
+.ht-field--off input[type="range"].dl-range { cursor: not-allowed; }
+
+/* 模式小說明(非警告, 強調比例尺或時間倍率) */
+.ht-scale-note {
+	margin: 0;
+	padding: 6px 8px;
+	border-left: 2px solid var(--accent);
+	background: var(--accent-soft);
+	font-size: 11px;
+	line-height: 1.55;
+	color: var(--fg-dim);
+}
+
+/* 雙材質分組小標題 */
+.ht-sublabel {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	color: var(--fg-faint);
+	margin-top: 2px;
+}
+
+/* 窄螢幕(360px)按鈕留白收斂 */
+@media (max-width: 420px) {
+	.ht-btn-compact {
+		padding: 6px 9px;
+		letter-spacing: 0.04em;
+		font-size: 11px;
+	}
+}

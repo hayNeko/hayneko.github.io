@@ -1,0 +1,709 @@
+(function (root) {
+  'use strict';
+  const SIM = (root.SIM = root.SIM || {});
+
+  function fmtPrice(v) {
+    if (!Number.isFinite(v)) return '--';
+    if (v >= 1000) return v.toFixed(2);
+    if (v >= 10) return v.toFixed(2);
+    return v.toFixed(3);
+  }
+
+  function fmtVol(v) {
+    if (!Number.isFinite(v)) return '--';
+    if (v >= 1e8) return (v / 1e8).toFixed(2) + '亿';
+    if (v >= 1e4) return (v / 1e4).toFixed(1) + '万';
+    return String(Math.round(v));
+  }
+
+  function computeMA(bars, period) {
+    const out = new Array(bars.length);
+    let sum = 0;
+    for (let i = 0; i < bars.length; i++) {
+      sum += bars[i].close;
+      if (i >= period) sum -= bars[i - period].close;
+      out[i] = i >= period - 1 ? sum / period : null;
+    }
+    return out;
+  }
+
+  class TerminalChart {
+    constructor(canvas, tooltipEl, callbacks) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.tooltipEl = tooltipEl;
+      this.callbacks = callbacks || {};
+
+      this.timeframe = '1d';
+      this.showMA = true;
+      this.showVol = true;
+      this.showPositions = true;
+      this.showNews = true;
+
+      this.bars = [];
+      this.prevClose = null;
+      this.positions = [];
+      this.newsItems = [];
+      this.symbol = '';
+      this.symbolMeta = null;
+
+      // View window (for zoom & pan)
+      this.visibleCount = 90;
+      this.rightOffset = 0; // 0 = pinned to latest bar
+
+      // Interaction state
+      this.mouseX = -1;
+      this.mouseY = -1;
+      this.isDragging = false;
+      this.dragStartX = 0;
+      this.dragStartOffset = 0;
+      this._newsMarkers = []; // screen hit targets { x, y, news }
+
+      this.width = 600;
+      this.height = 360;
+      this.dpr = window.devicePixelRatio || 1;
+
+      this._bindEvents();
+      this.resize();
+    }
+
+    _bindEvents() {
+      const self = this;
+      const c = this.canvas;
+
+      c.addEventListener('mousemove', function (e) {
+        const rect = c.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        self.mouseX = x;
+        self.mouseY = y;
+
+        if (self.isDragging && self.timeframe !== 'intraday') {
+          const dx = x - self.dragStartX;
+          const plotW = Math.max(100, self.width - 78);
+          const barStep = plotW / Math.max(10, self.visibleCount);
+          const shiftBars = Math.round(dx / barStep);
+          const maxOffset = Math.max(0, self.bars.length - 15);
+          self.rightOffset = Math.max(0, Math.min(maxOffset, self.dragStartOffset + shiftBars));
+        }
+        self.render();
+      });
+
+      c.addEventListener('mouseleave', function () {
+        self.mouseX = -1;
+        self.mouseY = -1;
+        self.isDragging = false;
+        self._hideNewsTooltip();
+        if (self.callbacks.onHoverBar) self.callbacks.onHoverBar(null);
+        self.render();
+      });
+
+      c.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        const rect = c.getBoundingClientRect();
+        self.isDragging = true;
+        self.dragStartX = e.clientX - rect.left;
+        self.dragStartOffset = self.rightOffset;
+      });
+
+      c.addEventListener('dblclick', function () {
+        self.resetView();
+      });
+
+      window.addEventListener('mouseup', function () {
+        self.isDragging = false;
+      });
+      window.addEventListener('blur', function () {
+        self.isDragging = false;
+      });
+
+      c.addEventListener(
+        'wheel',
+        function (e) {
+          if (self.timeframe === 'intraday') return;
+          e.preventDefault();
+          const factor = e.deltaY > 0 ? 1.15 : 0.87;
+          const next = Math.round(self.visibleCount * factor);
+          self.visibleCount = Math.max(20, Math.min(300, next));
+          self.render();
+        },
+        { passive: false }
+      );
+
+      if (typeof ResizeObserver !== 'undefined') {
+        this._ro = new ResizeObserver(function () {
+          self.resize();
+          self.render();
+        });
+        this._ro.observe(c.parentElement || c);
+      }
+      window.addEventListener('resize', function () {
+        self.resize();
+        self.render();
+      });
+    }
+
+    resize() {
+      const parent = this.canvas.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      const w = Math.max(200, Math.floor(rect.width));
+      const h = Math.max(140, Math.floor(rect.height));
+      const dpr = window.devicePixelRatio || 1;
+      this.width = w;
+      this.height = h;
+      this.dpr = dpr;
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+      this.canvas.style.width = w + 'px';
+      this.canvas.style.height = h + 'px';
+    }
+
+    setTimeframe(tf) {
+      this.timeframe = tf;
+      this.rightOffset = 0;
+      if (tf === '1d') this.visibleCount = 100;
+      else if (tf === '5m') this.visibleCount = 84;
+      this.render();
+    }
+
+    resetView() {
+      this.rightOffset = 0;
+      if (this.timeframe === '1d') this.visibleCount = 100;
+      else if (this.timeframe === '5m') this.visibleCount = 84;
+      this.render();
+    }
+
+    setData(payload) {
+      this.symbol = payload.symbol;
+      this.symbolMeta = payload.symbolMeta;
+      this.bars = payload.bars || [];
+      this.prevClose = payload.prevClose;
+      this.positions = payload.positions || [];
+      this.newsItems = payload.newsItems || [];
+    }
+
+    _getColors() {
+      const cs = getComputedStyle(document.body);
+      return {
+        up: cs.getPropertyValue('--up').trim() || '#f23645',
+        down: cs.getPropertyValue('--down').trim() || '#089981',
+        bg: '#0b0e14',
+        grid: '#18202f',
+        axisText: '#7a879e',
+        crosshair: '#64748b',
+        ma5: '#f59e0b',
+        ma20: '#06b6d4',
+        line: '#60a5fa'
+      };
+    }
+
+    _hideNewsTooltip() {
+      if (this.tooltipEl) this.tooltipEl.classList.add('hidden');
+    }
+
+    _showNewsTooltip(marker) {
+      if (!this.tooltipEl) return;
+      const n = marker.news;
+      this.tooltipEl.innerHTML =
+        '<div class="cnt-time">' +
+        n.dateStr +
+        ' ' +
+        n.timeStr +
+        (n.isBreaking ? ' · 突发' : '') +
+        '</div><div class="cnt-head">' +
+        n.headline +
+        '</div>';
+      this.tooltipEl.classList.remove('hidden');
+      const left = Math.min(this.width - 310, Math.max(8, marker.x - 90));
+      const top = Math.max(8, marker.y - 68);
+      this.tooltipEl.style.left = left + 'px';
+      this.tooltipEl.style.top = top + 'px';
+    }
+
+    _filterRelevantNews() {
+      const sym = this.symbol;
+      const meta = this.symbolMeta;
+      const res = [];
+      for (let i = 0; i < this.newsItems.length; i++) {
+        const n = this.newsItems[i];
+        if (!n || !n.impacts) continue;
+        if (
+          n.severity >= 4 ||
+          n.targetSymbol === sym ||
+          n.impacts[sym] !== undefined ||
+          (meta && meta.parentIndex && n.impacts[meta.parentIndex] !== undefined) ||
+          (meta && meta.sector && n.impacts[meta.sector] !== undefined)
+        ) {
+          res.push(n);
+        }
+      }
+      return res;
+    }
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+      const dpr = this.dpr;
+      const colors = this._getColors();
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = colors.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const padLeft = 10;
+      const padRight = 68;
+      const padTop = 14;
+      const padBottom = 22;
+      const plotW = w - padLeft - padRight;
+      const totalPlotH = h - padTop - padBottom;
+      const volH = this.showVol ? Math.max(38, Math.floor(totalPlotH * 0.21)) : 0;
+      const volGap = this.showVol ? 8 : 0;
+      const priceH = totalPlotH - volH - volGap;
+      const priceTop = padTop;
+      const priceBottom = priceTop + priceH;
+      const volTop = priceBottom + volGap;
+      const volBottom = volTop + volH;
+
+      const bars = this.bars;
+      if (!bars || bars.length === 0) {
+        ctx.fillStyle = colors.axisText;
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('等待行情数据...', w / 2, h / 2);
+        ctx.restore();
+        return;
+      }
+
+      // Compute full MA5 and MA20 before slicing
+      const ma5All = this.showMA ? computeMA(bars, 5) : null;
+      const ma20All = this.showMA ? computeMA(bars, 20) : null;
+
+      let startIdx = 0;
+      let endIdx = bars.length;
+      if (this.timeframe !== 'intraday') {
+        const vis = Math.min(bars.length, this.visibleCount);
+        endIdx = Math.max(vis, bars.length - this.rightOffset);
+        startIdx = Math.max(0, endIdx - vis);
+      }
+
+      const sliceLen = endIdx - startIdx;
+      const slotCount = this.timeframe === 'intraday' ? Math.max(390, sliceLen) : Math.max(1, sliceLen);
+
+      // Compute price & volume bounds
+      let minP = Infinity;
+      let maxP = -Infinity;
+      let maxV = 1;
+      for (let i = startIdx; i < endIdx; i++) {
+        const b = bars[i];
+        if (b.high > maxP) maxP = b.high;
+        if (b.low < minP) minP = b.low;
+        if (b.volume > maxV) maxV = b.volume;
+        if (this.showMA) {
+          if (ma5All[i] !== null) {
+            if (ma5All[i] > maxP) maxP = ma5All[i];
+            if (ma5All[i] < minP) minP = ma5All[i];
+          }
+          if (ma20All[i] !== null) {
+            if (ma20All[i] > maxP) maxP = ma20All[i];
+            if (ma20All[i] < minP) minP = ma20All[i];
+          }
+        }
+      }
+      if (this.timeframe === 'intraday' && this.prevClose > 0) {
+        if (this.prevClose > maxP) maxP = this.prevClose;
+        if (this.prevClose < minP) minP = this.prevClose;
+      }
+      if (this.showPositions) {
+        for (let i = 0; i < this.positions.length; i++) {
+          const ep = this.positions[i].entryPrice;
+          if (ep > 0) {
+            // Only expand slightly if close to visible range so scale doesn't get crushed
+            if (Math.abs(ep - (minP + maxP) * 0.5) / ((minP + maxP) * 0.5) < 0.25) {
+              if (ep > maxP) maxP = ep;
+              if (ep < minP) minP = ep;
+            }
+          }
+        }
+      }
+      if (!Number.isFinite(minP) || !Number.isFinite(maxP)) {
+        ctx.restore();
+        return;
+      }
+      const pSpan = Math.max(maxP - minP, maxP * 0.002, 0.02);
+      minP -= pSpan * 0.08;
+      maxP += pSpan * 0.08;
+
+      function priceToY(p) {
+        return priceTop + ((maxP - p) / (maxP - minP)) * priceH;
+      }
+      function idxToX(localIdx) {
+        return padLeft + ((localIdx + 0.5) / slotCount) * plotW;
+      }
+
+      // Draw horizontal grid & price labels
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
+      ctx.font = '10px Consolas, monospace';
+      ctx.fillStyle = colors.axisText;
+      ctx.textAlign = 'left';
+      const gridRows = 5;
+      for (let g = 0; g <= gridRows; g++) {
+        const y = Math.round(priceTop + (priceH * g) / gridRows) + 0.5;
+        const val = maxP - ((maxP - minP) * g) / gridRows;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(w - padRight, y);
+        ctx.stroke();
+        ctx.fillText(fmtPrice(val), w - padRight + 5, y + 3);
+      }
+
+      // Separator between price & volume
+      if (this.showVol) {
+        ctx.strokeStyle = '#232c3d';
+        ctx.beginPath();
+        ctx.moveTo(padLeft, Math.round(volTop) + 0.5);
+        ctx.lineTo(w - padRight, Math.round(volTop) + 0.5);
+        ctx.stroke();
+      }
+
+      // Draw X-axis vertical grid & labels (prevent left/right edge clipping)
+      const labelStep = Math.max(1, Math.floor(sliceLen / 6));
+      ctx.fillStyle = colors.axisText;
+      let lastLabelRight = -Infinity;
+      for (let local = 0; local < sliceLen; local += labelStep) {
+        const x = Math.round(idxToX(local)) + 0.5;
+        ctx.strokeStyle = colors.grid;
+        ctx.beginPath();
+        ctx.moveTo(x, priceTop);
+        ctx.lineTo(x, volBottom);
+        ctx.stroke();
+        const bar = bars[startIdx + local];
+        if (bar && bar.label) {
+          const textW = ctx.measureText(bar.label).width;
+          const halfW = textW * 0.5;
+          let drawX = x;
+          let align = 'center';
+          if (x - halfW < padLeft) {
+            drawX = padLeft;
+            align = 'left';
+          } else if (x + halfW > w - padRight) {
+            drawX = w - padRight;
+            align = 'right';
+          }
+          const leftEdge = align === 'left' ? drawX : align === 'right' ? drawX - textW : drawX - halfW;
+          const rightEdge = leftEdge + textW;
+          if (leftEdge >= lastLabelRight + 8) {
+            ctx.textAlign = align;
+            ctx.fillText(bar.label, drawX, h - 6);
+            lastLabelRight = rightEdge;
+          }
+        }
+      }
+
+      // Draw prevClose reference line in intraday mode
+      if (this.timeframe === 'intraday' && this.prevClose > 0) {
+        const py = Math.round(priceToY(this.prevClose)) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = '#475569';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, py);
+        ctx.lineTo(w - padRight, py);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw candles or intraday line + volume bars
+      const candleW = Math.max(1.5, Math.min(14, (plotW / slotCount) * 0.68));
+
+      if (this.timeframe === 'intraday') {
+        // Area + crisp line for 分时
+        ctx.save();
+        ctx.beginPath();
+        for (let local = 0; local < sliceLen; local++) {
+          const b = bars[startIdx + local];
+          const x = idxToX(local);
+          const y = priceToY(b.close);
+          if (local === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = colors.line;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Gradient fill
+        if (sliceLen > 1) {
+          ctx.lineTo(idxToX(sliceLen - 1), priceBottom);
+          ctx.lineTo(idxToX(0), priceBottom);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, priceTop, 0, priceBottom);
+          grad.addColorStop(0, 'rgba(96, 165, 250, 0.24)');
+          grad.addColorStop(1, 'rgba(96, 165, 250, 0.01)');
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Volume bars
+        if (this.showVol) {
+          const vw = Math.max(1, (plotW / slotCount) * 0.65);
+          for (let local = 0; local < sliceLen; local++) {
+            const b = bars[startIdx + local];
+            const isUp = b.close >= b.open;
+            const vh = (b.volume / maxV) * (volH - 4);
+            const x = idxToX(local) - vw / 2;
+            ctx.fillStyle = isUp ? colors.up : colors.down;
+            ctx.globalAlpha = 0.65;
+            ctx.fillRect(x, volBottom - vh, vw, vh);
+          }
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        // Candlesticks for 5m and 1d
+        for (let local = 0; local < sliceLen; local++) {
+          const b = bars[startIdx + local];
+          const x = idxToX(local);
+          const isUp = b.close >= b.open;
+          const col = isUp ? colors.up : colors.down;
+          const yO = priceToY(b.open);
+          const yC = priceToY(b.close);
+          const yH = priceToY(b.high);
+          const yL = priceToY(b.low);
+
+          // Wick
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, yH);
+          ctx.lineTo(Math.round(x) + 0.5, yL);
+          ctx.stroke();
+
+          // Body
+          const bodyTop = Math.min(yO, yC);
+          const bodyH = Math.max(1.2, Math.abs(yC - yO));
+          ctx.fillStyle = col;
+          ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+
+          // Volume bar
+          if (this.showVol) {
+            const vh = (b.volume / maxV) * (volH - 4);
+            ctx.globalAlpha = 0.58;
+            ctx.fillRect(x - candleW / 2, volBottom - vh, candleW, vh);
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+
+      // Draw MA5 & MA20
+      if (this.showMA) {
+        const drawLine = function (arr, stroke) {
+          ctx.save();
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          let started = false;
+          for (let local = 0; local < sliceLen; local++) {
+            const v = arr[startIdx + local];
+            if (v === null) continue;
+            const x = idxToX(local);
+            const y = priceToY(v);
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        };
+        drawLine(ma5All, colors.ma5);
+        drawLine(ma20All, colors.ma20);
+      }
+
+      // Draw open position entry price horizontal lines
+      if (this.showPositions && this.positions.length > 0) {
+        ctx.save();
+        ctx.font = '10px Consolas, monospace';
+        for (let i = 0; i < this.positions.length; i++) {
+          const p = this.positions[i];
+          const py = Math.round(priceToY(p.entryPrice)) + 0.5;
+          if (py < priceTop || py > priceBottom) continue;
+          const col = p.side === 'long' ? colors.up : colors.down;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.moveTo(padLeft, py);
+          ctx.lineTo(w - padRight, py);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          const tagText = (p.side === 'long' ? '多 ' : '空 ') + p.leverage + 'x @ ' + fmtPrice(p.entryPrice);
+          const tw = ctx.measureText(tagText).width + 10;
+          ctx.fillStyle = col;
+          ctx.fillRect(padLeft + 4, py - 9, tw, 16);
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'left';
+          ctx.fillText(tagText, padLeft + 9, py + 2);
+        }
+        ctx.restore();
+      }
+
+      // Draw news markers along bottom of price pane
+      this._newsMarkers = [];
+      if (this.showNews) {
+        const relNews = this._filterRelevantNews();
+        const usedBuckets = Object.create(null);
+        for (let i = relNews.length - 1; i >= 0; i--) {
+          const n = relNews[i];
+          let matchLocal = -1;
+          for (let local = sliceLen - 1; local >= 0; local--) {
+            const b = bars[startIdx + local];
+            if (this.timeframe === '1d') {
+              if (b.dayIndex === n.dayIndex) {
+                matchLocal = local;
+                break;
+              }
+            } else if (this.timeframe === 'intraday') {
+              if (b.dayIndex === n.dayIndex && b.tickOfDay === n.tickOfDay) {
+                matchLocal = local;
+                break;
+              }
+            } else {
+              // 5m
+              if (b.dayIndex === n.dayIndex && Math.floor(n.tickOfDay / 5) * 5 === b.tickOfDay) {
+                matchLocal = local;
+                break;
+              }
+            }
+          }
+          if (matchLocal >= 0 && !usedBuckets[matchLocal]) {
+            usedBuckets[matchLocal] = true;
+            const mx = idxToX(matchLocal);
+            const my = priceBottom - 9;
+            this._newsMarkers.push({ x: mx, y: my, news: n });
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(mx, my, n.isBreaking ? 5 : 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = n.isBreaking ? '#ef4444' : n.sentiment >= 0 ? '#f59e0b' : '#a855f7';
+            ctx.fill();
+            ctx.strokeStyle = '#0b0e14';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Draw latest price horizontal line + right-axis price pill
+      const lastBar = bars[bars.length - 1];
+      if (lastBar) {
+        const ly = Math.round(priceToY(lastBar.close)) + 0.5;
+        if (ly >= priceTop && ly <= priceBottom) {
+          const lastCol = lastBar.close >= lastBar.open ? colors.up : colors.down;
+          ctx.save();
+          ctx.strokeStyle = lastCol;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(padLeft, ly);
+          ctx.lineTo(w - padRight, ly);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = lastCol;
+          ctx.fillRect(w - padRight + 1, ly - 8, padRight - 2, 16);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 10px Consolas, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(fmtPrice(lastBar.close), w - padRight + 5, ly + 3);
+          ctx.restore();
+        }
+      }
+
+      // Draw Crosshair & check news marker hover
+      let hoveredBar = null;
+      let hoveredMA5 = null;
+      let hoveredMA20 = null;
+      let hitMarker = null;
+
+      if (this.mouseX >= padLeft && this.mouseX <= w - padRight && this.mouseY >= priceTop && this.mouseY <= volBottom) {
+        // Check news marker hit first
+        for (let i = 0; i < this._newsMarkers.length; i++) {
+          const m = this._newsMarkers[i];
+          const dx = this.mouseX - m.x;
+          const dy = this.mouseY - m.y;
+          if (dx * dx + dy * dy <= 100) {
+            hitMarker = m;
+            break;
+          }
+        }
+
+        const localFloat = ((this.mouseX - padLeft) / plotW) * slotCount - 0.5;
+        const localIdx = Math.max(0, Math.min(sliceLen - 1, Math.round(localFloat)));
+        const snapX = Math.round(idxToX(localIdx)) + 0.5;
+        const snapY = Math.round(this.mouseY) + 0.5;
+        hoveredBar = bars[startIdx + localIdx];
+        hoveredMA5 = ma5All ? ma5All[startIdx + localIdx] : null;
+        hoveredMA20 = ma20All ? ma20All[startIdx + localIdx] : null;
+
+        ctx.save();
+        ctx.strokeStyle = colors.crosshair;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(snapX, priceTop);
+        ctx.lineTo(snapX, volBottom);
+        ctx.moveTo(padLeft, snapY);
+        ctx.lineTo(w - padRight, snapY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Price pill on Y axis
+        if (this.mouseY <= priceBottom) {
+          const hoverPrice = maxP - ((this.mouseY - priceTop) / priceH) * (maxP - minP);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(w - padRight + 1, snapY - 8, padRight - 2, 16);
+          ctx.fillStyle = '#fff';
+          ctx.font = '10px Consolas, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(fmtPrice(hoverPrice), w - padRight + 5, snapY + 3);
+        }
+
+        // Date/time pill on X axis
+        if (hoveredBar && hoveredBar.label) {
+          ctx.font = '10px Consolas, monospace';
+          const tw = ctx.measureText(hoveredBar.label).width + 10;
+          const bx = Math.max(padLeft, Math.min(w - padRight - tw, snapX - tw / 2));
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(bx, volBottom + 2, tw, 16);
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.fillText(hoveredBar.label, bx + tw / 2, volBottom + 13);
+        }
+        ctx.restore();
+      }
+
+      if (hitMarker) this._showNewsTooltip(hitMarker);
+      else this._hideNewsTooltip();
+
+      if (this.callbacks.onHoverBar) {
+        const displayBar = hoveredBar || lastBar;
+        const displayIdx = hoveredBar ? bars.indexOf(hoveredBar) : bars.length - 1;
+        this.callbacks.onHoverBar(
+          displayBar,
+          ma5All && displayIdx >= 0 ? ma5All[displayIdx] : hoveredMA5,
+          ma20All && displayIdx >= 0 ? ma20All[displayIdx] : hoveredMA20
+        );
+      }
+
+      ctx.restore();
+    }
+  }
+
+  TerminalChart.fmtPrice = fmtPrice;
+  TerminalChart.fmtVol = fmtVol;
+  SIM.TerminalChart = TerminalChart;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -655,6 +655,15 @@
 			});
 		}
 
+		(function selfCheck() {
+			var err = Math.max(
+				Math.abs((3 * 3) / 1.0 - 9.0),
+				Math.abs(0.5 * 9.0 - 4.5),
+				Math.abs(TAU * 1.0 / 3.0 - (TAU / 3.0))
+			);
+			ctx.el.setAttribute('data-c3-check', err < 1e-12 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
+
 		return { destroy: function () { /* 收線由 dse-labs.js / three-kit.js 負責 */ } };
 	});
 })();

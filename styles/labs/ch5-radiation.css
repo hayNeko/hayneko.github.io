@@ -1,0 +1,203 @@
+/* ============================================================================
+   ch5-radiation.css — 輻射性質、半衰期、盧瑟福散射與核素圖 (前綴 ra-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+/* 次要分段控制項：在窄螢幕仍保持緊湊且可點按 */
+.ra-seg-compact .dl-btn {
+	padding: 6px 10px;
+	font-size: 11px;
+	letter-spacing: 0.06em;
+}
+
+.ra-btn-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.ra-btn-row .dl-btn {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ra-btn-accent {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.ra-btn-accent.is-on,
+.ra-btn-accent[aria-pressed="true"] {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--paper-0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.ra-btn-accent:hover:not(:disabled):not([aria-disabled="true"]) {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--paper-0);
+	}
+}
+
+.ra-badge {
+	align-self: flex-start;
+}
+
+/* ----------------------------------------------------- 01 輻射性質：音效按鈕 */
+
+.ra-audio-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ra-audio-hint {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+}
+
+.ra-unit-seg {
+	display: flex;
+	gap: 4px;
+}
+
+.ra-unit-seg .dl-btn {
+	min-height: 28px;
+	padding: 4px 9px;
+	font-size: 10.5px;
+	letter-spacing: 0.04em;
+}
+
+/* ----------------------------------------------------- 02 半衰期：碳-14 區 */
+
+.ra-c14-box {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 9px 10px;
+	border: 1px solid var(--line);
+	background: var(--paper-1);
+}
+
+.ra-c14-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ra-c14-title {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.1em;
+	color: var(--fg-dim);
+}
+
+.ra-c14-age {
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--accent);
+}
+
+/* -------------------------------------------------- 03 盧瑟福：散射角直方圖 */
+
+.ra-rf-histwrap {
+	position: relative;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--line);
+	overflow: hidden;
+}
+
+.ra-rf-histhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 4px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	color: var(--fg-faint);
+}
+
+/* 覆寫 .dl-lab--3d canvas 的深底與 16/10 比例，讓 2D 直方圖維持紙色主題 */
+.dl-lab--3d canvas.ra-rf-hist {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 16 / 6;
+	max-height: 210px;
+	background: var(--paper-0);
+	touch-action: manipulation;
+}
+
+/* -------------------------------------------------- 04 核素圖：預置與系列 */
+
+.ra-preset-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 5px;
+}
+
+.ra-preset-grid .dl-btn {
+	min-height: 30px;
+	padding: 5px 4px;
+	font-size: 10.5px;
+	letter-spacing: 0.02em;
+}
+
+.ra-decay-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 5px;
+}
+
+.ra-decay-grid .dl-btn {
+	padding: 6px 8px;
+	font-size: 11px;
+	letter-spacing: 0.04em;
+}
+
+.ra-series-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 8px;
+	border: 1px solid var(--line-faint);
+	background: var(--paper-1);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg-dim);
+}
+
+.ra-conserve {
+	color: var(--accent);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- 360px 適配 */
+
+@media (max-width: 420px) {
+	.ra-preset-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.ra-audio-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.dl-lab--3d canvas.ra-rf-hist {
+		aspect-ratio: 16 / 8;
+	}
+}

@@ -63,6 +63,21 @@
 		var L = { d2x: 0, cy: 0, hr: 24 };
 		var lastT = 0;
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		var noteText = '兩片正交（θ = 90°）全暗，θ = 90° 與 270° 時 I 恰為 0；' +
 			'若光源本來就未偏振，第一片後只剩 I₀/2。本主題在必修只要求定性理解，' +
 			'定量式屬延伸。θ 與 θ+180° 給同一個亮度（偏振片只認軸的方向）。' +
@@ -120,24 +135,24 @@
 		roEl.appendChild(rI.row);
 		roEl.appendChild(rPct.row);
 
-		/* 外殼已在 mount 下面印了 I = I₀cos²θ，這裡多給半角式，順便說明為什麼
-		   θ 與 θ+180° 一樣亮 */
-		var formula = el('p', 'wo-formula',
-			'\\( I = I_0\\cos^2\\theta \\)　\\( I = \\tfrac{1}{2}I_0\\,(1 + \\cos 2\\theta) \\)');
-		var live = el('p', 'wo-live', '');
+		/* 外殼已在 mount 下面印了 I = I₀cos²θ，這裡給半角式與即時代入算式 */
+		var texBox = el('div', 'wo-formula dl-live');
+		var formula = el('div', 'dl-live__tex', '');
+		var live = el('div', 'dl-live__tex', '');
+		texBox.appendChild(formula);
+		texBox.appendChild(live);
 		var note = el('p', 'dl-note', noteText);
 
 		panel.appendChild(gAngle);
 		panel.appendChild(gView);
 		panel.appendChild(roEl);
-		panel.appendChild(formula);
-		panel.appendChild(live);
+		panel.appendChild(texBox);
 		panel.appendChild(note);
 
 		grid.appendChild(stage);
 		grid.appendChild(panel);
 		mount.appendChild(grid);
-		ctx.tex(formula);
+		liveTex(formula, 'I = I_0\\cos^2\\theta = \\tfrac{1}{2}I_0\\,(1 + \\cos 2\\theta)', false);
 
 		var view = ctx.setupCanvas(canvas, { aspect: '16 / 10' });
 
@@ -157,13 +172,15 @@
 		}
 
 		function syncDom() {
-			var I = ratio();
+			var c = Math.cos(st.theta * Math.PI / 180);
+			var I = c * c;
 			set(rTheta.v, st.theta + '°');
 			set(rAcute.v, fx(acute(), 0) + '°');
 			set(rI.v, fx(I, 3));
 			set(rPct.v, fx(I * 100, 1) + '%');
 			set(fTheta.out, st.theta + '°');
-			set(live, 'I/I₀ = cos²' + st.theta + '° = ' + fx(I, 3));
+			liveTex(live,
+				'\\dfrac{I}{I_0} = \\cos^2(' + st.theta + '^\\circ) = (' + fx(c, 3) + ')^2 = ' + fx(I, 3), false);
 			if (Number(fTheta.input.value) !== st.theta) fTheta.input.value = String(st.theta);
 			for (var k = 0; k < presetBtns.length; k++) {
 				var on = presets[k] === st.theta;
@@ -220,7 +237,7 @@
 				DD.arrow(g, cx + ux, cyy + uy, cx - ux, cyy - uy, { color: C.inkDim, width: 1, head: 4 });
 			}
 			DD.label(g, '未偏振', (x0 + x1) / 2, cy - ry - 8,
-				{ mono: true, size: 10, color: C.inkFaint, align: 'center' });
+				{ mono: true, size: 10, color: C.inkDim, align: 'center' });
 
 			/* 3. 偏振片 1：固定在垂直方向 */
 			g.save();
@@ -236,7 +253,7 @@
 			DD.arrow(g, d1x, cy + ax1, d1x, cy - ax1, { color: C.ink, width: 1, head: 5 });
 			DD.arrow(g, d1x, cy - ax1, d1x, cy + ax1, { color: C.ink, width: 1, head: 5 });
 			DD.label(g, '偏振片 1', d1x, cy + ry + 12,
-				{ mono: true, size: 10, color: C.inkFaint, align: 'center' });
+				{ mono: true, size: 10, color: C.inkDim, align: 'center' });
 
 			/* 4. 兩片之間：只剩一個偏振方向 */
 			var xm1 = (d1x + d2x) / 2;
@@ -268,9 +285,9 @@
 			g.setLineDash([]);
 			for (var k = 0; k < 12; k++) {
 				var ta = k * Math.PI / 6;
-				var tx = d2x + Math.sin(ta), ty = cy - Math.cos(ta);
-				DD.line(g, d2x + tx * (hr - 3), cy - Math.cos(ta) * (hr - 3),
-					d2x + tx * (hr + 3), cy - Math.cos(ta) * (hr + 3), { color: C.line });
+				var stx = Math.sin(ta), cty = Math.cos(ta);
+				DD.line(g, d2x + stx * (hr - 3), cy - cty * (hr - 3),
+					d2x + stx * (hr + 3), cy - cty * (hr + 3), { color: C.line });
 			}
 			var axisLen = ry * 0.62;
 			DD.arrow(g, d2x - sth * axisLen, cy + cth * axisLen,
@@ -279,7 +296,7 @@
 				d2x - sth * axisLen, cy + cth * axisLen, { color: C.ink, width: 1, head: 5 });
 			DD.handle(g, d2x + sth * hr, cy - cth * hr, { size: 9, color: C.accent, fill: C.paper0 });
 			DD.label(g, '偏振片 2', d2x, cy + ry + 12,
-				{ mono: true, size: 10, color: C.inkFaint, align: 'center' });
+				{ mono: true, size: 10, color: C.inkDim, align: 'center' });
 
 			/* 6. 第二片之後：帶正負號的分量（cosθ < 0 是反相，不是沒有光） */
 			var xm2 = d2x + (barX - d2x) * 0.45;
@@ -294,7 +311,7 @@
 				if (reach > 11) {
 					/* 標籤放在箭頭中點上方：放在箭頭旁邊會撞到第二片的旋轉手柄 */
 					DD.label(g, 'E cosθ', ctx.clamp((xm2 + tipX) / 2, 30, barX - 26),
-						Math.min(tipY, cy) - 13,
+						Math.max(12, Math.min(tipY, cy) - 13),
 						{ mono: true, size: 10, color: C.accent, align: 'center' });
 				}
 			} else {
@@ -313,7 +330,7 @@
 			g.restore();
 			DD.frame(g, barX, bt, barW, barH, { color: C.ink });
 			DD.label(g, '探測器', barX + barW / 2, bt + barH + 10,
-				{ mono: true, size: 10, color: C.inkFaint, align: 'center' });
+				{ mono: true, size: 10, color: C.inkDim, align: 'center' });
 
 			/* 8. I/I₀–θ 曲線：一條 cos²，游標跟著 θ 走 */
 			if (st.graph) {
@@ -414,6 +431,20 @@
 			btnGraph.setAttribute('aria-pressed', st.graph ? 'true' : 'false');
 			render();
 		});
+
+		/* 物理驗算：Malus 定律特殊角（0°/45°/60°/90°/180°/270°）、半角恆等與 180° 週期性 */
+		(function selfCheck() {
+			var err = 0;
+			var tests = [[0, 1], [45, 0.5], [60, 0.25], [90, 0], [180, 1], [270, 0]];
+			for (var t = 0; t < tests.length; t++) {
+				var c = Math.cos(tests[t][0] * Math.PI / 180);
+				err = Math.max(err, Math.abs(c * c - tests[t][1]));
+			}
+			var r37 = 37 * Math.PI / 180;
+			err = Math.max(err, Math.abs(Math.pow(Math.cos(r37), 2) - 0.5 * (1 + Math.cos(2 * r37))));
+			err = Math.max(err, Math.abs(Math.pow(Math.cos(r37), 2) - Math.pow(Math.cos(r37 + Math.PI), 2)));
+			mount.setAttribute('data-po-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(render);
 		render();

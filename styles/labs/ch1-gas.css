@@ -1,0 +1,75 @@
+/* ============================================================================
+   ch1-gas.css — 蒸發、氣體定律與分子運動論 (前綴 gs-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+.gs-out { white-space: nowrap; }
+
+.gs-wide { grid-column: 1 / -1; }
+
+.gs-field--off { display: none; }
+
+.gs-field--locked { opacity: 0.52; }
+
+.gs-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.gs-legend {
+	margin: 6px 0 0;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	line-height: 1.5;
+	letter-spacing: 0.03em;
+	color: var(--fg-faint);
+}
+
+/* 3D 分子運動論下方附掛的 2D 馬克士威速率分佈直方圖 */
+.gs-mb-wrap {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--line-faint);
+}
+
+.gs-mb-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 4px;
+}
+
+.gs-mb-title {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.14em;
+	color: var(--fg-faint);
+}
+
+/* 覆蓋 dse-labs.css 中 .dl-lab--3d canvas 的深色背景與 16/10 比例 */
+.dl-lab--3d canvas.gs-mb-canvas {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 16 / 6;
+	min-height: 120px;
+	max-height: 190px;
+	background: var(--paper-0);
+	touch-action: manipulation;
+}
+
+/* 窄螢幕下仍維持公式與按鈕不撐破版面 */
+@media (max-width: 420px) {
+	.gs-mb-head {
+		flex-wrap: wrap;
+	}
+	.dl-lab--3d canvas.gs-mb-canvas {
+		aspect-ratio: 16 / 8;
+		min-height: 130px;
+	}
+}

@@ -1,0 +1,201 @@
+/* ============================================================================
+   ch5-nuclear.css — 核裂變、結合能與輻射防護 (前綴 nu-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+.nu-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.nu-badge {
+	display: inline-flex;
+	align-items: center;
+	min-height: 22px;
+	padding: 2px 8px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.08em;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg);
+	background: var(--paper-1);
+	white-space: nowrap;
+}
+
+.nu-badge--sub {
+	color: #2c5e8a;
+	border-color: rgba(44, 94, 138, 0.45);
+	background: rgba(44, 94, 138, 0.08);
+}
+
+.nu-badge--crit {
+	color: #2b6f4b;
+	border-color: rgba(43, 111, 75, 0.5);
+	background: rgba(43, 111, 75, 0.1);
+}
+
+.nu-badge--super {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+[data-theme="dark"] .nu-badge--sub {
+	color: #7ab3e6;
+	border-color: rgba(122, 179, 230, 0.45);
+	background: rgba(122, 179, 230, 0.12);
+}
+
+[data-theme="dark"] .nu-badge--crit {
+	color: #6bc493;
+	border-color: rgba(107, 196, 147, 0.45);
+	background: rgba(107, 196, 147, 0.12);
+}
+
+.nu-field--off {
+	opacity: 0.48;
+}
+
+.nu-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--fg-faint);
+}
+
+.nu-legend__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.nu-swatch {
+	display: inline-block;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	flex: 0 0 auto;
+}
+
+.nu-swatch--u235 { background: #c07a24; }
+.nu-swatch--u238 { background: #6b7280; }
+.nu-swatch--rod {
+	border-radius: 1px;
+	background: #3a404a;
+}
+.nu-swatch--nf {
+	width: 7px;
+	height: 7px;
+	background: var(--accent);
+}
+.nu-swatch--nt {
+	width: 7px;
+	height: 7px;
+	background: #2c5e8a;
+}
+
+/* 核素自訂下拉選單 */
+.nu-select-row {
+	display: grid;
+	grid-template-columns: 76px minmax(0, 1fr);
+	align-items: center;
+	gap: 8px;
+}
+
+.nu-select-label {
+	font-size: 12px;
+	color: var(--fg-dim);
+}
+
+.nu-select {
+	width: 100%;
+	min-height: 32px;
+	padding: 4px 8px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--fg);
+	background: var(--paper-0);
+}
+
+/* D-T 聚變計算器卡片 */
+.nu-calc {
+	display: grid;
+	gap: 7px;
+	padding: 8px 9px;
+	border: 1px solid var(--line);
+	background: var(--paper-1);
+}
+
+.nu-calc__grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.nu-calc__stat {
+	display: grid;
+	gap: 1px;
+}
+
+.nu-calc__k {
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	letter-spacing: 0.08em;
+	color: var(--fg-faint);
+}
+
+.nu-calc__v {
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--accent);
+}
+
+/* 輻射防護三原則卡片 */
+.nu-principles {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.nu-principle {
+	display: grid;
+	gap: 2px;
+	padding: 6px 7px;
+	border: 1px solid var(--line);
+	background: var(--paper-1);
+	text-align: center;
+}
+
+.nu-principle__k {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.1em;
+	color: var(--accent);
+}
+
+.nu-principle__v {
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--fg-dim);
+}
+
+@media (max-width: 420px) {
+	.nu-principles {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 4px;
+	}
+	.nu-principle { padding: 5px 4px; }
+	.nu-principle__v { font-size: 10px; }
+	.nu-select-row { grid-template-columns: 64px minmax(0, 1fr); }
+}

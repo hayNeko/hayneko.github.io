@@ -6,71 +6,360 @@
 	<meta name="color-scheme" content="light dark">
 	<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2efe9">
 	<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15120d">
-	<title>DSE 物理虛擬實驗室 · II 力和運動 · III 波動 · Ichinose Labs</title>
+	<title>DSE 物理虛擬實驗室 · 五章全開 · Ichinose Labs</title>
 
 	<link rel="icon" href="../../../medias/pictures/miku.JPG" sizes="32x32">
 	<link rel="stylesheet" href="../../../styles/tokens.css">
 	<link rel="stylesheet" href="../../../styles/lab.css">
 	<link rel="stylesheet" href="../../../katex-0.16.11/dist/katex.min.css">
 	<link rel="stylesheet" href="../../../styles/labs/dse-labs.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch1-heat.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch1-gas.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-kinematics.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-forces.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-projectile-energy.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-power-momentum.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-circular3d.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch2-gravity3d.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch2-extra.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch3-basics.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch3-medium.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch3-ray.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch3-waveoptics.css">
 	<link rel="stylesheet" href="../../../styles/labs/ch3-sound.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch3-extra.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch4-static.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch4-circuit.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch4-em.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch5-radiation.css">
+	<link rel="stylesheet" href="../../../styles/labs/ch5-nuclear.css">
 </head>
 <body>
 <div class="lab-page">
 	<header class="lab-head">
 		<span class="lab-head__prompt">itnsmk</span><span>:</span><span class="lab-head__path">~/labs/dse-physics</span>
 		<span class="lab-head__spacer"></span>
-		<span class="lab-head__tag">labs · ch2–3</span>
+		<span class="lab-head__tag">labs · ch1–5</span>
 		<a class="lab-back" href="../../../index.html#/labs">← 返回實驗室</a>
 	</header>
 
 	<section class="dl-hero">
-		<p class="dl-hero__kicker">DSE PHYSICS · 選修/必修</p>
+		<p class="dl-hero__kicker">DSE PHYSICS · 必修全五章＋延伸</p>
 		<h1 class="dl-hero__title">DSE 物理虛擬實驗室</h1>
-		<p class="dl-hero__lede">第二、三章 · 30 個可拖動的實驗，含 5 個 3D，加上兩整頁公式表。</p>
+		<p class="dl-hero__lede">第一至五章全部開放 · 65 個可互動的實驗，含 8 個 3D 場景，全五章均配備即時參數公式與課外延伸。</p>
 		<p class="dl-hero__meta">
-			<span class="dl-chip">30 個實驗</span>
-			<span class="dl-chip">45 條關係式</span>
-			<span class="dl-chip">13 個分組</span>
-			<span class="dl-chip">Ⅱ·Ⅲ 已開放</span>
+			<span class="dl-chip">65 個實驗</span>
+			<span class="dl-chip">28 組公式表</span>
+			<span class="dl-chip">8 個 3D</span>
+			<span class="dl-chip">Ⅰ–Ⅴ 全開</span>
 		</p>
 	</section>
 
 	<nav class="dl-chapbar" aria-label="章節">
 		<div class="dl-chapbar__inner">
-			<span class="dl-chap is-locked" aria-disabled="true">
-				<span class="dl-chap__n">I</span><span>熱和氣體</span><span class="dl-chap__lock">未開放</span>
-			</span>
+			<a class="dl-chap" href="#ch1" data-chap="ch1">
+				<span class="dl-chap__n">I</span><span>熱和氣體</span>
+			</a>
 			<a class="dl-chap" href="#ch2" data-chap="ch2">
 				<span class="dl-chap__n">II</span><span>力和運動</span>
 			</a>
 			<a class="dl-chap" href="#ch3" data-chap="ch3">
 				<span class="dl-chap__n">III</span><span>波動</span>
 			</a>
-			<span class="dl-chap is-locked" aria-disabled="true">
-				<span class="dl-chap__n">IV</span><span>電和磁</span><span class="dl-chap__lock">未開放</span>
-			</span>
-			<span class="dl-chap is-locked" aria-disabled="true">
-				<span class="dl-chap__n">V</span><span>放射現象和核能</span><span class="dl-chap__lock">未開放</span>
-			</span>
+			<a class="dl-chap" href="#ch4" data-chap="ch4">
+				<span class="dl-chap__n">IV</span><span>電和磁</span>
+			</a>
+			<a class="dl-chap" href="#ch5" data-chap="ch5">
+				<span class="dl-chap__n">V</span><span>放射現象和核能</span>
+			</a>
 		</div>
 	</nav>
+
+	<section id="ch1" class="dl-chapter">
+		<header class="dl-chapter__head">
+			<p class="dl-chapter__kicker">CHAPTER I · 熱和氣體</p>
+			<h2 class="dl-chapter__title">I. 熱和氣體</h2>
+			<p class="dl-chapter__lede">從比熱容量到分子運動論：8 個實驗，含 1 個可拖動視角的 3D 分子箱；每格都有代入目前數值的即時公式。</p>
+		</header>
+
+		<div class="dl-chapter__nav">
+			<nav class="dl-subnav" aria-label="第一章實驗索引">
+				<a href="#lab-heat-capacity"><span class="dl-subnav__n">01</span>比熱容量</a>
+				<a href="#lab-mixing"><span class="dl-subnav__n">02</span>熱平衡混合</a>
+				<a href="#lab-heat-transfer"><span class="dl-subnav__n">03</span>熱轉移</a>
+				<a href="#lab-phase-change"><span class="dl-subnav__n">04</span>物態變化</a>
+				<a href="#lab-evaporation"><span class="dl-subnav__n">05</span>蒸發</a>
+				<a href="#lab-gas-laws"><span class="dl-subnav__n">06</span>氣體定律</a>
+				<a href="#lab-kinetic-3d"><span class="dl-subnav__n">07</span>分子運動論</a>
+				<a href="#lab-brownian"><span class="dl-subnav__n">08</span>布朗運動</a>
+				<a href="#ch1-formula"><span class="dl-subnav__n">§</span>公式表</a>
+			</nav>
+		</div>
+
+		<section class="dl-section" id="ch1-formula">
+			<header class="dl-section__head">
+				<span class="dl-section__no">I · FORMULAE</span>
+				<h2 class="dl-section__title">I · 公式表</h2>
+				<p class="dl-section__lede">照課題分組；右邊一欄標出最常見的失分位置。</p>
+			</header>
+
+			<div class="dl-formulas">
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">01</span>熱量與能量轉移</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( Q = mc\Delta T \) 或 \( Q = C\Delta T \)</td>
+								<td class="dl-ftable__sym" data-k="符號">m 質量、c 比熱容量、C = mc 熱容量、ΔT 溫差</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">物態不變；ΔT 是溫差，不是末溫</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( Q = ml \)</td>
+								<td class="dl-ftable__sym" data-k="符號">l 比潛熱（熔化 l_f 或汽化 l_v）</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">m 是實際發生相變的質量；相變期間溫度不變</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( Q_{\text{lost}} = Q_{\text{gained}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">熱平衡方程</td>
+								<td class="dl-ftable__note" data-k="注意">無淨熱散失；須計入量熱器的熱容量 C</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( Pt = mc\Delta T \)</td>
+								<td class="dl-ftable__sym" data-k="符號">P 電功率 (W)、t 時間 (s)</td>
+								<td class="dl-ftable__note" data-k="注意">假設電能全部轉為內能，無熱損失</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">02</span>理想氣體</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( pV = nRT \)</td>
+								<td class="dl-ftable__sym" data-k="符號">p 絕對壓強 (Pa)、V 體積 (m³)、R = 8.31 J mol⁻¹ K⁻¹</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">T 必須用開爾文 (K)；p 用絕對壓強</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \dfrac{p_1V_1}{T_1} = \dfrac{p_2V_2}{T_2} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">同一份理想氣體的兩個狀態</td>
+								<td class="dl-ftable__note" data-k="注意">氣體物質的量 n 不變；T 必須用 K</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( N = nN_A \)</td>
+								<td class="dl-ftable__sym" data-k="符號">N 分子數、N_A = 6.02×10²³ mol⁻¹</td>
+								<td class="dl-ftable__note" data-k="注意">n = m_total / M（M 為摩爾質量）</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">03</span>氣體動力學理論</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( pV = \tfrac{1}{3}Nm\overline{c^2} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">m 單個分子質量 (kg)、⟨c²⟩ 速率平方平均值</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">m 是單個分子質量，不是總質量</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( c_{\text{rms}} = \sqrt{\overline{c^2}} = \sqrt{\dfrac{3RT}{M}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">方均根速率；M 為摩爾質量 (kg mol⁻¹)</td>
+								<td class="dl-ftable__note" data-k="注意">M 必須換算為 kg mol⁻¹</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \overline{E_k} = \dfrac{3RT}{2N_A} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">每個分子的平均平動動能</td>
+								<td class="dl-ftable__note" data-k="注意">同溫下不同氣體的平均分子動能相同</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">04</span>延伸（非必修核心）</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \dfrac{Q}{t} = \dfrac{kA\Delta T}{d} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">傅立葉熱傳導定律；k 熱導率</td>
+								<td class="dl-ftable__note" data-k="注意">銅遠大於玻璃與木材</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( P = e\sigma AT^4 \)</td>
+								<td class="dl-ftable__sym" data-k="符號">斯特藩–玻爾茲曼定律；e 發射率</td>
+								<td class="dl-ftable__note" data-k="注意">T 用 K；黑啞面 e 接近 1</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \langle x^2 \rangle \propto t \)</td>
+								<td class="dl-ftable__sym" data-k="符號">布朗運動均方位移</td>
+								<td class="dl-ftable__note" data-k="注意">溫度越高、微粒越小，擴散越快</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<p class="dl-fnote">四組十三條，必修部分出自 HKEAA《數據、公式和關係式》；標「延伸」者作概念深化與課外補充。</p>
+		</section>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">I.a</span>溫度、熱和內能</h3>
+
+			<section class="dl-lab" id="lab-heat-capacity" data-lab="heat-capacity">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">01</span>
+					<h3 class="dl-lab__title">比熱容量與電熱器</h3>
+					<span class="dl-lab__tag">I.a</span>
+				</header>
+				<p class="dl-lab__desc">浸入式電熱器加熱燒杯中的物質，即時繪製 T–t 圖；比較水、油、鋁、銅的升溫斜率，並打開熱損失觀察偏離。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( Pt = mc\Delta T \)、\( \dfrac{\Delta T}{t} = \dfrac{P}{mc} \)</div>
+				<ul class="dl-lab__notes">
+					<li>水的比熱容量高達 4200 J kg⁻¹ K⁻¹，升溫最慢</li>
+					<li>有熱損失時 T–t 曲線會向下彎曲，量得的表觀 c 偏大</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-mixing" data-lab="mixing">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">02</span>
+					<h3 class="dl-lab__title">熱平衡混合</h3>
+					<span class="dl-lab__tag">I.a</span>
+				</header>
+				<p class="dl-lab__desc">將兩份不同溫度的液體倒入量熱器，觀察溫度曲線收斂到同一個平衡溫度 \( T_f \)，並以粒子運動快慢對照內能。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( m_1c_1(T_1 - T_f) = m_2c_2(T_f - T_2) + C(T_f - T_2) \)</div>
+				<ul class="dl-lab__notes">
+					<li>溫度差驅動熱量由高溫傳向低溫，直到達到熱平衡</li>
+					<li>不可忽略量熱器本身的熱容量 C</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">I.b</span>熱轉移過程</h3>
+
+			<section class="dl-lab" id="lab-heat-transfer" data-lab="heat-transfer">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">03</span>
+					<h3 class="dl-lab__title">傳導、對流與輻射</h3>
+					<span class="dl-lab__tag">I.b</span>
+				</header>
+				<p class="dl-lab__desc">三個分頁對照三種熱轉移：晶格振動傳導、流體環流對流，以及萊斯利立方體與真空瓶的輻射分析。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \dfrac{Q}{t} = \dfrac{kA\Delta T}{d} \)、\( P = e\sigma AT^4 \)（延伸）</div>
+				<ul class="dl-lab__notes">
+					<li>傳導與對流需要介質；輻射可在真空中進行</li>
+					<li>黑啞面既是最佳輻射體，也是最佳吸收體</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">I.c</span>物態的改變</h3>
+
+			<section class="dl-lab" id="lab-phase-change" data-lab="phase-change">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">04</span>
+					<h3 class="dl-lab__title">冰的加熱曲線與潛熱</h3>
+					<span class="dl-lab__tag">I.c</span>
+				</header>
+				<p class="dl-lab__desc">−20 °C 的冰以恆定功率加熱至水蒸氣：觀察兩段水平平台，對照固體晶格、液體與氣體的分子排布。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( Q = mc\Delta T \)、\( Q = ml_f \)、\( Q = ml_v \)</div>
+				<ul class="dl-lab__notes">
+					<li>相變平台期間溫度不變，輸入能量用於克服分子間作用力</li>
+					<li>水的汽化比潛熱（2.26 MJ kg⁻¹）遠大於熔化比潛熱</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-evaporation" data-lab="evaporation">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">05</span>
+					<h3 class="dl-lab__title">蒸發的分子觀點</h3>
+					<span class="dl-lab__tag">I.c</span>
+				</header>
+				<p class="dl-lab__desc">觀察液體表面分子速率分佈：高速尾部分子逃離液面後，留下的分子平均動能下降，形成蒸發致冷。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \overline{E_k} \propto T \)</div>
+				<ul class="dl-lab__notes">
+					<li>蒸發在任何溫度、只於液面發生；沸騰於固定沸點、在液體內部發生</li>
+					<li>升溫、加大表面積、吹風與降低濕度都會加快蒸發</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">I.d</span>氣體</h3>
+
+			<section class="dl-lab" id="lab-gas-laws" data-lab="gas-laws">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">06</span>
+					<h3 class="dl-lab__title">三大氣體定律</h3>
+					<span class="dl-lab__tag">I.d</span>
+				</header>
+				<p class="dl-lab__desc">拖動活塞或溫度滑桿：切換波義耳、查理、壓強定律，看粒子碰撞頻率如何決定壓強，並外推至絕對零度 −273 °C。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \dfrac{p_1V_1}{T_1} = \dfrac{p_2V_2}{T_2} \)、\( pV = nRT \)</div>
+				<ul class="dl-lab__notes">
+					<li>代入氣體定律時溫度必須換算為開爾文 (K)</li>
+					<li>p–V 為雙曲線，改畫 p–1/V 則成過原點直線</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab dl-lab--3d" id="lab-kinetic-3d" data-lab="kinetic-3d">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">07</span>
+					<h3 class="dl-lab__title">分子運動論（3D）</h3>
+					<span class="dl-lab__tag">I.d</span>
+					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
+				</header>
+				<p class="dl-lab__desc">可拖動視角的 3D 氣體箱：統計分子撞牆傳遞的動量得出壓強，與動力學理論公式及馬克士威速率分佈對照。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( pV = \tfrac{1}{3}Nm\overline{c^2} \)、\( c_{\text{rms}} = \sqrt{\dfrac{3RT}{M}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>同溫下較輕的氣體分子（如 He）方均根速率較大</li>
+					<li>壓強來自大量分子對器壁的持續彈性碰撞</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-brownian" data-lab="brownian">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">08</span>
+					<h3 class="dl-lab__title">布朗運動</h3>
+					<span class="dl-lab__tag dl-lab__tag--ext">I.d · 延伸</span>
+				</header>
+				<p class="dl-lab__desc">一顆較大的煙粒受到大量小分子不均勻撞擊而作隨機折線運動；切換顯示小分子，並觀察均方位移隨時間增長。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \langle x^2 \rangle \propto t \)</div>
+				<ul class="dl-lab__notes">
+					<li>布朗運動是分子持續無規則熱運動的間接證據</li>
+					<li>溫度越高、微粒越小，隨機運動越劇烈</li>
+				</ul>
+			</section>
+		</div>
+	</section>
 
 	<section id="ch2" class="dl-chapter">
 		<header class="dl-chapter__head">
 			<p class="dl-chapter__kicker">CHAPTER II · 力和運動</p>
 			<h2 class="dl-chapter__title">II. 力和運動</h2>
-			<p class="dl-chapter__lede">從運動圖像到衛星軌道：18 個實驗，其中 5 個是可以拖動視角的 3D 場景；每一格都對應公式表裡的一組。</p>
+			<p class="dl-chapter__lede">從運動圖像到衛星軌道：22 個實驗，其中 5 個是可以拖動視角的 3D 場景；涵蓋終端速度、滑輪連接體、簡諧運動與逃逸速度。</p>
 		</header>
 
 		<div class="dl-chapter__nav">
@@ -81,18 +370,22 @@
 				<a href="#lab-elevator-scale"><span class="dl-subnav__n">04</span>電梯視重</a>
 				<a href="#lab-seesaw"><span class="dl-subnav__n">05</span>蹺蹺板</a>
 				<a href="#lab-balance-arms"><span class="dl-subnav__n">06</span>天平槓桿</a>
-				<a href="#lab-projectile-split"><span class="dl-subnav__n">07</span>拋體分解</a>
-				<a href="#lab-projectile-apps"><span class="dl-subnav__n">08</span>拋體應用</a>
-				<a href="#lab-energy-coaster"><span class="dl-subnav__n">09</span>過山車</a>
-				<a href="#lab-braking"><span class="dl-subnav__n">10</span>煞車距離</a>
-				<a href="#lab-power"><span class="dl-subnav__n">11</span>功率</a>
-				<a href="#lab-collision"><span class="dl-subnav__n">12</span>碰撞</a>
-				<a href="#lab-airbag"><span class="dl-subnav__n">13</span>氣囊</a>
-				<a href="#lab-circular-3d"><span class="dl-subnav__n">14</span>圓周運動</a>
-				<a href="#lab-loop-3d"><span class="dl-subnav__n">15</span>圓環</a>
-				<a href="#lab-washer-3d"><span class="dl-subnav__n">16</span>脫水</a>
-				<a href="#lab-orbit-3d"><span class="dl-subnav__n">17</span>衛星軌道</a>
-				<a href="#lab-planets-3d"><span class="dl-subnav__n">18</span>行星重力</a>
+				<a href="#lab-terminal-velocity"><span class="dl-subnav__n">07</span>終端速度</a>
+				<a href="#lab-pulley-system"><span class="dl-subnav__n">08</span>滑輪系統</a>
+				<a href="#lab-projectile-split"><span class="dl-subnav__n">09</span>拋體分解</a>
+				<a href="#lab-projectile-apps"><span class="dl-subnav__n">10</span>拋體應用</a>
+				<a href="#lab-energy-coaster"><span class="dl-subnav__n">11</span>過山車</a>
+				<a href="#lab-braking"><span class="dl-subnav__n">12</span>煞車距離</a>
+				<a href="#lab-power"><span class="dl-subnav__n">13</span>功率</a>
+				<a href="#lab-spring-shm"><span class="dl-subnav__n">14</span>彈簧簡諧</a>
+				<a href="#lab-collision"><span class="dl-subnav__n">15</span>碰撞</a>
+				<a href="#lab-airbag"><span class="dl-subnav__n">16</span>氣囊</a>
+				<a href="#lab-circular-3d"><span class="dl-subnav__n">17</span>圓周運動</a>
+				<a href="#lab-loop-3d"><span class="dl-subnav__n">18</span>圓環</a>
+				<a href="#lab-washer-3d"><span class="dl-subnav__n">19</span>脫水</a>
+				<a href="#lab-orbit-3d"><span class="dl-subnav__n">20</span>衛星軌道</a>
+				<a href="#lab-planets-3d"><span class="dl-subnav__n">21</span>行星重力</a>
+				<a href="#lab-kepler-escape"><span class="dl-subnav__n">22</span>橢圓逃逸</a>
 				<a href="#ch2-formula"><span class="dl-subnav__n">§</span>公式表</a>
 			</nav>
 		</div>
@@ -321,9 +614,40 @@
 						</tbody>
 					</table>
 				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">08</span>延伸（非必修核心）</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( F = kx \)、\( E_{pe} = \tfrac{1}{2}kx^2 \)</td>
+								<td class="dl-ftable__sym" data-k="符號">胡克定律與彈性勢能；k 彈簧常數</td>
+								<td class="dl-ftable__note" data-k="注意">彈性限度內適用；F–x 圖面積為彈性勢能</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( T = 2\pi\sqrt{\tfrac{m}{k}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">彈簧振子簡諧運動週期</td>
+								<td class="dl-ftable__note" data-k="注意">週期與振幅無關</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( v_T = \sqrt{\tfrac{mg}{k_d}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">空氣阻力 \( F_d = k_d v^2 \) 下的終端速度</td>
+								<td class="dl-ftable__note" data-k="注意">達終端速度時合力為零、加速度為零</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( v_{\text{esc}} = \sqrt{\tfrac{2GM}{R}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">逃逸速度（地球約 11.2 km s⁻¹）</td>
+								<td class="dl-ftable__note" data-k="注意">為近地圓軌道速度的 √2 倍</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 			</div>
 
-			<p class="dl-fnote">七組二十八條，全部出自 HKEAA《數據、公式和關係式》；g 取 9.81 m s⁻²。第二章的 3D 實驗以拖動視角為主，數值仍是教學示意。</p>
+			<p class="dl-fnote">八組三十二條，必修部分全部出自 HKEAA《數據、公式和關係式》；g 取 9.81 m s⁻²；標「延伸」者作課外深化。</p>
 		</section>
 
 		<div class="dl-subsec">
@@ -422,6 +746,36 @@
 					<li>力臂比決定機械優勢</li>
 				</ul>
 			</section>
+
+			<section class="dl-lab" id="lab-terminal-velocity" data-lab="terminal-velocity">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">07</span>
+					<h3 class="dl-lab__title">自由落體與終端速度</h3>
+					<span class="dl-lab__tag">II.b</span>
+				</header>
+				<p class="dl-lab__desc">跳傘員受恆定重力與隨速率上升的空氣阻力：觀察 v–t 圖漸近終端速度，一鍵開傘看減速再達新平衡。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( F_{net} = mg - F_d = ma \)、\( v_T = \sqrt{\tfrac{mg}{k_d}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>達終端速度時空氣阻力等於重力，加速度為零</li>
+					<li>開傘瞬間阻力遠大於重力，合力向上令速度急降</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-pulley-system" data-lab="pulley-system">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">08</span>
+					<h3 class="dl-lab__title">滑輪與連接體系統</h3>
+					<span class="dl-lab__tag">II.b</span>
+				</header>
+				<p class="dl-lab__desc">切換阿特伍德機與桌面滑輪：同時呈現兩物體隔離體圖，驗證輕繩張力 T 與整體加速度 a。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( a = \dfrac{(m_2 - m_1)g}{m_1 + m_2} \)、\( T = \dfrac{2m_1 m_2 g}{m_1 + m_2} \)</div>
+				<ul class="dl-lab__notes">
+					<li>同一條輕繩繞過無摩擦定滑輪，兩端張力大小相等</li>
+					<li>下降一側的張力必小於其重量，否則無法向下加速</li>
+				</ul>
+			</section>
 		</div>
 
 		<div class="dl-subsec">
@@ -429,7 +783,7 @@
 
 			<section class="dl-lab" id="lab-projectile-split" data-lab="projectile-split">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">07</span>
+					<span class="dl-lab__no">09</span>
 					<h3 class="dl-lab__title">拋體：兩個方向分開看</h3>
 					<span class="dl-lab__tag">II.c</span>
 				</header>
@@ -444,7 +798,7 @@
 
 			<section class="dl-lab" id="lab-projectile-apps" data-lab="projectile-apps">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">08</span>
+					<span class="dl-lab__no">10</span>
 					<h3 class="dl-lab__title">拋體應用：投籃、發球、水柱</h3>
 					<span class="dl-lab__tag">II.c</span>
 				</header>
@@ -463,7 +817,7 @@
 
 			<section class="dl-lab" id="lab-energy-coaster" data-lab="energy-coaster">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">09</span>
+					<span class="dl-lab__no">11</span>
 					<h3 class="dl-lab__title">過山車與滑梯的能量</h3>
 					<span class="dl-lab__tag">II.d</span>
 				</header>
@@ -478,7 +832,7 @@
 
 			<section class="dl-lab" id="lab-braking" data-lab="braking">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">10</span>
+					<span class="dl-lab__no">12</span>
 					<h3 class="dl-lab__title">煞車距離為何與 v² 成正比</h3>
 					<span class="dl-lab__tag">II.d</span>
 				</header>
@@ -493,7 +847,7 @@
 
 			<section class="dl-lab" id="lab-power" data-lab="power">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">11</span>
+					<span class="dl-lab__no">13</span>
 					<h3 class="dl-lab__title">功率：升降機與短跑</h3>
 					<span class="dl-lab__tag">II.d</span>
 				</header>
@@ -505,6 +859,21 @@
 					<li>效率令輸入功率更大</li>
 				</ul>
 			</section>
+
+			<section class="dl-lab" id="lab-spring-shm" data-lab="spring-shm">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">14</span>
+					<h3 class="dl-lab__title">彈性勢能與簡諧運動</h3>
+					<span class="dl-lab__tag dl-lab__tag--ext">II.d · 延伸</span>
+				</header>
+				<p class="dl-lab__desc">拖動彈簧振子拉伸並釋放：對照彈性勢能、動能轉換與 x–t、v–t 波形，驗證週期與振幅無關。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( F = -kx \)、\( E_{pe} = \tfrac{1}{2}kx^2 \)、\( T = 2\pi\sqrt{\tfrac{m}{k}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>平衡點速率與動能最大；兩端點回復力與彈性勢能最大</li>
+					<li>開啟阻尼時振幅指數衰減，力學能逐步轉為熱能</li>
+				</ul>
+			</section>
 		</div>
 
 		<div class="dl-subsec">
@@ -512,7 +881,7 @@
 
 			<section class="dl-lab" id="lab-collision" data-lab="collision">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">12</span>
+					<span class="dl-lab__no">15</span>
 					<h3 class="dl-lab__title">碰撞與反衝</h3>
 					<span class="dl-lab__tag">II.e</span>
 				</header>
@@ -527,7 +896,7 @@
 
 			<section class="dl-lab" id="lab-airbag" data-lab="airbag">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">13</span>
+					<span class="dl-lab__no">16</span>
 					<h3 class="dl-lab__title">氣囊：延長 Δt 減小 F</h3>
 					<span class="dl-lab__tag">II.e</span>
 				</header>
@@ -546,7 +915,7 @@
 
 			<section class="dl-lab dl-lab--3d" id="lab-circular-3d" data-lab="circular-3d">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">14</span>
+					<span class="dl-lab__no">17</span>
 					<h3 class="dl-lab__title">圓周運動（3D）</h3>
 					<span class="dl-lab__tag">II.f</span>
 					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
@@ -562,7 +931,7 @@
 
 			<section class="dl-lab dl-lab--3d" id="lab-loop-3d" data-lab="loop-3d">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">15</span>
+					<span class="dl-lab__no">18</span>
 					<h3 class="dl-lab__title">過山車圓環（3D）</h3>
 					<span class="dl-lab__tag">II.f</span>
 					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
@@ -578,7 +947,7 @@
 
 			<section class="dl-lab dl-lab--3d" id="lab-washer-3d" data-lab="washer-3d">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">16</span>
+					<span class="dl-lab__no">19</span>
 					<h3 class="dl-lab__title">洗衣機脫水（3D）</h3>
 					<span class="dl-lab__tag">II.f</span>
 					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
@@ -598,7 +967,7 @@
 
 			<section class="dl-lab dl-lab--3d" id="lab-orbit-3d" data-lab="orbit-3d">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">17</span>
+					<span class="dl-lab__no">20</span>
 					<h3 class="dl-lab__title">衛星軌道（3D）</h3>
 					<span class="dl-lab__tag">II.g</span>
 					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
@@ -614,7 +983,7 @@
 
 			<section class="dl-lab dl-lab--3d" id="lab-planets-3d" data-lab="planets-3d">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">18</span>
+					<span class="dl-lab__no">21</span>
 					<h3 class="dl-lab__title">行星與月球重力（3D）</h3>
 					<span class="dl-lab__tag">II.g</span>
 					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
@@ -627,25 +996,52 @@
 					<li>g 由天體質量與半徑決定</li>
 				</ul>
 			</section>
+
+			<section class="dl-lab" id="lab-kepler-escape" data-lab="kepler-escape">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">22</span>
+					<h3 class="dl-lab__title">橢圓軌道與逃逸速度</h3>
+					<span class="dl-lab__tag dl-lab__tag--ext">II.g · 延伸</span>
+				</header>
+				<p class="dl-lab__desc">調發射速率或離心率：看行星在等時間掃過等面積（開普勒第二定律），超逾逃逸速度時脫離引力束縛。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \dfrac{\Delta A}{\Delta t} = \text{常數} \)、\( v_{\text{esc}} = \sqrt{\dfrac{2GM}{R}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>近日點速率最快、遠日點最慢，角動量守恆</li>
+					<li>發射速率達 √2 倍圓軌道速率即進入拋物線逃逸軌道</li>
+				</ul>
+			</section>
 		</div>
 	</section>
 
 	<section id="ch3" class="dl-chapter">
-	<nav class="dl-subnav" aria-label="第三章實驗索引">
-		<a href="#lab-wave-basics"><span class="dl-subnav__n">01</span>行波</a>
-		<a href="#lab-transverse-longitudinal"><span class="dl-subnav__n">02</span>橫波／縱波</a>
-		<a href="#lab-standing-wave"><span class="dl-subnav__n">03</span>弦駐波</a>
-		<a href="#lab-ripple-refraction"><span class="dl-subnav__n">04</span>水波折射</a>
-		<a href="#lab-single-slit"><span class="dl-subnav__n">05</span>單縫</a>
-		<a href="#lab-refraction-tir"><span class="dl-subnav__n">06</span>折射全反射</a>
-		<a href="#lab-thin-lens"><span class="dl-subnav__n">07</span>薄透鏡</a>
-		<a href="#lab-young-double-slit"><span class="dl-subnav__n">08</span>雙縫</a>
-		<a href="#lab-grating"><span class="dl-subnav__n">09</span>光柵</a>
-		<a href="#lab-polarisation"><span class="dl-subnav__n">10</span>偏振</a>
-		<a href="#lab-echo-ranging"><span class="dl-subnav__n">11</span>回聲</a>
-		<a href="#lab-pipe-standing"><span class="dl-subnav__n">12</span>管中駐波</a>
-		<a href="#formula"><span class="dl-subnav__n">§</span>公式表</a>
-	</nav>
+		<header class="dl-chapter__head">
+			<p class="dl-chapter__kicker">CHAPTER III · 波動</p>
+			<h2 class="dl-chapter__title">III. 波動</h2>
+			<p class="dl-chapter__lede">從行波、水波槽干涉、電磁波譜到多普勒效應：16 個互動實驗，全面覆蓋波的本質、光學與聲學。</p>
+		</header>
+
+		<div class="dl-chapter__nav">
+			<nav class="dl-subnav" aria-label="第三章實驗索引">
+				<a href="#lab-wave-basics"><span class="dl-subnav__n">01</span>行波</a>
+				<a href="#lab-transverse-longitudinal"><span class="dl-subnav__n">02</span>橫波／縱波</a>
+				<a href="#lab-standing-wave"><span class="dl-subnav__n">03</span>弦駐波</a>
+				<a href="#lab-ripple-refraction"><span class="dl-subnav__n">04</span>水波折射</a>
+				<a href="#lab-single-slit"><span class="dl-subnav__n">05</span>單縫</a>
+				<a href="#lab-ripple-interference"><span class="dl-subnav__n">06</span>雙源干涉</a>
+				<a href="#lab-refraction-tir"><span class="dl-subnav__n">07</span>折射全反射</a>
+				<a href="#lab-thin-lens"><span class="dl-subnav__n">08</span>薄透鏡</a>
+				<a href="#lab-young-double-slit"><span class="dl-subnav__n">09</span>雙縫</a>
+				<a href="#lab-grating"><span class="dl-subnav__n">10</span>光柵</a>
+				<a href="#lab-em-spectrum-prism"><span class="dl-subnav__n">11</span>電磁波譜</a>
+				<a href="#lab-polarisation"><span class="dl-subnav__n">12</span>偏振</a>
+				<a href="#lab-echo-ranging"><span class="dl-subnav__n">13</span>回聲</a>
+				<a href="#lab-sound-cro-beats"><span class="dl-subnav__n">14</span>示波器拍頻</a>
+				<a href="#lab-pipe-standing"><span class="dl-subnav__n">15</span>管中駐波</a>
+				<a href="#lab-doppler-effect"><span class="dl-subnav__n">16</span>多普勒</a>
+				<a href="#formula"><span class="dl-subnav__n">§</span>公式表</a>
+			</nav>
+		</div>
 
 	<section class="dl-section" id="formula">
 		<header class="dl-section__head">
@@ -802,19 +1198,29 @@
 							<td class="dl-ftable__sym" data-k="符號">管中駐波共振</td>
 							<td class="dl-ftable__note" data-k="注意">閉管基頻為開管的一半</td>
 						</tr>
+						<tr>
+							<td class="dl-ftable__tex" data-k="關係式">\( f_{\text{beat}} = |f_1 - f_2| \)</td>
+							<td class="dl-ftable__sym" data-k="符號">拍頻（兩相近頻率聲波疊加）</td>
+							<td class="dl-ftable__note" data-k="注意">響度每秒起伏次數等於頻率差</td>
+						</tr>
+						<tr>
+							<td class="dl-ftable__tex" data-k="關係式">\( f' = f\dfrac{v}{v \mp v_s} \)</td>
+							<td class="dl-ftable__sym" data-k="符號">多普勒效應（波源靠近取負、遠離取正）</td>
+							<td class="dl-ftable__note" data-k="注意">v_s &gt; v 時形成馬赫錐音爆</td>
+						</tr>
 					</tbody>
 				</table>
 			</div>
 		</div>
 
-		<p class="dl-fnote">標「延伸」的兩條不在必修核心之內，只作旁證與加分。整表以 HKEAA《數據、公式和關係式》為底，數值按 2024 年版；薄透鏡一節的 v 是像距，不是速率。</p>
+		<p class="dl-fnote">標「延伸」的四條不在必修核心之內，只作旁證與加分。整表以 HKEAA《數據、公式和關係式》為底；薄透鏡一節的 v 是像距，不是速率。</p>
 	</section>
 
 	<section class="dl-section" id="ch3-labs">
 		<header class="dl-section__head">
 			<span class="dl-section__no">III · LABS</span>
 			<h2 class="dl-section__title">III. 波動 · 實驗</h2>
-			<p class="dl-section__lede">十二個實驗分三組：波的本質、光、聲音。每一格都可以直接拖動，讀數就在畫布旁邊。</p>
+			<p class="dl-section__lede">十六個實驗分三組：波的本質、光與電磁波、聲音。每一格都可直接互動，附即時參數公式。</p>
 		</header>
 
 		<div class="dl-subsec">
@@ -894,14 +1300,29 @@
 					<li>孔徑越小，繞射越明顯</li>
 				</ul>
 			</section>
+
+			<section class="dl-lab" id="lab-ripple-interference" data-lab="ripple-interference">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">06</span>
+					<h3 class="dl-lab__title">水波槽雙源干涉與波的疊加</h3>
+					<span class="dl-lab__tag">III.a</span>
+				</header>
+				<p class="dl-lab__desc">拖動探針量度兩同相或反相波源的程差 Δx，即時呈現相長／相消雙曲線；另一分頁演示兩脈衝疊加穿過。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \Delta x = |r_1 - r_2| = m\lambda \)（相長）、\( (m+\tfrac{1}{2})\lambda \)（相消）</div>
+				<ul class="dl-lab__notes">
+					<li>反相波源時相長與相消條件剛好對調</li>
+					<li>脈衝相遇後波形疊加，分開後各自維持原形繼續傳播</li>
+				</ul>
+			</section>
 		</div>
 
 		<div class="dl-subsec">
-			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">III.b</span>光</h3>
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">III.b</span>光與電磁波</h3>
 
 			<section class="dl-lab" id="lab-refraction-tir" data-lab="refraction-tir">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">06</span>
+					<span class="dl-lab__no">07</span>
 					<h3 class="dl-lab__title">折射與全內反射</h3>
 					<span class="dl-lab__tag">III.b</span>
 				</header>
@@ -916,7 +1337,7 @@
 
 			<section class="dl-lab" id="lab-thin-lens" data-lab="thin-lens">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">07</span>
+					<span class="dl-lab__no">08</span>
 					<h3 class="dl-lab__title">薄透鏡成像</h3>
 					<span class="dl-lab__tag">III.b</span>
 				</header>
@@ -931,22 +1352,22 @@
 
 			<section class="dl-lab" id="lab-young-double-slit" data-lab="young-double-slit">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">08</span>
+					<span class="dl-lab__no">09</span>
 					<h3 class="dl-lab__title">楊氏雙縫</h3>
 					<span class="dl-lab__tag">III.b</span>
 				</header>
-				<p class="dl-lab__desc">在屏上拖動一點：程差是整數倍波長就亮、半整數倍就暗；條紋間距 Δy = λD/a。</p>
+				<p class="dl-lab__desc">在屏上拖動一點：程差是整數倍波長就亮、半整數倍就暗；條紋間距 Δy = λD/a，支援單色光譜與白光切換。</p>
 				<div class="dl-lab__mount" data-mount></div>
 				<div class="dl-lab__formula">\( \Delta y = \dfrac{\lambda D}{a} \)</div>
 				<ul class="dl-lab__notes">
 					<li>a 是雙縫間距，不是縫寬</li>
-					<li>白光時中央白、兩側呈彩色</li>
+					<li>白光時中央白、兩側呈彩色（紫在內、紅在外）</li>
 				</ul>
 			</section>
 
 			<section class="dl-lab" id="lab-grating" data-lab="grating">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">09</span>
+					<span class="dl-lab__no">10</span>
 					<h3 class="dl-lab__title">衍射光柵</h3>
 					<span class="dl-lab__tag">III.b</span>
 				</header>
@@ -959,11 +1380,26 @@
 				</ul>
 			</section>
 
+			<section class="dl-lab" id="lab-em-spectrum-prism" data-lab="em-spectrum-prism">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">11</span>
+					<h3 class="dl-lab__title">電磁波譜與稜鏡色散</h3>
+					<span class="dl-lab__tag">III.b</span>
+				</header>
+				<p class="dl-lab__desc">拖動對數電磁波譜尺看波長、頻率、物體尺度與應用；另一分頁展示白光經三稜鏡折射展開七色光譜。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( c = f\lambda = 3.00\times10^8\ \text{m s}^{-1} \)</div>
+				<ul class="dl-lab__notes">
+					<li>所有電磁波皆為橫波，在真空中均以光速 c 傳播</li>
+					<li>紫光在玻璃中折射率高於紅光，因此偏折角較大</li>
+				</ul>
+			</section>
+
 			<section class="dl-lab" id="lab-polarisation" data-lab="polarisation">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">10</span>
+					<span class="dl-lab__no">12</span>
 					<h3 class="dl-lab__title">偏振與 Malus 定律</h3>
-					<span class="dl-lab__tag">III.b · 延伸</span>
+					<span class="dl-lab__tag dl-lab__tag--ext">III.b · 延伸</span>
 				</header>
 				<p class="dl-lab__desc">轉第二片偏振片：透射強度隨 cos²θ 變化，正交時全暗。</p>
 				<div class="dl-lab__mount" data-mount></div>
@@ -980,7 +1416,7 @@
 
 			<section class="dl-lab" id="lab-echo-ranging" data-lab="echo-ranging">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">11</span>
+					<span class="dl-lab__no">13</span>
 					<h3 class="dl-lab__title">回聲測距</h3>
 					<span class="dl-lab__tag">III.c</span>
 				</header>
@@ -993,11 +1429,26 @@
 				</ul>
 			</section>
 
+			<section class="dl-lab" id="lab-sound-cro-beats" data-lab="sound-cro-beats">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">14</span>
+					<h3 class="dl-lab__title">聲波示波器與拍頻</h3>
+					<span class="dl-lab__tag">III.c</span>
+				</header>
+				<p class="dl-lab__desc">調示波器時基與增益，觀察音調（頻率）、響度（振幅）與樂器音色（波形）；另一分頁疊加雙頻聲波演示拍頻。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( f = \dfrac{1}{T} \)、\( f_{\text{beat}} = |f_1 - f_2| \)（延伸）</div>
+				<ul class="dl-lab__notes">
+					<li>音調取決於頻率、響度取決於振幅、音色取決於諧波波形</li>
+					<li>改變示波器時基只改變畫面橫向比例，不改變聲波本身頻率</li>
+				</ul>
+			</section>
+
 			<section class="dl-lab" id="lab-pipe-standing" data-lab="pipe-standing">
 				<header class="dl-lab__head">
-					<span class="dl-lab__no">12</span>
+					<span class="dl-lab__no">15</span>
 					<h3 class="dl-lab__title">管中駐波與音調</h3>
-					<span class="dl-lab__tag">III.c · 延伸</span>
+					<span class="dl-lab__tag dl-lab__tag--ext">III.c · 延伸</span>
 				</header>
 				<p class="dl-lab__desc">管子一端封閉一端開口：只有奇次諧波能共振，基頻時 L = λ/4。</p>
 				<div class="dl-lab__mount" data-mount></div>
@@ -1007,13 +1458,690 @@
 					<li>開管兩端都是波腹</li>
 				</ul>
 			</section>
+
+			<section class="dl-lab" id="lab-doppler-effect" data-lab="doppler-effect">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">16</span>
+					<h3 class="dl-lab__title">多普勒效應與音爆</h3>
+					<span class="dl-lab__tag dl-lab__tag--ext">III.c · 延伸</span>
+				</header>
+				<p class="dl-lab__desc">移動波源使前方波前壓縮、後方拉長：拖動觀察者測表觀頻率 f′，超音速時呈現馬赫錐音爆。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( f' = f\dfrac{v}{v \mp v_s} \)、\( \sin\alpha = \dfrac{v}{v_s} \)</div>
+				<ul class="dl-lab__notes">
+					<li>波源靠近時表觀波長變短、音調升高；遠離時音調降低</li>
+					<li>波源速率不改變介質中的聲速 v，只改變相鄰波前間距</li>
+				</ul>
+			</section>
 		</div>
 	</section>
 	</section>
 
+	<section id="ch4" class="dl-chapter">
+		<header class="dl-chapter__head">
+			<p class="dl-chapter__kicker">CHAPTER IV · 電和磁</p>
+			<h2 class="dl-chapter__title">IV. 電和磁</h2>
+			<p class="dl-chapter__lede">從點電荷到高壓輸電：12 個實驗，含 1 個可拖動視角的 3D 磁場場景；涵蓋靜電、電路、家居安全與電磁感應。</p>
+		</header>
+
+		<div class="dl-chapter__nav">
+			<nav class="dl-subnav" aria-label="第四章實驗索引">
+				<a href="#lab-coulomb"><span class="dl-subnav__n">01</span>庫侖定律</a>
+				<a href="#lab-field-lines"><span class="dl-subnav__n">02</span>電場線</a>
+				<a href="#lab-parallel-plates"><span class="dl-subnav__n">03</span>平行板</a>
+				<a href="#lab-ohm-iv"><span class="dl-subnav__n">04</span>I–V 特性</a>
+				<a href="#lab-circuit-emf"><span class="dl-subnav__n">05</span>串並聯內阻</a>
+				<a href="#lab-domestic"><span class="dl-subnav__n">06</span>家居用電</a>
+				<a href="#lab-magnetic-field-3d"><span class="dl-subnav__n">07</span>磁場（3D）</a>
+				<a href="#lab-motor-force"><span class="dl-subnav__n">08</span>電動機</a>
+				<a href="#lab-charge-in-b"><span class="dl-subnav__n">09</span>霍爾與洛倫茲</a>
+				<a href="#lab-induction"><span class="dl-subnav__n">10</span>電磁感應</a>
+				<a href="#lab-ac-generator"><span class="dl-subnav__n">11</span>發電機</a>
+				<a href="#lab-transmission"><span class="dl-subnav__n">12</span>變壓輸電</a>
+				<a href="#ch4-formula"><span class="dl-subnav__n">§</span>公式表</a>
+			</nav>
+		</div>
+
+		<section class="dl-section" id="ch4-formula">
+			<header class="dl-section__head">
+				<span class="dl-section__no">IV · FORMULAE</span>
+				<h2 class="dl-section__title">IV · 公式表</h2>
+				<p class="dl-section__lede">照課題分組；右邊一欄標出最常見的失分位置。</p>
+			</header>
+
+			<div class="dl-formulas">
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">01</span>電流、電壓與電阻</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( I = \dfrac{Q}{t} \) 或 \( Q = It \)</td>
+								<td class="dl-ftable__sym" data-k="符號">I 電流 (A)、Q 電荷量 (C)、t 時間 (s)</td>
+								<td class="dl-ftable__note" data-k="注意">傳統電流與電子流方向相反</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( V = \dfrac{W}{Q} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">V 電勢差 (V)、W 電能 (J)</td>
+								<td class="dl-ftable__note" data-k="注意">此處 W 是電能而非力學重量</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( V = IR \)</td>
+								<td class="dl-ftable__sym" data-k="符號">歐姆定律；R 電阻 (Ω)</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">只對歐姆導體 R 恆定；燈絲非歐姆</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( R = \dfrac{\rho l}{A} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">ρ 電阻率、l 長度、A 截面積</td>
+								<td class="dl-ftable__note" data-k="注意">長加倍、截面積減半，R 變四倍</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">02</span>串聯、並聯與內阻</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( R_s = R_1 + R_2 + \cdots \)</td>
+								<td class="dl-ftable__sym" data-k="符號">串聯等效電阻</td>
+								<td class="dl-ftable__note" data-k="注意">各元件電流相同，分壓相加</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \dfrac{1}{R_p} = \dfrac{1}{R_1} + \dfrac{1}{R_2} + \cdots \)</td>
+								<td class="dl-ftable__sym" data-k="符號">並聯等效電阻</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">並聯總電阻必小於任一支路電阻</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( V = \varepsilon - Ir \)</td>
+								<td class="dl-ftable__sym" data-k="符號">ε 電動勢、r 內阻、V 端電壓</td>
+								<td class="dl-ftable__note" data-k="注意">V–I 圖斜率為 −r、截距為 ε</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">03</span>電功率與家居用電</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( P = IV = I^2R = \dfrac{V^2}{R} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">電功率 (W)</td>
+								<td class="dl-ftable__note" data-k="注意">串聯比 I²R，並聯比 V²/R</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( E = Pt \)</td>
+								<td class="dl-ftable__sym" data-k="符號">電能；1 kW·h = 3.6×10⁶ J</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">kW·h 是能量單位，不是功率</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( P_{\text{loss}} = I^2R_{\text{line}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">輸電纜線功率損耗</td>
+								<td class="dl-ftable__note" data-k="注意">升壓令 I 減小，損耗按 I² 急降</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( V_{\text{rms}} = \dfrac{V_0}{\sqrt{2}} \)、\( I_{\text{rms}} = \dfrac{I_0}{\sqrt{2}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">正弦交流電有效值</td>
+								<td class="dl-ftable__note" data-k="注意">香港市電 220 V 是有效值（峰值 ≈ 311 V）</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">04</span>靜電學</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( F = \dfrac{Q_1Q_2}{4\pi\varepsilon_0 r^2} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">ε₀ = 8.85×10⁻¹² C² N⁻¹ m⁻²</td>
+								<td class="dl-ftable__note" data-k="注意">真空中靜止點電荷；r 加倍則 F 變 1/4</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( E = \dfrac{Q}{4\pi\varepsilon_0 r^2} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">點電荷電場強度 (N C⁻¹ 或 V m⁻¹)</td>
+								<td class="dl-ftable__note" data-k="注意">正電荷向外、負電荷向內</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( E = \dfrac{V}{d} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">平行板間勻強電場；d 板間距</td>
+								<td class="dl-ftable__note" data-k="注意">由高電勢板指向低電勢板</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">05</span>磁場與電磁感應</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( F = BIl\sin\theta \)、\( F = Bqv\sin\theta \)</td>
+								<td class="dl-ftable__sym" data-k="符號">磁力；方向用佛林明左手定則</td>
+								<td class="dl-ftable__note" data-k="注意">帶電粒子在勻強磁場中作圓周運動</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( r = \dfrac{mv}{qB} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">帶電粒子圓周軌道半徑</td>
+								<td class="dl-ftable__note" data-k="注意">由 Bqv = mv²/r 推得</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( B = \dfrac{\mu_0 I}{2\pi r} \)、\( B = \dfrac{\mu_0 NI}{l} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">長直導線外部與長螺線管內部磁場</td>
+								<td class="dl-ftable__note" data-k="注意">μ₀ = 4π×10⁻⁷ H m⁻¹</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \Phi = BA\cos\theta \)、\( \varepsilon = N\dfrac{\Delta\Phi}{\Delta t} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">磁通量 (Wb) 與法拉第定律</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">θ 是 B 與面積法線夾角；磁通量改變才感應</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \varepsilon = Blv \)</td>
+								<td class="dl-ftable__sym" data-k="符號">動生電動勢</td>
+								<td class="dl-ftable__note" data-k="注意">B、l、v 三者須互相垂直</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \dfrac{V_s}{V_p} = \dfrac{N_s}{N_p} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">理想變壓器電壓比</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">只適用交流電；理想時 I_pV_p = I_sV_s</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">06</span>延伸（非必修核心）</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( V_H = \dfrac{BI}{nQt} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">霍爾電壓；n 載流子密度、t 厚度</td>
+								<td class="dl-ftable__note" data-k="注意">可測磁場與判斷載流子正負</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \tau = BIAN\cos\phi \)</td>
+								<td class="dl-ftable__sym" data-k="符號">載流線圈在磁場中的力偶矩</td>
+								<td class="dl-ftable__note" data-k="注意">線圈平行磁場（φ = 0）時力偶矩最大</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \varepsilon_0 = NBA\omega \)</td>
+								<td class="dl-ftable__sym" data-k="符號">交流發電機峰值電動勢</td>
+								<td class="dl-ftable__note" data-k="注意">ω 加倍同時令峰值與頻率加倍</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<p class="dl-fnote">六組二十三條，必修部分出自 HKEAA《數據、公式和關係式》；標「延伸」者作進階對照。</p>
+		</section>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">IV.a</span>靜電學</h3>
+
+			<section class="dl-lab" id="lab-coulomb" data-lab="coulomb">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">01</span>
+					<h3 class="dl-lab__title">庫侖定律</h3>
+					<span class="dl-lab__tag">IV.a</span>
+				</header>
+				<p class="dl-lab__desc">拖動兩個點電荷改變距離 r，觀察等大反向的靜電力與下方 F–r 平方反比曲線。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( F = \dfrac{Q_1Q_2}{4\pi\varepsilon_0 r^2} \)</div>
+				<ul class="dl-lab__notes">
+					<li>同號相斥、異號相吸；兩電荷所受力大小永遠相等</li>
+					<li>箭頭長度取對數比例以便同時顯示強弱量級</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-field-lines" data-lab="field-lines">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">02</span>
+					<h3 class="dl-lab__title">電場線與電場強度</h3>
+					<span class="dl-lab__tag">IV.a</span>
+				</header>
+				<p class="dl-lab__desc">自由增刪並拖動最多 4 個電荷，即時積分繪出電場線與可選的等勢線；移動指標讀取試驗電荷位置的 E 向量。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( E = \dfrac{Q}{4\pi\varepsilon_0 r^2} \)、\( \vec{E} = \sum \vec{E}_i \)</div>
+				<ul class="dl-lab__notes">
+					<li>電場線由正電荷出發、終止於負電荷，互不相交</li>
+					<li>場線越密代表電場強度 |E| 越大</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-parallel-plates" data-lab="parallel-plates">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">03</span>
+					<h3 class="dl-lab__title">平行板勻強電場</h3>
+					<span class="dl-lab__tag">IV.a</span>
+				</header>
+				<p class="dl-lab__desc">調整板間電壓 V 與間距 d，水平射入電子或質子觀察拋物線偏轉；另有密立根油滴懸浮延伸模式。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( E = \dfrac{V}{d} \)、\( F = qE \)、\( y = \tfrac{1}{2}at^2 \)</div>
+				<ul class="dl-lab__notes">
+					<li>水平等速、垂直等加速，處理方法與拋體運動相同</li>
+					<li>電子質量遠小於質子，偏轉遠更劇烈</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">IV.b</span>電路和家居用電</h3>
+
+			<section class="dl-lab" id="lab-ohm-iv" data-lab="ohm-iv">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">04</span>
+					<h3 class="dl-lab__title">I–V 特性與電阻率</h3>
+					<span class="dl-lab__tag">IV.b</span>
+				</header>
+				<p class="dl-lab__desc">對照歐姆導體、燈絲燈泡、二極管（延伸）與熱敏電阻的 I–V 曲線；另一分頁調整電阻絲長度、截面積與材料。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( V = IR \)、\( R = \dfrac{\rho l}{A} \)、\( I = \dfrac{Q}{t} \)</div>
+				<ul class="dl-lab__notes">
+					<li>非歐姆元件的電阻是 V/I，不是該點切線斜率的倒數</li>
+					<li>動畫同時對照電子流與傳統電流方向</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-circuit-emf" data-lab="circuit-emf">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">05</span>
+					<h3 class="dl-lab__title">串並聯與電池內阻</h3>
+					<span class="dl-lab__tag">IV.b</span>
+				</header>
+				<p class="dl-lab__desc">切換串聯與並聯並調整電動勢 ε、內阻 r 與負載，即時顯示電表讀數、電荷流動速度與端電壓 V–I 圖。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( I = \dfrac{\varepsilon}{R+r} \)、\( V = \varepsilon - Ir \)、\( P = I^2R \)</div>
+				<ul class="dl-lab__notes">
+					<li>端電壓 V 隨輸出電流 I 線性下降，斜率為 −r</li>
+					<li>並聯增加支路會令總電阻下降、總電流上升</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-domestic" data-lab="domestic">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">06</span>
+					<h3 class="dl-lab__title">家居用電與安全</h3>
+					<span class="dl-lab__tag">IV.b</span>
+				</header>
+				<p class="dl-lab__desc">模擬火線、中性線、地線、保險絲與 RCD：勾選家電看過載熔斷，並模擬外殼漏電時有無地線的差別與電費估算。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( P = IV \)、\( E = Pt \)（kW·h）</div>
+				<ul class="dl-lab__notes">
+					<li>開關與保險絲必須接在火線（L）上，切斷後電器不帶電</li>
+					<li>香港市電為 220 V 交流電；電費以 HK$1.2/kW·h、每月 30 日估算</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">IV.c</span>電磁學</h3>
+
+			<section class="dl-lab dl-lab--3d" id="lab-magnetic-field-3d" data-lab="magnetic-field-3d">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">07</span>
+					<h3 class="dl-lab__title">載流導體的磁場（3D）</h3>
+					<span class="dl-lab__tag">IV.c</span>
+					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
+				</header>
+				<p class="dl-lab__desc">可拖動視角的 3D 磁場：切換直導線、圓線圈與螺線管，反轉電流方向並移動探針讀取 B 大小。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( B = \dfrac{\mu_0 I}{2\pi r} \)、\( B = \dfrac{\mu_0 NI}{l} \)</div>
+				<ul class="dl-lab__notes">
+					<li>右手握拳法則：拇指指電流，四指彎向即磁場方向</li>
+					<li>理想長螺線管內部磁場均勻</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-motor-force" data-lab="motor-force">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">08</span>
+					<h3 class="dl-lab__title">磁力與直流電動機</h3>
+					<span class="dl-lab__tag">IV.c</span>
+				</header>
+				<p class="dl-lab__desc">分頁 A 演練佛林明左手定則與 F = BIl sinθ；分頁 B 動畫展示帶換向器的直流電動機與 τ–φ 力偶矩曲線。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( F = BIl\sin\theta \)、\( \tau = BIAN\cos\phi \)（延伸）</div>
+				<ul class="dl-lab__notes">
+					<li>電流與磁場平行（θ = 0°）時不受磁力</li>
+					<li>換向器每半圈翻轉線圈電流方向，令線圈持續同向轉動</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-charge-in-b" data-lab="charge-in-b">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">09</span>
+					<h3 class="dl-lab__title">磁場中的電荷與霍爾效應</h3>
+					<span class="dl-lab__tag">IV.c</span>
+				</header>
+				<p class="dl-lab__desc">分頁 A 調整 q、m、v、B 觀察圓周軌道半徑 r（含質譜儀對照）；分頁 B 演示載流子偏轉產生霍爾電壓 V_H。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( r = \dfrac{mv}{qB} \)、\( V_H = \dfrac{BI}{nQt} \)（延伸）</div>
+				<ul class="dl-lab__notes">
+					<li>磁力恆垂直於速度，只改變方向、不做功、不改速率</li>
+					<li>圓周週期 T = 2πm/(qB) 與入射速率無關</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-induction" data-lab="induction">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">10</span>
+					<h3 class="dl-lab__title">電磁感應與楞次定律</h3>
+					<span class="dl-lab__tag">IV.c</span>
+				</header>
+				<p class="dl-lab__desc">拖動磁鐵穿過線圈看電流計指針擺動與 Φ–t、ε–t 圖；另一分頁拖動導軌上的導體棒驗證 ε = Blv 與渦流煞車。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \varepsilon = -N\dfrac{\Delta\Phi}{\Delta t} \)、\( \varepsilon = Blv \)</div>
+				<ul class="dl-lab__notes">
+					<li>靜止磁鐵在線圈內不會產生感應電動勢</li>
+					<li>楞次定律：感應電流的磁場永遠反抗引起它的磁通量變化</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-ac-generator" data-lab="ac-generator">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">11</span>
+					<h3 class="dl-lab__title">交流與直流發電機</h3>
+					<span class="dl-lab__tag">IV.c</span>
+				</header>
+				<p class="dl-lab__desc">線圈在磁場中旋轉：切換集電環（AC）與換向器（DC），即時對照波形峰值 ε₀、有效值 V_rms 與平均功率。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \varepsilon_0 = NBA\omega \)、\( V_{\text{rms}} = \dfrac{V_0}{\sqrt{2}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>線圈垂直磁場時磁通量最大，但變化率為零，ε = 0</li>
+					<li>轉速 ω 加倍會同時令峰值與輸出頻率加倍</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-transmission" data-lab="transmission">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">12</span>
+					<h3 class="dl-lab__title">變壓器與高壓輸電</h3>
+					<span class="dl-lab__tag">IV.c</span>
+				</header>
+				<p class="dl-lab__desc">調整線圈匝數比觀察升降壓，並比較 11 kV 與 400 kV 長距離輸電的纜線發熱、I²R 損耗與傳輸效率。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \dfrac{V_s}{V_p} = \dfrac{N_s}{N_p} \)、\( P_{\text{loss}} = I^2R_{\text{line}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>輸送相同功率時，電壓升高 10 倍，線損降至 1/100</li>
+					<li>變壓器必須使用交流電才能持續改變磁通量</li>
+				</ul>
+			</section>
+		</div>
+	</section>
+
+	<section id="ch5" class="dl-chapter">
+		<header class="dl-chapter__head">
+			<p class="dl-chapter__kicker">CHAPTER V · 放射現象和核能</p>
+			<h2 class="dl-chapter__title">V. 放射現象和核能</h2>
+			<p class="dl-chapter__lede">從 α/β/γ 射線到核裂變與聚變：7 個實驗，含 1 個可拖動視角的 3D 盧瑟福散射實驗，加上劑量與防護延伸。</p>
+		</header>
+
+		<div class="dl-chapter__nav">
+			<nav class="dl-subnav" aria-label="第五章實驗索引">
+				<a href="#lab-radiation-props"><span class="dl-subnav__n">01</span>三種輻射</a>
+				<a href="#lab-half-life"><span class="dl-subnav__n">02</span>半衰期</a>
+				<a href="#lab-rutherford-3d"><span class="dl-subnav__n">03</span>盧瑟福散射</a>
+				<a href="#lab-nuclide-chart"><span class="dl-subnav__n">04</span>核素圖</a>
+				<a href="#lab-fission-chain"><span class="dl-subnav__n">05</span>裂變連鎖</a>
+				<a href="#lab-binding-energy"><span class="dl-subnav__n">06</span>結合能聚變</a>
+				<a href="#lab-radiation-safety"><span class="dl-subnav__n">07</span>劑量防護</a>
+				<a href="#ch5-formula"><span class="dl-subnav__n">§</span>公式表</a>
+			</nav>
+		</div>
+
+		<section class="dl-section" id="ch5-formula">
+			<header class="dl-section__head">
+				<span class="dl-section__no">V · FORMULAE</span>
+				<h2 class="dl-section__title">V · 公式表</h2>
+				<p class="dl-section__lede">照課題分組；右邊一欄標出最常見的失分位置。</p>
+			</header>
+
+			<div class="dl-formulas">
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">01</span>輻射與放射性衰變</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( C_{\text{net}} = C_{\text{measured}} - C_{\text{bg}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">淨計數率（扣除背景輻射）</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">必須先減去背景才可比較或減半</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \dfrac{N}{N_0} = \left(\dfrac{1}{2}\right)^{t/T_{1/2}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">T_1/2 半衰期、N 剩餘未衰變核數</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">剩餘比例不等於已衰變比例</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( N = N_0 e^{-kt} \)、\( A = kN \)</td>
+								<td class="dl-ftable__sym" data-k="符號">k 衰變常數、A 活度 (Bq)</td>
+								<td class="dl-ftable__note" data-k="注意">A/A₀ = C_net / C_net,0 = N/N₀</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( k = \dfrac{\ln 2}{T_{1/2}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">衰變常數與半衰期關係</td>
+								<td class="dl-ftable__note" data-k="注意">k 與 T_1/2 的時間單位須一致</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">02</span>原子模型與核反應</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( {}^{A}_{Z}\mathrm{X} \to {}^{A-4}_{Z-2}\mathrm{Y} + {}^{4}_{2}\mathrm{He} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">α 衰變</td>
+								<td class="dl-ftable__note" data-k="注意">核子數 A 與質子數 Z 各自守恆</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( {}^{A}_{Z}\mathrm{X} \to {}^{A}_{Z+1}\mathrm{Y} + {}^{0}_{-1}\mathrm{e} + \bar{\nu} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">β⁻ 衰變</td>
+								<td class="dl-ftable__note" data-k="注意">中子轉化為質子並放出高速電子</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">03</span>核能</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( \Delta E = \Delta m c^2 \)</td>
+								<td class="dl-ftable__sym" data-k="符號">Δm 質量虧損 (kg)、c = 3.00×10⁸ m s⁻¹</td>
+								<td class="dl-ftable__note dl-ftable__warn" data-k="注意">先求反應前後質量差再乘 c²</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( 1\ \text{u} \equiv 931\ \text{MeV} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">原子質量單位與能量換算</td>
+								<td class="dl-ftable__note" data-k="注意">1 MeV = 1.60×10⁻¹³ J</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="dl-subsec">
+					<h3 class="dl-subsec__title"><span class="dl-subsec__mark">04</span>延伸（非必修核心）</h3>
+					<table class="dl-ftable">
+						<thead>
+							<tr><th scope="col">關係式</th><th scope="col">符號</th><th scope="col">注意</th></tr>
+						</thead>
+						<tbody>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( I \propto \dfrac{1}{r^2} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">γ 射線點源強度的平方反比律</td>
+								<td class="dl-ftable__note" data-k="注意">距離加倍，劑量率降為 1/4</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( I = I_0\left(\dfrac{1}{2}\right)^{x/x_{1/2}} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">半值厚度屏蔽衰減</td>
+								<td class="dl-ftable__note" data-k="注意">x_1/2 隨材料與光子能量而異</td>
+							</tr>
+							<tr>
+								<td class="dl-ftable__tex" data-k="關係式">\( d = \dfrac{2Ze^2}{4\pi\varepsilon_0 E_k} \)</td>
+								<td class="dl-ftable__sym" data-k="符號">α 粒子正對撞擊的最近距離</td>
+								<td class="dl-ftable__note" data-k="注意">估計原子核半徑的上限</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+
+			<p class="dl-fnote">四組十一條，必修部分出自 HKEAA《數據、公式和關係式》；標「延伸」者作課外與安全防護補充。</p>
+		</section>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">V.a</span>輻射與放射現象</h3>
+
+			<section class="dl-lab" id="lab-radiation-props" data-lab="radiation-props">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">01</span>
+					<h3 class="dl-lab__title">α、β、γ 的性質與探測</h3>
+					<span class="dl-lab__tag">V.a</span>
+				</header>
+				<p class="dl-lab__desc">在放射源與 GM 管之間放紙、鋁或鉛，觀察含泊松漲落與背景輻射的計數率；另一分頁展示場中偏轉與游離能力。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( C_{\text{net}} = C_{\text{measured}} - C_{\text{bg}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>游離能力：α &gt; β &gt; γ；穿透能力：γ &gt; β &gt; α</li>
+					<li>GM 管計數會受背景輻射與隨機漲落影響</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-half-life" data-lab="half-life">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">02</span>
+					<h3 class="dl-lab__title">半衰期與隨機衰變</h3>
+					<span class="dl-lab__tag">V.a</span>
+				</header>
+				<p class="dl-lab__desc">400 顆原子核獨立進行隨機衰變，對照理論指數曲線；重跑感受隨機漲落，並附碳-14 定年計算器。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( N = N_0\left(\tfrac{1}{2}\right)^{t/T_{1/2}} \)、\( A = kN \)、\( k = \dfrac{\ln 2}{T_{1/2}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>放射性衰變是隨機且自發的，不受溫度或化學狀態影響</li>
+					<li>核數越多，統計曲線越貼合理論指數衰減</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">V.b</span>原子模型</h3>
+
+			<section class="dl-lab dl-lab--3d" id="lab-rutherford-3d" data-lab="rutherford-3d">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">03</span>
+					<h3 class="dl-lab__title">盧瑟福 α 散射（3D）</h3>
+					<span class="dl-lab__tag">V.b</span>
+					<span class="dl-lab__tag dl-lab__tag--3d">3D</span>
+				</header>
+				<p class="dl-lab__desc">可拖動視角的 3D 金箔原子核：數值積分庫侖斥力繪出 α 軌跡與散射角直方圖，並可與葡萄乾布丁模型對比。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( d = \dfrac{2Ze^2}{4\pi\varepsilon_0 E_k} \)（延伸）</div>
+				<ul class="dl-lab__notes">
+					<li>大多數 α 粒子直穿，證明原子內部絕大部分是空曠空間</li>
+					<li>少數大角度反彈，證明正電荷與幾乎全部質量集中在極小原子核內</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-nuclide-chart" data-lab="nuclide-chart">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">04</span>
+					<h3 class="dl-lab__title">核素圖與衰變方程</h3>
+					<span class="dl-lab__tag">V.b</span>
+				</header>
+				<p class="dl-lab__desc">在 N–Z 核素圖上觸發 α、β⁻、β⁺（延伸）或 γ 衰變，即時寫出平衡核方程；支援一鍵播放 U-238 衰變系列。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( {}^{238}_{92}\mathrm{U} \to {}^{234}_{90}\mathrm{Th} + {}^{4}_{2}\alpha \)</div>
+				<ul class="dl-lab__notes">
+					<li>同位素位於同一水平列（質子數 Z 相同、中子數 N 不同）</li>
+					<li>α 衰變往左下移 (ΔN=−2, ΔZ=−2)；β⁻ 衰變往左上移 (ΔN=−1, ΔZ=+1)</li>
+				</ul>
+			</section>
+		</div>
+
+		<div class="dl-subsec">
+			<h3 class="dl-subsec__title"><span class="dl-subsec__mark">V.c</span>核能</h3>
+
+			<section class="dl-lab" id="lab-fission-chain" data-lab="fission-chain">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">05</span>
+					<h3 class="dl-lab__title">核裂變連鎖反應</h3>
+					<span class="dl-lab__tag">V.c</span>
+				</header>
+				<p class="dl-lab__desc">調整濃縮度、控制棒插入深度與緩速劑開關，觀察 U-235 裂變的增殖因數 k、次臨界／臨界／超臨界狀態。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( {}^{235}_{92}\mathrm{U} + {}^{1}_{0}n \to {}^{141}_{56}\mathrm{Ba} + {}^{92}_{36}\mathrm{Kr} + 3{}^{1}_{0}n \)、\( \Delta E = \Delta m c^2 \)</div>
+				<ul class="dl-lab__notes">
+					<li>緩速劑把快中子減速為熱中子，大幅提高 U-235 裂變截面</li>
+					<li>核電廠透過控制棒維持 k ≈ 1 的穩定臨界狀態</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-binding-energy" data-lab="binding-energy">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">06</span>
+					<h3 class="dl-lab__title">結合能曲線與核聚變</h3>
+					<span class="dl-lab__tag">V.c</span>
+				</header>
+				<p class="dl-lab__desc">以 Fe-56 為峰的每核子結合能曲線：比較輕核聚變與重核裂變所釋放的質量虧損，並內建氘氚（D–T）聚變計算器。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( \Delta m = m_{\text{前}} - m_{\text{後}} \)、\( E = \Delta m \times 931\ \text{MeV/u} \)</div>
+				<ul class="dl-lab__notes">
+					<li>每核子結合能越高，原子核越穩定</li>
+					<li>聚變與裂變都朝 Fe-56 峰值靠攏，總質量減少而釋放巨大能量</li>
+				</ul>
+			</section>
+
+			<section class="dl-lab" id="lab-radiation-safety" data-lab="radiation-safety">
+				<header class="dl-lab__head">
+					<span class="dl-lab__no">07</span>
+					<h3 class="dl-lab__title">輻射劑量與防護</h3>
+					<span class="dl-lab__tag dl-lab__tag--ext">V.c · 延伸</span>
+				</header>
+				<p class="dl-lab__desc">拖動人與點源的距離並調整鉛屏蔽厚度，即時比較累積劑量與日常參考值（X 光、飛行、香港年背景約 2.4 mSv）。</p>
+				<div class="dl-lab__mount" data-mount></div>
+				<div class="dl-lab__formula">\( I \propto \dfrac{1}{r^2} \)、\( I = I_0\left(\tfrac{1}{2}\right)^{x/x_{1/2}} \)</div>
+				<ul class="dl-lab__notes">
+					<li>輻射防護三原則：縮短時間、增加距離、加設屏蔽</li>
+					<li>γ 射線強度隨距離平方反比下降，並受鉛的半值厚度指數衰減</li>
+				</ul>
+			</section>
+		</div>
+	</section>
+
 	<footer class="dl-foot">
-		<p class="dl-foot__note">公式以 HKEAA《數據、公式和關係式》為底；標示為延伸的項目不在必修核心之內。第一、四、五章（熱和氣體、電和磁、放射現象和核能）仍未開放。圖與數值都是教學示意，不用作實驗室量度。</p>
-		<p class="dl-foot__ver">dse-physics · ch2–3 · v1.1 · 2026</p>
+		<p class="dl-foot__note">公式以 HKEAA《數據、公式和關係式》為底；標示為延伸的項目不在必修核心之內。第一至五章全部開放，圖與數值為教學示意，不用作實驗室量度。</p>
+		<p class="dl-foot__ver">dse-physics · ch1–5 · v2.1 · 2026</p>
 		<a class="lab-back" href="../../../index.html#/labs">← 返回實驗室</a>
 	</footer>
 </div>
@@ -1030,11 +2158,14 @@
 <script defer src="../../../scripts/labs/dse/ch2-elevator-scale.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-seesaw.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-balance-arms.js"></script>
+<script defer src="../../../scripts/labs/dse/ch2-terminal-velocity.js"></script>
+<script defer src="../../../scripts/labs/dse/ch2-pulley-system.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-projectile-split.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-projectile-apps.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-energy-coaster.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-braking.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-power.js"></script>
+<script defer src="../../../scripts/labs/dse/ch2-spring-shm.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-collision.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-airbag.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-circular-3d.js"></script>
@@ -1042,27 +2173,59 @@
 <script defer src="../../../scripts/labs/dse/ch2-washer-3d.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-orbit-3d.js"></script>
 <script defer src="../../../scripts/labs/dse/ch2-planets-3d.js"></script>
+<script defer src="../../../scripts/labs/dse/ch2-kepler-escape.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-wave-basics.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-transverse-longitudinal.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-standing-wave.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-ripple-refraction.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-single-slit.js"></script>
+<script defer src="../../../scripts/labs/dse/ch3-ripple-interference.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-refraction-tir.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-thin-lens.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-young-double-slit.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-grating.js"></script>
+<script defer src="../../../scripts/labs/dse/ch3-em-spectrum-prism.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-polarisation.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-echo-ranging.js"></script>
+<script defer src="../../../scripts/labs/dse/ch3-sound-cro-beats.js"></script>
 <script defer src="../../../scripts/labs/dse/ch3-pipe-standing.js"></script>
+<script defer src="../../../scripts/labs/dse/ch3-doppler-effect.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-heat-capacity.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-mixing.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-heat-transfer.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-phase-change.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-evaporation.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-gas-laws.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-kinetic-3d.js"></script>
+<script defer src="../../../scripts/labs/dse/ch1-brownian.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-coulomb.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-field-lines.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-parallel-plates.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-ohm-iv.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-circuit-emf.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-domestic.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-magnetic-field-3d.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-motor-force.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-charge-in-b.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-induction.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-ac-generator.js"></script>
+<script defer src="../../../scripts/labs/dse/ch4-transmission.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-radiation-props.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-half-life.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-rutherford-3d.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-nuclide-chart.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-fission-chain.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-binding-energy.js"></script>
+<script defer src="../../../scripts/labs/dse/ch5-radiation-safety.js"></script>
 	<script>
-	/* 兩個活章節: 章節列要跟著捲動換狀態。取「已經越過章節列底線」的最後一章 —— 錨點跳轉
+	/* 五個活章節: 章節列要跟著捲動換狀態。取「已經越過章節列底線」的最後一章 —— 錨點跳轉
 	   會停在列的下面約 22px, 用「誰包含這條線」判斷會永遠停在上一章。rAF 節流, 不是每幀輪詢 */
 	(function () {
 		'use strict';
 		var win = window;
 		var bar = win.document.querySelector('.dl-chapbar');
 		var chips = win.document.querySelectorAll('.dl-chap[data-chap]');
-		var ids = ['ch2', 'ch3'];
+		var ids = ['ch1', 'ch2', 'ch3', 'ch4', 'ch5'];
 		var queued = false;
 
 		function paint(id) {

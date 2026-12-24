@@ -1,0 +1,126 @@
+/* ============================================================================
+   ch4-static.css — 靜電學與 I–V 特性 (前綴 es-)
+   ----------------------------------------------------------------------------
+   共用語彙(.dl-lab__grid / .dl-panel__* / .dl-field / .dl-btn / .dl-readout /
+   .dl-live …) 在 styles/labs/dse-labs.css —— 不要在這裡重寫。
+   ========================================================================== */
+
+/* 橫跨兩欄的讀數格（保留 wide 後綴以配合 dse-labs.css 奇偶數偵測） */
+.dl-readout.es-wide {
+	grid-column: 1 / -1;
+}
+
+/* 隱藏非當前分頁的控制群組（保留 DOM 以維持滑桿與事件狀態） */
+.es-hide {
+	display: none;
+}
+
+/* 物理配色圖例（正紅、負藍、場線／等勢線） */
+.es-legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	margin-top: 8px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.03em;
+	color: var(--fg-faint);
+}
+
+.es-legend__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+.es-swatch {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	flex: 0 0 auto;
+}
+
+.es-swatch--pos {
+	background: #c8372d;
+}
+
+.es-swatch--neg {
+	background: #235f9e;
+}
+
+.es-swatch--line {
+	width: 14px;
+	height: 2px;
+	border-radius: 0;
+	background: var(--fg-dim);
+}
+
+.es-swatch--dash {
+	width: 14px;
+	height: 0;
+	border-radius: 0;
+	border-top: 1.5px dashed var(--fg-faint);
+}
+
+/* 新增正負電荷按鈕上的小色點 */
+.es-btn-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex: 0 0 auto;
+}
+
+.es-btn-dot--pos {
+	background: #c8372d;
+}
+
+.es-btn-dot--neg {
+	background: #235f9e;
+}
+
+/* 延伸課題的小型虛線標籤 */
+.es-tag-ext {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 5px;
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--radius-sm);
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	letter-spacing: 0.06em;
+	color: var(--fg-faint);
+}
+
+/* 讀數狀態強調（相吸／相斥／懸浮／打板） */
+.dl-readout__v.es-pos {
+	color: #c8372d;
+}
+
+.dl-readout__v.es-neg {
+	color: #235f9e;
+}
+
+.dl-readout__v.es-eq {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+/* 面板內精簡副說明 */
+.es-sub-note {
+	margin: 0;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.55;
+	color: var(--fg-faint);
+}
+
+@media (max-width: 420px) {
+	.es-legend {
+		gap: 5px 10px;
+		font-size: 10.5px;
+	}
+}

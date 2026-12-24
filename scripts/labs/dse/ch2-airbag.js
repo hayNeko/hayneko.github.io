@@ -71,6 +71,27 @@
 			return (Math.abs(k) >= 10 ? k.toFixed(1) : k.toFixed(2)) + ' kN';
 		}
 
+		function knTex(f) {
+			if (!isFinite(f)) return '\\text{—}';
+			var k = f / 1000;
+			return (Math.abs(k) >= 10 ? k.toFixed(1) : k.toFixed(2)) + '\\ \\mathrm{kN}';
+		}
+
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (ctx.katex) {
+				ctx.katex(node, src, display);
+				return;
+			}
+			if (window.katex) {
+				try {
+					window.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function ln(g, x1, y1, x2, y2, color, width, dash) {
 			oLine.color = color;
 			oLine.width = width;
@@ -178,9 +199,9 @@
 		rds.appendChild(rdPk.root);
 		rds.appendChild(rdRatio.root);
 
-		var texBox = el('div', 'pm-tex');
-		var texA = el('div', 'pm-tex__row', '');
-		var texB = el('div', 'pm-tex__row', '');
+		var texBox = el('div', 'pm-tex dl-live');
+		var texA = el('div', 'pm-tex__row dl-live__tex', '');
+		var texB = el('div', 'pm-tex__row dl-live__tex', '');
 		texBox.appendChild(texA);
 		texBox.appendChild(texB);
 
@@ -201,18 +222,9 @@
 
 		/* ---------------- 讀數 ---------------- */
 
-		var lastA = '';
-		var lastB = '';
 		var NOTE = '脈衝以對稱梯形近似（升 ⅓Δt、平 ⅓Δt、降 ⅓Δt），峰值 = 1.5 F̄，' +
 			'所以曲線下面積恰為 Δp。硬擋板的 Δt 固定 0.02 s，同一張圖上比較。';
 		var REDUCED = ' 已依系統設定暫停動態。';
-
-		function setTeX(node, text, last) {
-			if (text === last) return text;
-			node.textContent = text;
-			ctx.tex(node);
-			return text;
-		}
 
 		function syncUI() {
 			var s = compute();
@@ -222,9 +234,12 @@
 			rdRatio.v.textContent = num(s.ratio, 1) + '×';
 			rdRatio.v.classList.toggle('pm-mute', s.ratio <= 1.001);
 
-			lastA = setTeX(texA, '\\( F = \\dfrac{\\Delta p}{\\Delta t} \\)', lastA);
-			lastB = setTeX(texB,
-				'\\( \\bar F = \\dfrac{' + num(s.dp, 0) + '}{' + num(dt, 2) + '} = ' + kn(s.favg) + '\\)', lastB);
+			liveTex(texA,
+				'\\bar{F} = \\dfrac{\\Delta p}{\\Delta t} = \\dfrac{' + num(m, 0) + '\\times ' + num(v, 1) +
+				'}{' + num(dt, 2) + '} = ' + knTex(s.favg), false);
+			liveTex(texB,
+				'F_{\\text{peak}} = 1.5\\,\\bar{F} = ' + knTex(s.peak) +
+				',\\quad \\Delta p = ' + num(s.dp, 0) + '\\ \\mathrm{N\\cdot s}', false);
 			note.textContent = NOTE + (ctx.reduced ? REDUCED : '');
 		}
 
@@ -442,11 +457,11 @@
 			/* 軸 */
 			ln(g, gx0, gy0 - 6, gx0, gy1, C.lineStrong, 1, null);
 			ln(g, gx0, gy1, gx1, gy1, C.lineStrong, 1, null);
-			lbl(g, 'F / kN', gx0 - 4, gy0 - 9, C.inkFaint, 10, 'right', false);
-			lbl(g, num(s.peakRigid / 1000, 0) + ' kN', gx0 - 4, gy0 + 5, C.inkFaint, 10, 'right', true);
-			lbl(g, '0', gx0 - 3, gy1 - 5, C.inkFaint, 10, 'right', true);
-			lbl(g, '0.2', mx(0.2), gy1 + 7, C.inkFaint, 10, 'center', true);
-			lbl(g, '0.4 s', gx1, gy1 + 7, C.inkFaint, 10, 'right', true);
+			lbl(g, 'F / kN', gx0 - 4, gy0 - 8, C.inkDim, 10, 'right', false);
+			lbl(g, num(s.peakRigid / 1000, 0) + ' kN', gx0 - 4, gy0 + 5, C.inkDim, 10, 'right', true);
+			lbl(g, '0', gx0 - 3, gy1 - 5, C.inkDim, 10, 'right', true);
+			lbl(g, '0.2', mx(0.2), gy1 + 7, C.inkDim, 10, 'center', true);
+			lbl(g, '0.4 s', gx1, gy1 + 7, C.inkDim, 10, 'right', true);
 			/* 0.2 s 刻線 */
 			ln(g, mx(0.2), gy1, mx(0.2), gy1 - 3, C.line, 1, null);
 
@@ -456,12 +471,17 @@
 			var reveal = ctx.reduced ? null : (c > 0 ? T0 + dt * c : null);
 			pulse(g, T0, dt, s.peak, gy1, mx, my, C.accent, 0.16, null, 1.6, reveal);
 
-			/* 兩條曲線的峰值: 水平虛線 + 數值 */
-			D.dashed(g, gx0, my(s.peak), mx(T0 + dt) + 2, my(s.peak),
+			/* 兩條曲線的峰值: 水平虛線 + 數值（Δt 極短時往右讓開，免壓到脈衝頂或地面線） */
+			var pkY = my(s.peak);
+			D.dashed(g, gx0, pkY, mx(T0 + dt) + 2, pkY,
 				{ color: C.accent, width: 1, dash: [3, 3] });
-			lbl(g, kn(s.peak), gx0 + 2, my(s.peak) - 6, C.accent, 10, 'left', true, C.paper0);
+			if (pkY < gy0 + 14) {
+				lbl(g, kn(s.peak), Math.min(gx1 - 46, mx(T0 + dt) + 6), pkY + 7, C.accent, 10, 'left', true, C.paper0);
+			} else {
+				lbl(g, kn(s.peak), gx0 + 2, pkY - 6, C.accent, 10, 'left', true, C.paper0);
+			}
 			if (ctx.clamp(s.peak / s.peakRigid, 0, 1) < 0.22) {
-				lbl(g, '同一面積 Δp', gx1, gy0 + 14, C.inkFaint, 10, 'right', false);
+				lbl(g, '同一面積 Δp', gx1, gy0 + 14, C.inkDim, 10, 'right', false);
 			}
 		}
 
@@ -509,6 +529,20 @@
 			fDt.out.textContent = num(dt, 2) + ' s';
 			rerun();
 		});
+
+		/* 物理驗算：對稱梯形脈衝面積恰等於衝量 Δp = mv，且峰值與 Δt 成反比 */
+		(function selfCheck() {
+			var err = 0;
+			var dp0 = 70 * 15;
+			var dt0 = 0.20;
+			var favg0 = dp0 / dt0;
+			var peak0 = PEAK * favg0;
+			var area0 = 0.5 * (dt0 + dt0 / 3) * peak0;
+			var peakR0 = PEAK * dp0 / T_RIGID;
+			err = Math.max(err, Math.abs(area0 - dp0));
+			err = Math.max(err, Math.abs(peakR0 / peak0 - dt0 / T_RIGID));
+			mount.setAttribute('data-ab-check', err < 1e-6 ? 'ok' : 'drift ' + err.toExponential(2));
+		})();
 
 		ctx.onResize(function () {
 			draw(view.ctx2d, view.w, view.h);

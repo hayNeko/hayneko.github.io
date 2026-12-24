@@ -176,6 +176,19 @@
 		function onDestroy(fn) { if (typeof fn === 'function') destroySubs.push(fn); }
 		function tex(node) { texAt(node); }
 
+		function liveTex(node, src, display) {
+			if (!node) return;
+			if (node.__tex === src) return;
+			node.__tex = src;
+			if (global.katex) {
+				try {
+					global.katex.render(src, node, { throwOnError: false, displayMode: !!display });
+					return;
+				} catch (e) {}
+			}
+			node.textContent = src;
+		}
+
 		function dispose() {
 			if (disposed) return;
 			disposed = true;
@@ -201,6 +214,7 @@
 			lerp: lerp,
 			fmt: fmt,
 			tex: tex,
+			katex: liveTex,
 			setupCanvas: setupCanvas,
 			raf: raf,
 			onVisible: onVisible,
