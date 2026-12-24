@@ -1039,12 +1039,20 @@
 /* 一行三张卡必须一样高: 标题/说明长短不一, 底部按钮对不齐是最显眼的没排好 */
 .game-grid {
 	gap: 0;
-	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
 	column-gap: var(--col-gap);
 	align-items: stretch;
 }
 .game-grid + * { margin-top: 0; }
 .game-card + .game-card { padding-left: 18px; border-left: 1px solid var(--line); }
+@media (max-width: 980px) {
+	.game-grid { gap: 18px var(--col-gap); }
+	.game-card + .game-card { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 420px) {
+	.cabinet__well { height: clamp(220px, 74vw, 300px); }
+	.cabinet__actions .btn { padding: 8px 6px; font-size: 12px; letter-spacing: 0.08em; }
+}
 .game-card {
 	height: 100%;
 	gap: 0;

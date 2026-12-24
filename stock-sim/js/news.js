@@ -40,7 +40,7 @@
       halfLife: 45,
       volBoost: 0.50,
       regimeBias: { BEAR: 0.0018, CRISIS: 0.0004 },
-      impacts: { NQX: -0.022, SPR: -0.015, DJW: -0.011, TKX: -0.008, HSX: -0.014 },
+      impacts: { NQX: -0.022, SPR: -0.015, DJW: -0.011, TKX: -0.008, HSX: -0.014, FX_USD: 0.008, 'FDU/TKY': 0.005, CRYPTO: -0.045 },
       headline: '联邦储备委员会意外宣布加息{bps}个基点，措辞严厉',
       body: '联邦储备委员会主席{fedChair}强调通胀黏性超预期，市场对高利率维持更长时间的担忧迅速升温，成长股与科技板块承压。'
     },
@@ -54,7 +54,7 @@
       halfLife: 45,
       volBoost: 0.45,
       regimeBias: { BULL: 0.0022, CRISIS: -0.0010 },
-      impacts: { NQX: 0.024, SPR: 0.016, DJW: 0.012, TKX: 0.010, HSX: 0.015 },
+      impacts: { NQX: 0.024, SPR: 0.016, DJW: 0.012, TKX: 0.010, HSX: 0.015, FX_USD: -0.009, 'FDU/TKY': -0.005, CRYPTO: 0.055 },
       headline: '联邦储备委员会超预期降息{bps}个基点，释放宽松信号',
       body: '联邦储备委员会宣布下调基准利率并表示将全力护航经济软着陆，全球风险资产集体拉升，科技指数领涨。'
     },
@@ -67,7 +67,7 @@
       overshoot: true,
       halfLife: 25,
       volBoost: 0.18,
-      impacts: { NQX: -0.007, SPR: -0.005, DJW: -0.003, HSX: -0.004 },
+      impacts: { NQX: -0.007, SPR: -0.005, DJW: -0.003, HSX: -0.004, FX_USD: 0.004, CRYPTO: -0.020 },
       headline: '联邦储备委员会意外暂停降息步伐，点阵图偏向鹰派',
       body: '{fedChair}在新闻发布会上表示尚未看到通胀稳步回到目标区间的充分证据，短期利率期货随之下挫。'
     },
@@ -106,7 +106,7 @@
       overshoot: true,
       halfLife: 40,
       volBoost: 0.45,
-      impacts: { TKX: -0.025, NQX: -0.007, SPR: -0.005, HSX: -0.009 },
+      impacts: { TKX: -0.025, NQX: -0.007, SPR: -0.005, HSX: -0.009, 'FDU/TKY': -0.022 },
       headline: '东瀛央行意外收紧货币政策，引发套息交易剧烈平仓',
       body: '东瀛央行行长{bojGov}宣布上调政策利率并缩减购债规模，日元飙升导致出口板块重挫，全球流动性短期抽紧。'
     },
@@ -118,7 +118,7 @@
       rumorable: false,
       halfLife: 20,
       volBoost: 0.08,
-      impacts: { TKX: 0.0055, HSX: 0.002 },
+      impacts: { TKX: 0.0055, HSX: 0.002, 'FDU/TKY': 0.008 },
       headline: '东瀛央行维持超宽松立场，行长{bojGov}重申耐心观察薪资通胀',
       body: '宽松预期延续推动日元温和走弱，东瀛225出口权重大幅走强。'
     },
@@ -158,7 +158,7 @@
       overshoot: true,
       halfLife: 30,
       volBoost: 0.22,
-      impacts: { NQX: -0.0085, SPR: -0.006, DJW: -0.0045, TKX: -0.003, HSX: -0.005 },
+      impacts: { NQX: -0.0085, SPR: -0.006, DJW: -0.0045, TKX: -0.003, HSX: -0.005, FX_USD: 0.006, CRYPTO: -0.025 },
       headline: '核心CPI通胀同比反弹超预期{pctSmall}个百分点，降息预期受挫',
       body: '服务业与居住分项顽固上涨，美债收益率全线跳涨，大盘遭遇抛售。'
     },
@@ -170,7 +170,7 @@
       rumorable: false,
       halfLife: 30,
       volBoost: 0.18,
-      impacts: { NQX: 0.0085, SPR: 0.006, DJW: 0.0045, TKX: 0.0035, HSX: 0.005 },
+      impacts: { NQX: 0.0085, SPR: 0.006, DJW: 0.0045, TKX: 0.0035, HSX: 0.005, FX_USD: -0.005, CRYPTO: 0.025 },
       headline: '月度CPI通胀全面降温低于预期，市场重燃宽松憧憬',
       body: '核心商品与服务通胀同步回落，风险偏好显著回升。'
     },
@@ -224,7 +224,7 @@
       halfLife: 75,
       volBoost: 0.95,
       regimeBias: { BEAR: 0.0025, CRISIS: 0.0025 },
-      impacts: { NQX: -0.048, SPR: -0.040, DJW: -0.036, TKX: -0.044, HSX: -0.052, defense: 0.050, energy: 0.038 },
+      impacts: { NQX: -0.048, SPR: -0.040, DJW: -0.036, TKX: -0.044, HSX: -0.052, defense: 0.050, energy: 0.038, FX_USD: 0.010, 'FDU/TKY': -0.016, CRYPTO: -0.060 },
       headline: '突发：{country}爆发大规模军事冲突，全球避险情绪瞬间引爆',
       body: '地区局势骤然升级导致能源运输要道面临封锁风险，全球股市遭遇恐慌性抛售，防务与能源板块逆势大涨。'
     },
@@ -718,6 +718,269 @@
       stockShock: -0.042,
       headline: '{stockName}({stockSym})因核心部件缺陷宣布大规模产品召回',
       body: '一次性召回成本与品牌声誉受损令股价短线承压。'
+    },
+
+    // === 13. 外汇专属模板 (7 templates, board: 'fx', volBoost <= 0.08) ===
+    {
+      id: 'fx_boj_intervention',
+      cat: '外汇',
+      board: 'fx',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 24,
+      volBoost: 0.05,
+      impacts: { 'FDU/TKY': -0.011 },
+      headline: '东瀛财务省疑似入场卖出联邦元干预汇率，联邦元/东瀛円急挫',
+      body: '东瀛外汇官员警告不排除一切必要措施平抑单边贬值，东瀛円买盘瞬间涌入。'
+    },
+    {
+      id: 'fx_ecb_hike',
+      cat: '外汇',
+      board: 'fx',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 26,
+      volBoost: 0.05,
+      impacts: { 'ERO/FDU': 0.0055, FX_USD: -0.002 },
+      headline: '欧罗央行意外加息{bps}个基点，欧罗/联邦元直线拉升',
+      body: '欧罗区通胀压力超出预期迫使央行采取更强硬紧缩姿态，欧罗利差优势显著扩大。'
+    },
+    {
+      id: 'fx_ecb_dovish',
+      cat: '外汇',
+      board: 'fx',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 20,
+      volBoost: 0.03,
+      impacts: { 'ERO/FDU': -0.0045, FX_USD: 0.0018 },
+      headline: '欧罗区制造业PMI跌破荣枯线，欧罗央行官员暗示提前宽松',
+      body: '经济增长疲软压制欧罗汇率，资金回流联邦元资产。'
+    },
+    {
+      id: 'fx_slp_political',
+      cat: '外汇',
+      board: 'fx',
+      severity: 3,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.06,
+      impacts: { 'SLP/FDU': -0.0085 },
+      headline: '银镑财政预算方案引发议会僵局与债市动荡，银镑/联邦元承压跳水',
+      body: '财政可持续性担忧推升国债收益率，海外资金加速削减银镑敞口。'
+    },
+    {
+      id: 'fx_hkma_defend',
+      cat: '外汇',
+      board: 'fx',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 15,
+      volBoost: 0.02,
+      impacts: { 'FDU/HKY': -0.0025 },
+      headline: '香江金管局触发弱方兑换保证并回笼流动性，联邦元/香江元自高位回落',
+      body: '联系汇率机制稳固运行，银行间拆息走高有效收敛汇率偏离。'
+    },
+    {
+      id: 'fx_us_deficit',
+      cat: '外汇',
+      board: 'fx',
+      severity: 2,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 22,
+      volBoost: 0.03,
+      impacts: { FX_USD: -0.0038 },
+      headline: '联邦财政赤字与发债规模预期上调，联邦元指数温和走软',
+      body: '主权债供给压力引发外汇市场重新评估联邦元估值，主要非美货币普遍反弹。'
+    },
+    {
+      id: 'fx_carry_unwind',
+      cat: '外汇',
+      board: 'fx',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 32,
+      volBoost: 0.07,
+      impacts: { 'FDU/TKY': -0.026, FX_USD: -0.0035 },
+      headline: '突发：全球套息交易触发程序化止损平仓，东瀛円暴力飙升',
+      body: '杠杆资金集中回补低息融资货币，联邦元/东瀛円盘中出现急跌闪崩走势。'
+    },
+
+    // === 14. 加密货币专属模板 (12 templates, board: 'crypto', symmetric bull/bear drift, volBoost <= 0.08) ===
+    {
+      id: 'crypto_etf_approved',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 45,
+      volBoost: 0.07,
+      impacts: { CRYPTO: 0.085, BTX: 0.025 },
+      headline: '突发：{regulator}正式批准现货加密资产ETF上市交易，机构增量资金涌入',
+      body: '传统资管巨头获准通过合规渠道配置加密资产，比特星与加密综合指数直线暴拉。'
+    },
+    {
+      id: 'crypto_halving_rally',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 45,
+      volBoost: 0.06,
+      impacts: { CRYPTO: 0.095 },
+      headline: '突发：主流加密网络迎来区块奖励减半与主权基金增持，加密全线飙升',
+      body: '新增供给减半叠加长线资金持续净流入，场外买盘推动加密板块强势突破。'
+    },
+    {
+      id: 'crypto_exchange_hack',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 5,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 55,
+      volBoost: 0.08,
+      impacts: { CRYPTO: -0.150 },
+      headline: '黑天鹅：大型离岸加密交易所突发巨额资产被盗并暂停提币，加密全线崩盘',
+      body: '链上追踪显示冷钱包异常流出数十亿资产，挤兑恐慌迅速席卷整个数字资产市场。'
+    },
+    {
+      id: 'crypto_stablecoin_depeg',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 40,
+      volBoost: 0.07,
+      impacts: { CRYPTO: -0.090 },
+      headline: '突发：头部美元稳定币储备审计遭质疑并脱锚跌破0.95，加密市场流动性骤紧',
+      body: '链上借贷协议清算线大面积触发，衍生品资金费率瞬间转负。'
+    },
+    {
+      id: 'crypto_mining_ban',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 30,
+      volBoost: 0.05,
+      impacts: { CRYPTO: -0.032 },
+      headline: '{country}宣布收紧加密资产挖矿与场外结算监管，算力面临迁移',
+      body: '监管趋严令部分矿企减持库存筹资搬迁，主流币种短线承压下挫。'
+    },
+    {
+      id: 'crypto_whale_liq',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 24,
+      volBoost: 0.05,
+      impacts: { CRYPTO: -0.028 },
+      headline: '链上监测显示巨鲸高杠杆多单连环爆仓，引发加密合约瀑布式下探',
+      body: '全网一小时内强平规模突破十亿美元，高弹性山寨币跌幅尤为剧烈。'
+    },
+    {
+      id: 'crypto_inst_inflow',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.05,
+      impacts: { CRYPTO: 0.034 },
+      headline: '数字资产基金单周净流入创季度新高，机构配置需求回暖',
+      body: '合规托管渠道买盘持续增强，加密综合指数及主流币种集体走强。'
+    },
+    {
+      id: 'crypto_etr_upgrade',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.04,
+      impacts: { ETR: 0.022, CRYPTO: 0.022 },
+      headline: '以太链主网分片扩容升级顺利激活，链上Gas费下降逾六成',
+      body: '开发者生态活跃度创下新高，以太链领涨主流公链资产。'
+    },
+    {
+      id: 'crypto_dogx_hype',
+      cat: '加密货币',
+      board: 'crypto',
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 22,
+      volBoost: 0.05,
+      impacts: { DOGX: 0.220 },
+      headline: '科技圈知名人物社交平台发布狗狗星表情包，DOGX短线暴力拉升',
+      body: '散户FOMO情绪瞬间点燃Meme币板块，狗狗星成交量飙升至平日十倍以上。'
+    },
+    {
+      id: 'coin_major_listing',
+      cat: '加密动态',
+      board: 'crypto',
+      coinSpecific: true,
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 26,
+      volBoost: 0.04,
+      coinShock: 0.045,
+      headline: '顶级合规数字交易所宣布上线{coinName}({coinSym})现货与永续合约',
+      body: '流动性预期大幅改善吸引买盘迅速涌入，该币种盘中强势拉升。'
+    },
+    {
+      id: 'coin_unlock_selloff',
+      cat: '加密动态',
+      board: 'crypto',
+      coinSpecific: true,
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 26,
+      volBoost: 0.04,
+      coinShock: -0.045,
+      headline: '{coinName}({coinSym})迎来早期机构大额代币解锁，二级市场抛压骤增',
+      body: '链上监测显示多笔解禁筹码转入交易所热钱包，该币种短线承压回落。'
+    },
+    {
+      id: 'coin_rug_rumor',
+      cat: '加密风险',
+      board: 'crypto',
+      coinSpecific: true,
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 35,
+      volBoost: 0.06,
+      coinShock: -0.180,
+      headline: '链上预警：{coinName}({coinSym})基金会多签地址疑似大额抛售跑路',
+      body: '恐慌性抛盘在薄弱深度下迅速击穿买盘支撑，市场紧急核查项目方钱包动向。'
     }
   ];
 
@@ -735,7 +998,7 @@
           label: '超预期（鸽派利好）',
           severity: 4,
           sentiment: 1,
-          impacts: { NQX: 0.022, SPR: 0.016, DJW: 0.013, TKX: 0.010, HSX: 0.014 },
+          impacts: { NQX: 0.022, SPR: 0.016, DJW: 0.013, TKX: 0.010, HSX: 0.014, FX_USD: -0.008, 'FDU/TKY': -0.005, CRYPTO: 0.045 },
           headline: '【议息决议】联邦储备委员会立场偏鸽超预期，市场大涨',
           body: '利率决议与政策声明较市场定价更为宽松，科技与风险资产全线走高。'
         },
@@ -751,7 +1014,7 @@
           label: '低于预期（鹰派利空）',
           severity: 4,
           sentiment: -1,
-          impacts: { NQX: -0.024, SPR: -0.017, DJW: -0.014, TKX: -0.010, HSX: -0.016 },
+          impacts: { NQX: -0.024, SPR: -0.017, DJW: -0.014, TKX: -0.010, HSX: -0.016, FX_USD: 0.008, 'FDU/TKY': 0.005, CRYPTO: -0.045 },
           headline: '【议息决议】联邦储备委员会释放鹰派信号超预期，股市跳水',
           body: '利率指引高于期货隐含路径，成长股与高估值资产遭遇抛压。'
         }
@@ -769,7 +1032,7 @@
           label: '超预期',
           severity: 3,
           sentiment: 1,
-          impacts: { DJW: 0.012, SPR: 0.010, NQX: 0.008, TKX: 0.006 },
+          impacts: { DJW: 0.012, SPR: 0.010, NQX: 0.008, TKX: 0.006, FX_USD: 0.004, 'FDU/TKY': 0.004 },
           headline: '【就业数据】月度新增就业强劲超预期，经济软着陆前景稳固',
           body: '就业增长稳健且薪资通胀可控，美股蓝筹与大盘同步上扬。'
         },
@@ -785,7 +1048,7 @@
           label: '低于预期',
           severity: 3,
           sentiment: -1,
-          impacts: { DJW: -0.014, SPR: -0.013, NQX: -0.011, HSX: -0.008 },
+          impacts: { DJW: -0.014, SPR: -0.013, NQX: -0.011, HSX: -0.008, FX_USD: -0.005, 'FDU/TKY': -0.006 },
           headline: '【就业数据】新增就业大幅低于预期、失业率抬头，市场担忧增长失速',
           body: '数据疲软引发衰退担忧，周期板块领跌。'
         }
@@ -803,7 +1066,7 @@
           label: '低于预期（通胀降温）',
           severity: 3,
           sentiment: 1,
-          impacts: { NQX: 0.018, SPR: 0.012, DJW: 0.009, HSX: 0.010 },
+          impacts: { NQX: 0.018, SPR: 0.012, DJW: 0.009, HSX: 0.010, FX_USD: -0.006, CRYPTO: 0.032 },
           headline: '【通胀数据】月度CPI低于市场预期，降息窗口进一步打开',
           body: '核心通胀压力显著缓解，成长与科技股强势领涨。'
         },
@@ -819,7 +1082,7 @@
           label: '超预期（通胀反弹）',
           severity: 4,
           sentiment: -1,
-          impacts: { NQX: -0.020, SPR: -0.014, DJW: -0.011, TKX: -0.008, HSX: -0.011 },
+          impacts: { NQX: -0.020, SPR: -0.014, DJW: -0.011, TKX: -0.008, HSX: -0.011, FX_USD: 0.007, CRYPTO: -0.035 },
           headline: '【通胀数据】月度核心CPI超预期反弹，利率预期再度抬升',
           body: '通胀二次抬头担忧压制风险偏好，科技与长久期资产承压。'
         }
@@ -837,7 +1100,7 @@
           label: '超预期宽松',
           severity: 3,
           sentiment: 1,
-          impacts: { TKX: 0.020, HSX: 0.006, SPR: 0.004 },
+          impacts: { TKX: 0.020, HSX: 0.006, SPR: 0.004, 'FDU/TKY': 0.014 },
           headline: '【东瀛央行】决议偏向宽松超预期，东瀛225大幅走强',
           body: '央行淡化近期紧缩预期，日元走弱助推东瀛出口龙头上攻。'
         },
@@ -853,9 +1116,81 @@
           label: '意外鹰派',
           severity: 4,
           sentiment: -1,
-          impacts: { TKX: -0.028, NQX: -0.008, HSX: -0.010 },
+          impacts: { TKX: -0.028, NQX: -0.008, HSX: -0.010, 'FDU/TKY': -0.020 },
           headline: '【东瀛央行】货币政策意外转鹰，日元飙升拖累东瀛225跳水',
           body: '套息资金回撤令亚太股市承压，出口板块领跌。'
+        }
+      ]
+    },
+    {
+      key: 'ecb_rate',
+      title: '欧罗央行利率决议',
+      intervalDays: 30,
+      offsetDays: 7,
+      tickOfDay: 270, // 14:00
+      importance: 4,
+      board: 'fx',
+      useAltRng: true,
+      outcomes: [
+        {
+          label: '超预期鹰派',
+          severity: 3,
+          sentiment: 1,
+          impacts: { 'ERO/FDU': 0.012, FX_USD: -0.004 },
+          headline: '【欧罗央行】利率决议偏鹰超预期，欧罗/联邦元快速走强',
+          body: '欧罗央行强调压制通胀仍是首要任务，利率路径上修推升欧罗汇率。'
+        },
+        {
+          label: '符合预期',
+          severity: 1,
+          sentiment: 0,
+          impacts: { 'ERO/FDU': 0.001 },
+          headline: '【欧罗央行】利率维持不变且声明符合预期，汇市反应平淡',
+          body: '欧罗/联邦元在决议公布后保持窄幅震荡。'
+        },
+        {
+          label: '意外转鸽',
+          severity: 3,
+          sentiment: -1,
+          impacts: { 'ERO/FDU': -0.013, FX_USD: 0.004 },
+          headline: '【欧罗央行】意外释放宽松降息信号，欧罗/联邦元承压回落',
+          body: '疲弱的区内增长展望促使央行转向鸽派，欧罗利差预期收窄。'
+        }
+      ]
+    },
+    {
+      key: 'crypto_hearing',
+      title: '加密资产监管听证会',
+      intervalDays: 45,
+      offsetDays: 25,
+      tickOfDay: 60, // 10:30
+      importance: 4,
+      board: 'crypto',
+      useAltRng: true,
+      outcomes: [
+        {
+          label: '监管框架明朗（利好）',
+          severity: 4,
+          sentiment: 1,
+          impacts: { CRYPTO: 0.075 },
+          headline: '【监管听证】加密资产合规法案获跨党派支持，加密市场大涨',
+          body: '明确的托管与稳定币监管框架提振机构入场信心，加密综合指数强势拉升。'
+        },
+        {
+          label: '按部就班推进',
+          severity: 1,
+          sentiment: 0,
+          impacts: { CRYPTO: 0.008 },
+          headline: '【监管听证】听证会未公布超预期细则，加密市场维持震荡',
+          body: '各方就合规路径继续征求意见，币价走势回归技术面。'
+        },
+        {
+          label: '趋严打压（利空）',
+          severity: 4,
+          sentiment: -1,
+          impacts: { CRYPTO: -0.095 },
+          headline: '【监管听证】监管层拟对离岸交易所与高杠杆合约加码限制，加密跳水',
+          body: '合规成本上升担忧引发获利盘集中出逃，主流与山寨币同步大幅下挫。'
         }
       ]
     }
@@ -864,30 +1199,54 @@
   class NewsEngine {
     constructor(rng, instruments) {
       this.rng = rng;
+      this.altRng = new SIM.RNG(String(rng.seed) + ':news_alt');
       this.instruments = instruments || [];
       this.stocks = this.instruments.filter(function (ins) {
         return ins.type === 'stock';
       });
+      this.coins = this.instruments.filter(function (ins) {
+        return ins.type === 'crypto' && ins.symbol !== 'CRX';
+      });
       this._nextId = 1;
       this.history = []; // most recent last, capped to keep memory bounded
       this.maxHistory = 600;
-      this.activeDrifts = []; // { impacts, remainingTicks, decay, volBoost, overshootAt, overshootImpacts, overshootDone }
-      this.pendingRumors = []; // { resolveTick, template, extra, rumorImpacts, targetSymbol }
+      this.activeDrifts = []; // { keys, vals, rawVals, decay, volBoost, volDecay, board, ... }
+      this.pendingRumors = []; // { resolveTick, template, extra, rumorImpacts, targetSymbol, useAltRng }
       this.calendar = []; // generated dynamically for a rolling window
       this.regimeBias = { BULL: 0, SIDEWAYS: 0, BEAR: 0, CRISIS: 0 };
 
-      // Split templates by severity buckets
+      // Keep original equity pools strictly unchanged
+      const isEquityTpl = function (t) {
+        return !t.board && !t.coinSpecific;
+      };
       this._smallTemplates = NEWS_TEMPLATES.filter(function (t) {
-        return !t.stockSpecific && t.severity <= 3;
+        return isEquityTpl(t) && !t.stockSpecific && t.severity <= 3;
       });
       this._majorTemplates = NEWS_TEMPLATES.filter(function (t) {
-        return !t.stockSpecific && t.severity === 4;
+        return isEquityTpl(t) && !t.stockSpecific && t.severity === 4;
       });
       this._swanTemplates = NEWS_TEMPLATES.filter(function (t) {
-        return !t.stockSpecific && t.severity === 5;
+        return isEquityTpl(t) && !t.stockSpecific && t.severity === 5;
       });
       this._stockTemplates = NEWS_TEMPLATES.filter(function (t) {
-        return !!t.stockSpecific;
+        return isEquityTpl(t) && !!t.stockSpecific;
+      });
+
+      // Separate FX & Crypto pools (major sev>=4 isolated from daily small news)
+      this._fxTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return t.board === 'fx' && t.severity <= 3;
+      });
+      this._fxMajorTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return t.board === 'fx' && t.severity >= 4;
+      });
+      this._cryptoTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return t.board === 'crypto' && !t.coinSpecific && t.severity <= 3;
+      });
+      this._cryptoMajorTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return t.board === 'crypto' && t.severity >= 4;
+      });
+      this._coinTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !!t.coinSpecific && t.severity <= 3;
       });
     }
 
@@ -952,7 +1311,7 @@
       return this.regimeBias;
     }
 
-    _applyImpactsToState(impacts, halfLife, volBoost, overshoot) {
+    _applyImpactsToState(impacts, halfLife, volBoost, overshoot, boardTag) {
       const hl = halfLife || 30;
       const decay = Math.pow(0.5, 1 / hl);
       const immediate = {};
@@ -975,6 +1334,7 @@
         decay: decay,
         volBoost: volBoost || 0.15,
         volDecay: Math.pow(0.5, 1 / Math.max(12, hl * 0.5)),
+        board: boardTag || 'equity',
         age: 0,
         maxAge: Math.min(200, Math.round(hl * 3.5)),
         overshootAt: overshoot ? Math.max(8, Math.round(hl * 0.55)) : -1,
@@ -993,7 +1353,9 @@
 
     _emitFromTemplate(tpl, clock, options) {
       const opts = options || {};
-      const rng = this.rng;
+      const useAlt = !!opts.useAltRng || !!tpl.board || !!tpl.coinSpecific;
+      const rng = useAlt ? this.altRng : this.rng;
+      const boardTag = tpl.board || 'equity';
       const extra = {};
       let targetSymbol = null;
       let impacts = {};
@@ -1005,6 +1367,13 @@
         targetSymbol = stock.symbol;
         const scale = rng.range(0.75, 1.30);
         impacts[stock.symbol] = tpl.stockShock * scale;
+      } else if (tpl.coinSpecific && this.coins.length > 0) {
+        const coin = opts.coin || rng.pick(this.coins);
+        extra.coinName = coin.name;
+        extra.coinSym = coin.symbol;
+        targetSymbol = coin.symbol;
+        const scale = rng.range(0.75, 1.30);
+        impacts[coin.symbol] = tpl.coinShock * scale;
       } else {
         const scale = rng.range(0.78, 1.28);
         for (const k in tpl.impacts) {
@@ -1042,7 +1411,7 @@
           targetSymbol: targetSymbol
         };
         this._recordNews(item);
-        const immediate = this._applyImpactsToState(rumorImpacts, 18, (tpl.volBoost || 0.3) * 0.4, false);
+        const immediate = this._applyImpactsToState(rumorImpacts, 18, (tpl.volBoost || 0.3) * 0.4, false, boardTag);
 
         // Schedule confirmation or denial
         const delay = rng.randInt(20, 95);
@@ -1053,6 +1422,8 @@
           fullImpacts: impacts,
           rumorImpacts: rumorImpacts,
           targetSymbol: targetSymbol,
+          useAltRng: useAlt,
+          boardTag: boardTag,
           baseHeadline: fillTemplate(tpl.headline, rng, extra),
           baseBody: fillTemplate(tpl.body, rng, extra)
         });
@@ -1081,7 +1452,7 @@
       };
       this._recordNews(item);
 
-      if (tpl.regimeBias) {
+      if (tpl.regimeBias && !useAlt) {
         for (const rk in tpl.regimeBias) {
           if (Object.prototype.hasOwnProperty.call(this.regimeBias, rk)) {
             this.regimeBias[rk] += tpl.regimeBias[rk];
@@ -1089,12 +1460,13 @@
         }
       }
 
-      const immediate = this._applyImpactsToState(impacts, tpl.halfLife, tpl.volBoost, tpl.overshoot);
+      const immediate = this._applyImpactsToState(impacts, tpl.halfLife, tpl.volBoost, tpl.overshoot, boardTag);
       return { item: item, immediate: immediate };
     }
 
     _resolveRumor(rumor, clock) {
-      const confirmed = this.rng.chance(0.60);
+      const rng = rumor.useAltRng ? this.altRng : this.rng;
+      const confirmed = rng.chance(0.60);
       const impacts = {};
       if (confirmed) {
         for (const k in rumor.fullImpacts) {
@@ -1126,7 +1498,7 @@
         targetSymbol: rumor.targetSymbol
       };
       this._recordNews(item);
-      if (confirmed && rumor.template.regimeBias) {
+      if (confirmed && rumor.template.regimeBias && !rumor.useAltRng) {
         for (const rk in rumor.template.regimeBias) {
           this.regimeBias[rk] += rumor.template.regimeBias[rk];
         }
@@ -1134,8 +1506,9 @@
       const immediate = this._applyImpactsToState(
         impacts,
         confirmed ? rumor.template.halfLife : 20,
-        confirmed ? rumor.template.volBoost : 0.35,
-        confirmed && rumor.template.overshoot
+        confirmed ? rumor.template.volBoost : (rumor.useAltRng ? 0.05 : 0.35),
+        confirmed && rumor.template.overshoot,
+        rumor.boardTag || 'equity'
       );
       return { item: item, immediate: immediate };
     }
@@ -1160,6 +1533,22 @@
         for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
       }
 
+      // Independent overnight FX (10%) & Crypto (25%) news using altRng
+      const arng = this.altRng;
+      if (this._fxTemplates.length > 0 && arng.chance(0.10)) {
+        const tpl = arng.pick(this._fxTemplates);
+        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true, useAltRng: true });
+        newsItems.push(res.item);
+        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      }
+      if (this._cryptoTemplates.length > 0 && arng.chance(0.15)) {
+        const useCoin = this.coins.length > 0 && this._coinTemplates.length > 0 && arng.chance(0.40);
+        const tpl = arng.pick(useCoin ? this._coinTemplates : this._cryptoTemplates);
+        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true, useAltRng: true });
+        newsItems.push(res.item);
+        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      }
+
       return { newsItems: newsItems, shockMap: shockMap };
     }
 
@@ -1168,7 +1557,10 @@
       let newsItems = null;
       let shockMap = null;
       let volBoost = 0;
+      let fxVolBoost = 0;
+      let cryptoVolBoost = 0;
       const rng = this.rng;
+      const arng = this.altRng;
 
       // 1. Check scheduled calendar events ONLY on scheduled ticks (30, 60, 270)
       const tk = clock.tickOfDay;
@@ -1181,11 +1573,12 @@
           if (ev.status === 'pending' && ev.dayIndex === clock.dayIndex && ev.tickOfDay === tk) {
             const def = CALENDAR_DEFS.find(function (d) { return d.key === ev.key; });
             if (def) {
-              const u = rng.uniform();
+              const calRng = def.useAltRng ? arng : rng;
+              const u = calRng.uniform();
               const outcome = u < 0.25 ? def.outcomes[0] : (u < 0.75 ? def.outcomes[1] : def.outcomes[2]);
               ev.status = 'released';
               ev.outcomeLabel = outcome.label;
-              const scale = rng.range(0.60, 0.90);
+              const scale = calRng.range(0.60, 0.90);
               const scaledImpacts = {};
               for (const k in outcome.impacts) {
                 scaledImpacts[k] = outcome.impacts[k] * scale;
@@ -1210,7 +1603,9 @@
               this._recordNews(item);
               if (!newsItems) newsItems = [];
               newsItems.push(item);
-              const imm = this._applyImpactsToState(scaledImpacts, 30, outcome.severity >= 4 ? 0.35 : 0.12, outcome.severity >= 3);
+              const calBoard = def.board || 'equity';
+              const vb = calBoard === 'equity' ? (outcome.severity >= 4 ? 0.35 : 0.12) : (outcome.severity >= 4 ? 0.07 : 0.04);
+              const imm = this._applyImpactsToState(scaledImpacts, 30, vb, outcome.severity >= 3, calBoard);
               if (!shockMap) shockMap = Object.create(null);
               for (const k in imm) shockMap[k] = (shockMap[k] || 0) + imm[k];
             }
@@ -1232,7 +1627,7 @@
         }
       }
 
-      // 3. Poisson random news arrivals
+      // 3. Poisson random news arrivals (equity — original stream preserved!)
       const pSwan = 1 / (180 * 390);
       const pMajor = 1 / (22 * 390);
       const pSmall = 4.0 / 390;
@@ -1253,6 +1648,45 @@
         newsItems.push(res.item);
         if (!shockMap) shockMap = Object.create(null);
         for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+      }
+
+      // 3b. Independent FX Poisson (0.65/390 small + 1/(45*390) major) & Crypto Poisson (1.5/390 small + 1/(30*390) major) via altRng
+      const pFxMajor = 1 / (45 * 390);
+      const pFxSmall = 0.65 / 390;
+      const uFx = arng.uniform();
+      if (uFx < pFxMajor + pFxSmall) {
+        const tpl =
+          uFx < pFxMajor && this._fxMajorTemplates.length > 0
+            ? arng.pick(this._fxMajorTemplates)
+            : this._fxTemplates.length > 0
+            ? arng.pick(this._fxTemplates)
+            : null;
+        if (tpl) {
+          const res = this._emitFromTemplate(tpl, clock, { useAltRng: true });
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+          if (!shockMap) shockMap = Object.create(null);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        }
+      }
+      const pCryptoMajor = 1 / (28 * 390);
+      const pCryptoSmall = 0.85 / 390;
+      const uCrypto = arng.uniform();
+      if (uCrypto < pCryptoMajor + pCryptoSmall) {
+        let tpl = null;
+        if (uCrypto < pCryptoMajor && this._cryptoMajorTemplates.length > 0) {
+          tpl = arng.pick(this._cryptoMajorTemplates);
+        } else if (this._cryptoTemplates.length > 0) {
+          const useCoin = this.coins.length > 0 && this._coinTemplates.length > 0 && arng.chance(0.40);
+          tpl = arng.pick(useCoin ? this._coinTemplates : this._cryptoTemplates);
+        }
+        if (tpl) {
+          const res = this._emitFromTemplate(tpl, clock, { useAltRng: true });
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+          if (!shockMap) shockMap = Object.create(null);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        }
       }
 
       // 4. Accumulate persistent decaying drifts & short-term volatility boost (fast array loop, no for..in)
@@ -1281,7 +1715,9 @@
             shockMap[key] = (shockMap[key] || 0) + v;
             vals[j] = v * dec;
           }
-          volBoost += d.volBoost;
+          if (d.board === 'fx') fxVolBoost += d.volBoost;
+          else if (d.board === 'crypto') cryptoVolBoost += d.volBoost;
+          else volBoost += d.volBoost;
           d.volBoost *= d.volDecay;
           if (d.age >= d.maxAge) {
             this.activeDrifts.splice(i, 1);
@@ -1290,7 +1726,9 @@
       }
 
       if (volBoost > 1.5) volBoost = 1.5;
-      return { newsItems: newsItems, shockMap: shockMap, volBoost: volBoost };
+      if (fxVolBoost > 0.8) fxVolBoost = 0.8;
+      if (cryptoVolBoost > 1.2) cryptoVolBoost = 1.2;
+      return { newsItems: newsItems, shockMap: shockMap, volBoost: volBoost, fxVolBoost: fxVolBoost, cryptoVolBoost: cryptoVolBoost };
     }
   }
 

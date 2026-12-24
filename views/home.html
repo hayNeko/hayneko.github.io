@@ -11,7 +11,7 @@
 <section class="cover-spread" aria-labelledby="cover-title">
 	<div class="cover-typo">
 		<div class="eyebrow">
-			<span>Editorial Magazine · Code, Physics &amp; Anime</span>
+			<span i18n-key="home.cover.eyebrow">Editorial Magazine · Code, Physics &amp; Anime</span>
 			<span class="geo-cross" aria-hidden="true"></span>
 		</div>
 
@@ -22,7 +22,7 @@
 					<span data-fx-text i18n-key="home.title">Ichinose Miku</span><span class="opening__caret" aria-hidden="true"></span>
 				</h1>
 				<div class="cover-subline">
-					<span class="cover-subline__italic">A personal issue of code, physics &amp; Miku.</span>
+					<span class="cover-subline__italic" i18n-key="home.cover.subline">A personal issue of code, physics &amp; Miku.</span>
 					<span class="cover-stamp-01">01 // ITNSMK.ED</span>
 				</div>
 			</div>
@@ -34,16 +34,16 @@
 
 		<div class="cover-metrics" data-smear>
 			<div class="cover-metric">
-				<span class="cover-metric__k">Typography</span>
+				<span class="cover-metric__k" i18n-key="home.metrics.typography">Typography</span>
 				<span class="cover-metric__v">Serif <em>× MONO</em></span>
 			</div>
 			<div class="cover-metric">
-				<span class="cover-metric__k">Motion Curve</span>
+				<span class="cover-metric__k" i18n-key="home.metrics.motion">Motion Curve</span>
 				<span class="cover-metric__v">Bezier <em>(0,1,.15,1)</em></span>
 			</div>
 			<div class="cover-metric">
-				<span class="cover-metric__k">Plates</span>
-				<span class="cover-metric__v">13 Curated <em>01.MIKU</em></span>
+				<span class="cover-metric__k" i18n-key="home.metrics.plates">Plates</span>
+				<span class="cover-metric__v"><span i18n-key="home.metrics.platesCount">13 Curated</span> <em>01.MIKU</em></span>
 			</div>
 		</div>
 
@@ -61,11 +61,11 @@
 				<span class="btn__arrow" aria-hidden="true">↗</span>
 			</a>
 			<a class="btn btn--hairline" href="views/miku-svg.html" target="_blank" rel="noopener noreferrer">
-				<span>Miku SVG</span>
+				<span i18n-key="home.card.mikuSvg.short">Miku SVG</span>
 				<span class="btn__arrow" aria-hidden="true">↗</span>
 			</a>
 			<a class="btn btn--hairline" href="stock-sim/index.html" target="_blank" rel="noopener noreferrer">
-				<span>Stock Sim</span>
+				<span i18n-key="home.card.stockSim.short">Stock Sim</span>
 				<span class="btn__arrow" aria-hidden="true">↗</span>
 			</a>
 		</div>
@@ -80,7 +80,7 @@
 			</div>
 			<figcaption class="plate-caption">
 				<span class="plate-caption__title" id="home-plate-cap" i18n-key="home.cover.credit">Cover artwork</span>
-				<span class="plate-caption__code">ZOOM ↗</span>
+				<span class="plate-caption__code" i18n-key="common.zoom">ZOOM ↗</span>
 			</figcaption>
 			<div class="plate-switcher" role="tablist" aria-label="Cover plates">
 				<span class="plate-switcher__indicator" id="home-plate-ind" aria-hidden="true"></span>
@@ -107,12 +107,12 @@
 	<div class="ed-toc-bar" data-smear>
 		<div class="seg" id="home-toc-seg" role="tablist" aria-label="Filter channels">
 			<span class="seg__indicator" aria-hidden="true"></span>
-			<button type="button" class="seg__btn is-active" data-cat-filter="all">All (08)</button>
-			<button type="button" class="seg__btn" data-cat-filter="systems">Systems</button>
-			<button type="button" class="seg__btn" data-cat-filter="physics">Physics &amp; 3D</button>
-			<button type="button" class="seg__btn" data-cat-filter="archive">Archive</button>
+			<button type="button" class="seg__btn is-active" data-cat-filter="all" i18n-key="home.toc.filter.all">All (08)</button>
+			<button type="button" class="seg__btn" data-cat-filter="systems" i18n-key="home.toc.filter.systems">Systems</button>
+			<button type="button" class="seg__btn" data-cat-filter="physics" i18n-key="home.toc.filter.physics">Physics &amp; 3D</button>
+			<button type="button" class="seg__btn" data-cat-filter="archive" i18n-key="home.toc.filter.archive">Archive</button>
 		</div>
-		<span class="mono-faint" style="font-size:11px;letter-spacing:0.16em">ZERO-SHIFT EDITORIAL INDEX</span>
+		<span class="mono-faint" style="font-size:11px;letter-spacing:0.16em" i18n-key="home.toc.badge">ZERO-SHIFT EDITORIAL INDEX</span>
 	</div>
 
 	<ol class="ed-toc" id="home-toc-list">
@@ -173,8 +173,8 @@
 		<li class="ed-toc__item" data-cat="archive" data-preview-idx="0">
 			<a class="ed-toc__row" href="views/miku-svg.html" target="_blank" rel="noopener noreferrer" data-smear>
 				<span class="ed-toc__no">07</span>
-				<span class="ed-toc__name">Miku SVG study</span>
-				<span class="ed-toc__desc">Shared-edge cubic Bezier redraw of image_mk.jpg: 8 layers, 69 SVG shapes, gradients, zero seams and live path inspector beside the original.</span>
+				<span class="ed-toc__name" i18n-key="home.card.mikuSvg.title">Miku SVG study</span>
+				<span class="ed-toc__desc" i18n-key="home.card.mikuSvg.desc">Shared-edge cubic Bezier redraw of image_mk.jpg: 8 layers, 69 SVG shapes, gradients, zero seams and live path inspector beside the original.</span>
 				<span class="ed-toc__tag">SVG · 69</span>
 				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
@@ -182,8 +182,8 @@
 		<li class="ed-toc__item" data-cat="systems" data-preview-idx="6">
 			<a class="ed-toc__row" href="stock-sim/index.html" target="_blank" rel="noopener noreferrer" data-smear>
 				<span class="ed-toc__no">08</span>
-				<span class="ed-toc__name">STX Stock Market Sim</span>
-				<span class="ed-toc__desc">Random-generated global index trading simulator with breaking news shocks, 5 indices, 16 stocks, up to 100x leverage and liquidation stop.</span>
+				<span class="ed-toc__name" i18n-key="home.card.stockSim.title">STX Stock Market Sim</span>
+				<span class="ed-toc__desc" i18n-key="home.card.stockSim.desc">Random-generated multi-market trading simulator — 5 indices, 16 stocks, FX pairs and crypto, breaking-news shocks, up to 100x leverage and liquidation stop.</span>
 				<span class="ed-toc__tag">SIM · 100x</span>
 				<span class="ed-toc__go" aria-hidden="true">↗</span>
 			</a>
@@ -194,7 +194,7 @@
 		<img src="medias/editorial/plate-01-balcony.jpg" alt="">
 		<div class="toc-float-card__meta">
 			<span data-float-cap>FIG. 01</span>
-			<span>OPEN ↗</span>
+			<span i18n-key="common.openArrow">OPEN ↗</span>
 		</div>
 	</div>
 </section>
@@ -203,19 +203,19 @@
 <section class="section" aria-labelledby="folio-gallery-title">
 	<div class="folio">
 		<span class="folio__no">03</span>
-		<span id="folio-gallery-title">Visual Folio · Curated Plates</span>
+		<span id="folio-gallery-title" i18n-key="home.folio.title">Visual Folio · Curated Plates</span>
 		<span class="folio__rule" aria-hidden="true"></span>
 		<span class="geo-dots" aria-hidden="true"></span>
-		<span>CLICK ANY PLATE FOR FULL-RES LIGHTBOX</span>
+		<span i18n-key="home.folio.hint">CLICK ANY PLATE FOR FULL-RES LIGHTBOX</span>
 	</div>
 
 	<div class="ed-toc-bar" data-smear>
 		<div class="seg" id="home-gallery-seg" role="tablist" aria-label="Filter artwork mood">
 			<span class="seg__indicator" aria-hidden="true"></span>
-			<button type="button" class="seg__btn is-active" data-gal-filter="all">All Plates (10)</button>
-			<button type="button" class="seg__btn" data-gal-filter="daylight">Daylight &amp; Studio</button>
-			<button type="button" class="seg__btn" data-gal-filter="ink">Ink &amp; Paper</button>
-			<button type="button" class="seg__btn" data-gal-filter="tech">Tech &amp; Nocturne</button>
+			<button type="button" class="seg__btn is-active" data-gal-filter="all" i18n-key="home.folio.filter.all">All Plates (10)</button>
+			<button type="button" class="seg__btn" data-gal-filter="daylight" i18n-key="home.folio.filter.daylight">Daylight &amp; Studio</button>
+			<button type="button" class="seg__btn" data-gal-filter="ink" i18n-key="home.folio.filter.ink">Ink &amp; Paper</button>
+			<button type="button" class="seg__btn" data-gal-filter="tech" i18n-key="home.folio.filter.tech">Tech &amp; Nocturne</button>
 		</div>
 	</div>
 
@@ -297,14 +297,14 @@
 	<div class="tuner-box" data-smear>
 		<div class="folio">
 			<span class="folio__no">04</span>
-			<span id="tuner-title">Press Calibration · Live Issue Parameters</span>
+			<span id="tuner-title" i18n-key="home.tuner.title">Press Calibration · Live Issue Parameters</span>
 			<span class="folio__rule" aria-hidden="true"></span>
-			<button type="button" class="btn btn--sm" id="home-tuner-reset">Reset Press</button>
+			<button type="button" class="btn btn--sm" id="home-tuner-reset" i18n-key="home.tuner.reset">Reset Press</button>
 		</div>
 		<div class="tuner-grid">
 			<div class="ed-slider" data-ed-slider>
 				<div class="ed-slider__head">
-					<label class="ed-slider__label" for="home-sl-angle">01 · Ribbon Angle</label>
+					<label class="ed-slider__label" for="home-sl-angle" i18n-key="home.tuner.angle">01 · Ribbon Angle</label>
 					<output class="ed-slider__val">-31°</output>
 				</div>
 				<div class="ed-slider__rail-wrap">
@@ -317,7 +317,7 @@
 
 			<div class="ed-slider" data-ed-slider>
 				<div class="ed-slider__head">
-					<label class="ed-slider__label" for="home-sl-ink">02 · Overprint Ink</label>
+					<label class="ed-slider__label" for="home-sl-ink" i18n-key="home.tuner.ink">02 · Overprint Ink</label>
 					<output class="ed-slider__val">100%</output>
 				</div>
 				<div class="ed-slider__rail-wrap">
@@ -330,7 +330,7 @@
 
 			<div class="ed-slider" data-ed-slider>
 				<div class="ed-slider__head">
-					<label class="ed-slider__label" for="home-sl-smear">03 · Smear Gain</label>
+					<label class="ed-slider__label" for="home-sl-smear" i18n-key="home.tuner.smear">03 · Smear Gain</label>
 					<output class="ed-slider__val">1.00×</output>
 				</div>
 				<div class="ed-slider__rail-wrap">

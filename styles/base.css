@@ -620,4 +620,9 @@
 
 @media (max-width: 760px) {
 	.backdrop__ruler-y { display: none; }
+	.ribbon--miku::after { display: none; }
+	.toast-stack { left: var(--gut); right: var(--gut); bottom: 16px; align-items: stretch; }
+	.toast { width: 100%; box-shadow: 4px 4px 0 rgba(18, 16, 14, 0.09); }
+	.colophon__inner { gap: 6px 14px; font-size: 11.5px; }
+	.colophon__spacer { display: none; }
 }

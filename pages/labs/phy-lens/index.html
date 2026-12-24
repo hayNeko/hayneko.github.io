@@ -59,17 +59,35 @@
 	var activeTouchId = null;
 	var touchDragEnabled = false;
 
-	function resetObj() { obj.x = -200; obj.y = -150; }
+	function clampObj() {
+		var w = canvas.clientWidth || 300;
+		var h = canvas.clientHeight || 240;
+		var minX = -w / 2 + 16;
+		var maxY = h / 2 - 16;
+		obj.x = Math.max(minX, Math.min(obj.x, -10));
+		obj.y = Math.max(-maxY, Math.min(obj.y, maxY));
+	}
+
+	function resetObj() {
+		var w = canvas.clientWidth || 800;
+		var h = canvas.clientHeight || 360;
+		obj.x = Math.max(-w * 0.36, -200);
+		obj.y = Math.max(-h * 0.36, -120);
+		clampObj();
+	}
 	resetBtn.onclick = resetObj;
 
 	function resize() {
-		var dpr = window.devicePixelRatio || 1;
-		var w = canvas.clientWidth || 800;
-		canvas.height = Math.max(220, Math.round(w * 0.42));
+		var dpr = Math.min(window.devicePixelRatio || 1, 2);
+		var wrap = canvas.parentElement;
+		var w = (wrap && wrap.clientWidth) || canvas.clientWidth || 800;
+		var h = (wrap && wrap.clientHeight) || Math.max(240, Math.round(w * 0.48));
 		canvas.width = Math.round(w * dpr);
-		canvas.height = Math.round(canvas.height * dpr);
-		canvas.style.height = (canvas.height / dpr) + "px";
+		canvas.height = Math.round(h * dpr);
+		canvas.style.width = w + "px";
+		canvas.style.height = h + "px";
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		clampObj();
 	}
 	window.addEventListener("resize", resize);
 
@@ -88,6 +106,7 @@
 		if (Math.abs(p.x - obj.x) < 120) {
 			isDragging = true; touchDragEnabled = true; activeTouchId = e.touches[0].identifier;
 			obj.x = Math.min(p.x, -10); obj.y = p.y;
+			clampObj();
 		}
 	}
 	function onTouchMove(e) {
@@ -97,6 +116,7 @@
 			if (e.touches[i].identifier !== activeTouchId) continue;
 			var p = getCanvasCoordsFromClient(e.touches[i].clientX, e.touches[i].clientY);
 			obj.x = Math.min(p.x, -10); obj.y = p.y;
+			clampObj();
 			break;
 		}
 	}
@@ -120,6 +140,7 @@
 		var rect = canvas.getBoundingClientRect();
 		obj.x = Math.min(e.clientX - rect.left - canvas.clientWidth / 2, -10);
 		obj.y = e.clientY - rect.top - canvas.clientHeight / 2;
+		clampObj();
 	};
 
 	/* 纸 + 墨: 轴上细线、刻度点、三支光线用三种油墨色 */
@@ -252,7 +273,7 @@
 	};
 
 	resize();
-	window.addEventListener("resize", resize);
+	resetObj();
 	render();
 </script>
 </body>

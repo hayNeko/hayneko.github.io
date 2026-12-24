@@ -116,7 +116,10 @@
       const q = market.getQuote(params.symbol);
       if (!q) return { valid: false, reason: '标的无效' };
       const side = params.side === 'short' ? 'short' : 'long';
-      const leverage = Math.max(MIN_LEVERAGE, Math.min(MAX_LEVERAGE, Number(params.leverage) || 1));
+      const maxLev = q.maxLeverage || MAX_LEVERAGE;
+      const reqLev = Number(params.leverage) || 1;
+      const leverage = Math.max(MIN_LEVERAGE, Math.min(maxLev, reqLev));
+      const feeRate = q.feeRate !== undefined ? q.feeRate : COMMISSION_RATE;
       const orderType = params.orderType === 'limit' ? 'limit' : 'market';
       const execPrice =
         orderType === 'limit' && Number(params.limitPrice) > 0
@@ -136,7 +139,7 @@
       const notional = execPrice * qty;
       const initialMargin = notional / leverage;
       const maintenanceMargin = initialMargin * MAINT_MARGIN_RATIO;
-      const fee = notional * COMMISSION_RATE;
+      const fee = notional * feeRate;
       const sum = this.getSummary(market);
 
       // Estimate liquidation price if this order is added to current cross-margin account
@@ -156,6 +159,9 @@
       } else if (q.halted) {
         valid = false;
         reason = '该标的处于熔断停牌状态，暂停交易';
+      } else if (reqLev > maxLev) {
+        valid = false;
+        reason = '该品种最高杠杆 ' + maxLev + 'x';
       } else if (sum.availableMargin < initialMargin + fee) {
         valid = false;
         reason = '可用保证金不足';
@@ -171,9 +177,11 @@
         qty: qty,
         notional: notional,
         leverage: leverage,
+        maxLeverage: maxLev,
         initialMargin: initialMargin,
         maintenanceMargin: maintenanceMargin,
         fee: fee,
+        feeRate: feeRate,
         estLiqPrice: estLiqPrice
       };
     }
@@ -188,7 +196,13 @@
 
       const side = params.side === 'short' ? 'short' : 'long';
       const orderType = params.orderType === 'limit' ? 'limit' : 'market';
-      const leverage = Math.max(MIN_LEVERAGE, Math.min(MAX_LEVERAGE, Number(params.leverage) || 1));
+      const maxLev = q.maxLeverage || MAX_LEVERAGE;
+      const rawLev = Number(params.leverage) || 1;
+      if (rawLev > maxLev) {
+        return { ok: false, error: '该品种最高杠杆 ' + maxLev + 'x' };
+      }
+      const leverage = Math.max(MIN_LEVERAGE, Math.min(maxLev, rawLev));
+      const feeRate = q.feeRate !== undefined ? q.feeRate : COMMISSION_RATE;
       const stopLoss = params.stopLoss !== undefined && params.stopLoss !== null && params.stopLoss !== '' && Number(params.stopLoss) > 0
         ? Number(params.stopLoss)
         : null;
@@ -210,7 +224,7 @@
         }
         const notional = limitPrice * qty;
         const reqMargin = notional / leverage;
-        const fee = notional * COMMISSION_RATE;
+        const fee = notional * feeRate;
         const sum = this.getSummary(market);
         if (sum.availableMargin < reqMargin + fee) {
           return { ok: false, error: '可用保证金不足' };
@@ -274,10 +288,11 @@
     _executeOpen(market, spec) {
       const q = market.getQuote(spec.symbol);
       if (!q || q.halted) return { ok: false, error: '标的不可交易' };
+      const feeRate = q.feeRate !== undefined ? q.feeRate : COMMISSION_RATE;
       const notional = spec.execPrice * spec.qty;
       const initialMargin = notional / spec.leverage;
       const maintenanceMargin = initialMargin * MAINT_MARGIN_RATIO;
-      const fee = notional * COMMISSION_RATE;
+      const fee = notional * feeRate;
       const sum = this.getSummary(market);
 
       if (sum.availableMargin < initialMargin + fee) {
@@ -346,8 +361,9 @@
       const grossPnL = pos.side === 'long'
         ? (closePrice - pos.entryPrice) * pos.qty
         : (pos.entryPrice - closePrice) * pos.qty;
+      const feeRate = q.feeRate !== undefined ? q.feeRate : COMMISSION_RATE;
       const closeNotional = closePrice * pos.qty;
-      const closeFee = closeNotional * COMMISSION_RATE;
+      const closeFee = closeNotional * feeRate;
       const netPnL = grossPnL - closeFee;
       const totalTradeNet = grossPnL - pos.openFee - closeFee;
 
@@ -410,7 +426,8 @@
             ? notional * (1 - 1 / pos.leverage)
             : 0;
         if (borrowed > 0) {
-          totalDailyInterest += (borrowed * OVERNIGHT_FINANCE_ANNUAL) / 252;
+          const finRate = q.financeRate !== undefined ? q.financeRate : OVERNIGHT_FINANCE_ANNUAL;
+          totalDailyInterest += (borrowed * finRate) / 252;
         }
       }
       if (totalDailyInterest > 0) {

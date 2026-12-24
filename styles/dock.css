@@ -698,17 +698,38 @@ html.is-index-open { overflow: hidden; }
 		--dock-h: 52px;
 		--dock-menu-w: 96vw;
 	}
-	.dock { padding: 0 8px; }
-	.dock::after { left: 8px; }
-	.dock__avatar { padding: 6px; margin-right: 4px; }
+	.dock { padding: 0 6px; }
+	.dock::after { left: 6px; width: min(140px, 42vw); }
+	.dock__avatar { width: 46px; height: var(--dock-h); padding: 7px 5px; margin-right: 2px; }
 	.dock__toggle { width: 34px; }
 	#dock-search,
 	#dock-contact,
 	#dock-ink,
 	#dock-theme,
 	#dock-language { display: none; }
-	.dock__sep { margin: 0 4px; }
-	.dock__item { width: min(50px, calc((100vw - 92px) / 7)); }
+	.dock__sep { margin: 0 3px; }
+	.dock__rail { justify-content: space-between; }
+	.dock__item {
+		flex: 1 1 0;
+		width: auto;
+		min-width: 0;
+		max-width: 48px;
+	}
 	.dock__item[data-tip]::before,
 	.dock__avatar[data-tip]::before { display: none; }
+	.dock__now { padding-left: 8px; gap: 6px; font-size: 11.5px; }
+	.dock__now-day { display: none; }
+	.dock-index__item {
+		grid-template-columns: 32px minmax(0, 1fr);
+		gap: 10px;
+		padding: 13px 6px;
+	}
+	.dock-index__label { font-size: 20px; }
+	.dock-index__key { display: none; }
+	.dock-index__foot { gap: 10px 12px; }
+	.accent-switch,
+	.lang-switch { flex-wrap: wrap; }
+	.dock-menu__head { padding: 10px 12px; }
+	.dock-menu__item { padding: 11px 12px; }
+	.dock-menu__search { padding: 12px; }
 }

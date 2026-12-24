@@ -2,8 +2,9 @@
   'use strict';
   const SIM = (root.SIM = root.SIM || {});
 
-  function fmtPrice(v) {
+  function fmtPrice(v, decimals) {
     if (!Number.isFinite(v)) return '--';
+    if (decimals !== undefined && decimals !== null) return v.toFixed(decimals);
     if (v >= 1000) return v.toFixed(2);
     if (v >= 10) return v.toFixed(2);
     return v.toFixed(3);
@@ -233,7 +234,9 @@
           n.targetSymbol === sym ||
           n.impacts[sym] !== undefined ||
           (meta && meta.parentIndex && n.impacts[meta.parentIndex] !== undefined) ||
-          (meta && meta.sector && n.impacts[meta.sector] !== undefined)
+          (meta && meta.sector && n.impacts[meta.sector] !== undefined) ||
+          (meta && meta.board === 'fx' && n.impacts.FX_USD !== undefined) ||
+          (meta && meta.board === 'crypto' && n.impacts.CRYPTO !== undefined)
         ) {
           res.push(n);
         }
@@ -254,9 +257,10 @@
       ctx.fillRect(0, 0, w, h);
 
       const padLeft = 10;
-      const padRight = 68;
+      const padRight = 72;
       const padTop = 14;
       const padBottom = 22;
+      const priceDecimals = this.symbolMeta && this.symbolMeta.decimals !== undefined ? this.symbolMeta.decimals : undefined;
       const plotW = w - padLeft - padRight;
       const totalPlotH = h - padTop - padBottom;
       const volH = this.showVol ? Math.max(38, Math.floor(totalPlotH * 0.21)) : 0;
@@ -357,7 +361,7 @@
         ctx.moveTo(padLeft, y);
         ctx.lineTo(w - padRight, y);
         ctx.stroke();
-        ctx.fillText(fmtPrice(val), w - padRight + 5, y + 3);
+        ctx.fillText(fmtPrice(val, priceDecimals), w - padRight + 5, y + 3);
       }
 
       // Separator between price & volume
@@ -542,7 +546,7 @@
           ctx.stroke();
 
           ctx.setLineDash([]);
-          const tagText = (p.side === 'long' ? '多 ' : '空 ') + p.leverage + 'x @ ' + fmtPrice(p.entryPrice);
+          const tagText = (p.side === 'long' ? '多 ' : '空 ') + p.leverage + 'x @ ' + fmtPrice(p.entryPrice, priceDecimals);
           const tw = ctx.measureText(tagText).width + 10;
           ctx.fillStyle = col;
           ctx.fillRect(padLeft + 4, py - 9, tw, 16);
@@ -618,7 +622,7 @@
           ctx.fillStyle = '#fff';
           ctx.font = 'bold 10px Consolas, monospace';
           ctx.textAlign = 'left';
-          ctx.fillText(fmtPrice(lastBar.close), w - padRight + 5, ly + 3);
+          ctx.fillText(fmtPrice(lastBar.close, priceDecimals), w - padRight + 5, ly + 3);
           ctx.restore();
         }
       }
@@ -669,7 +673,7 @@
           ctx.fillStyle = '#fff';
           ctx.font = '10px Consolas, monospace';
           ctx.textAlign = 'left';
-          ctx.fillText(fmtPrice(hoverPrice), w - padRight + 5, snapY + 3);
+          ctx.fillText(fmtPrice(hoverPrice, priceDecimals), w - padRight + 5, snapY + 3);
         }
 
         // Date/time pill on X axis

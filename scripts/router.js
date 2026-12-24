@@ -54,7 +54,7 @@
 		return ROUTES[raw] ? raw : FALLBACK;
 	}
 
-	var VIEW_VER = '20261219f';
+	var VIEW_VER = '20261224b';
 
 	function load(partial) {
 		if (cache.has(partial)) return cache.get(partial);

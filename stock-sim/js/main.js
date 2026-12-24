@@ -17,7 +17,34 @@
 
       this.ui = new SIM.TerminalUI(this);
       this.startNewGame(this.seed, this.initialCash);
+      this._checkInitialDisclaimer();
       this._startLoop();
+    }
+
+    _checkInitialDisclaimer() {
+      let accepted = false;
+      try {
+        accepted = window.localStorage && window.localStorage.getItem('stx-disclaimer-v1') === '1';
+      } catch (e) {
+        accepted = false;
+      }
+      if (!accepted) {
+        this.speed = 0;
+        this.ui.updateSpeedUI(0, false);
+        this.ui.renderTopStripAndHeader();
+        this.ui.openHelpModal('disclaimer', true);
+      }
+    }
+
+    acceptDisclaimer() {
+      try {
+        if (window.localStorage) window.localStorage.setItem('stx-disclaimer-v1', '1');
+      } catch (e) {
+        // Ignore storage errors under restricted file:// contexts
+      }
+      if (this.account && !this.account.liquidated && this.speed === 0) {
+        this.setSpeed(1);
+      }
     }
 
     startNewGame(seed, initialCash) {

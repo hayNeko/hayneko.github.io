@@ -579,7 +579,7 @@ h3.dl-lab__title {
 
 .dl-field {
 	display: grid;
-	grid-template-columns: 92px minmax(0, 1fr) 64px;
+	grid-template-columns: 92px minmax(0, 1fr) minmax(64px, auto);
 	align-items: center;
 	gap: 8px;
 }
@@ -588,6 +588,7 @@ h3.dl-lab__title {
 	font-size: 12.5px;
 	line-height: 1.3;
 	color: var(--fg-dim);
+	min-width: 0;
 }
 
 .dl-field__val {
@@ -595,11 +596,17 @@ h3.dl-lab__title {
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 	text-align: right;
+	white-space: nowrap;
 	color: var(--fg);
 }
 
-@media (max-width: 420px) {
-	.dl-field { grid-template-columns: 74px minmax(0, 1fr) 54px; }
+@media (max-width: 480px) {
+	.dl-field {
+		grid-template-columns: 74px minmax(0, 1fr) minmax(56px, auto);
+		gap: 6px;
+	}
+	.dl-field__label { font-size: 12px; }
+	.dl-field__val { font-size: 11.5px; }
 }
 
 input[type="range"].dl-range {
@@ -721,7 +728,9 @@ input[type="range"].dl-range::-moz-range-thumb {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 8px;
+	flex-wrap: wrap;
+	gap: 2px 8px;
+	min-width: 0;
 	padding: 6px 9px;
 	background: var(--paper-0);
 }
@@ -740,6 +749,14 @@ input[type="range"].dl-range::-moz-range-thumb {
 	font-size: 12.5px;
 	font-variant-numeric: tabular-nums;
 	color: var(--fg);
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+	.dl-readout { padding: 6px 7px; gap: 2px 6px; }
+	.dl-readout__v { font-size: 11.5px; }
+	.dl-lab__stage { padding: 8px; }
+	.dl-chap { padding: 6px 10px; font-size: 12.5px; }
 }
 
 /* 讀數格固定兩欄, 半格空白只會出現在「已用格數」是奇數時。這裡自我偵測, 不必每個實驗自己補 span:
@@ -795,8 +812,7 @@ input[type="range"].dl-range::-moz-range-thumb {
 @media (pointer: coarse) {
 	.dl-btn,
 	.dl-chap,
-	.dl-subnav a,
-	.dl-chip { min-height: 44px; }
+	.dl-subnav a { min-height: 44px; }
 
 	input[type="range"].dl-range { height: 40px; }
 

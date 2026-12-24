@@ -494,6 +494,19 @@ a { color: inherit; }
 .controls > div { display: flex; align-items: center; gap: 10px; }
 .controls input[type="range"] { flex: 1 1 140px; }
 
+.readout {
+	margin: 14px 0 18px;
+	padding: 12px 14px;
+	border: 1px solid var(--line);
+	background: var(--paper-0);
+	line-height: 1.85;
+}
+
+.info {
+	margin-bottom: 12px;
+	line-height: 1.75;
+}
+
 /* phy-lens */
 .lab-container { padding: 18px 20px 10px; }
 .header {
@@ -588,15 +601,36 @@ a { color: inherit; }
 @media (max-width: 1000px) {
 	#main-container { flex-direction: column; }
 	#left-panel, #right-panel { flex: 1 1 auto; width: 100%; }
-	#canvas-wrapper { height: clamp(260px, 44vh, 480px); }
+	#canvas-wrapper { height: clamp(280px, 44vh, 480px); }
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+	#right-panel {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
 }
 
 /* ---------------------------------------------------------------- 移动端 */
 @media (max-width: 720px) {
 	.lab-page { padding: 0 14px 46px; }
-	.lab-head { gap: 8px; }
-	.lab-head__path { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.lab-head {
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: 6px;
+		padding: 12px 0 10px;
+		font-size: 11.5px;
+	}
+	.lab-head__prompt { flex: 0 0 auto; }
+	.lab-head__path {
+		min-width: 0;
+		flex: 0 1 auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.lab-head__tag { display: none; }
+	.lab-back { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; }
 
 	.lab-panel, .lab-stage, .lab-container, #left-panel, .graph-container { padding: 12px; }
 
@@ -606,21 +640,43 @@ a { color: inherit; }
 	input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -9px; }
 	input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
 
-	/* phy-default: 控件竖排, 滑杆占满一行 */
+	/* phy-default: 控件竖排, 滑杆占满一行(必须重置 flex-basis 避免竖排变成 140px 高度) */
 	.controls { flex-direction: column; align-items: stretch; gap: 10px; }
 	.controls > div { display: flex; align-items: center; gap: 10px; }
-	.controls input[type="range"] { width: 100%; }
+	.controls input[type="range"] { flex: 0 0 auto; width: 100%; }
 
-	/* phy-lens: 头部竖排, 画布矮一点 */
+	/* phy-lens: 透镜切换按钮并排两列, 滑杆 + 重置紧跟其后 */
 	.header { flex-direction: column; align-items: stretch; gap: 10px; }
-	.header .controls { flex-direction: column; align-items: stretch; gap: 10px; }
-	#info-badge { align-self: flex-start; }
-	#canvas-wrapper { height: clamp(240px, 42vh, 420px); }
+	.header .controls:first-child {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.header .controls:last-child { flex-direction: column; align-items: stretch; gap: 8px; }
+	.header .controls > div input[type="range"] { flex: 1 1 auto; width: auto; }
+	.status-bar {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px 12px;
+		font-size: 12.5px;
+	}
+	#info-badge { grid-column: 1 / -1; justify-self: start; }
+	#canvas-wrapper { height: clamp(260px, 44vh, 400px); }
 
-	/* 摇杆给大一点, 拇指才推得动 */
-	#joystick-container { width: 150px; height: 150px; }
-	#joystick-handle { width: 38px; height: 38px; }
+	/* phy-ntlaw2: 读数与滑杆标签对齐, 摇杆适合拇指拖动 */
+	.info { font-size: 12.5px; line-height: 1.75; }
+	.control-group { gap: 8px; margin-bottom: 10px; }
+	.control-group label { min-width: 66px; font-size: 13px; }
+	#joystick-container { width: 146px; height: 146px; }
+	#joystick-handle { width: 36px; height: 36px; }
 	#export-btn { width: 100%; }
+
+	/* phy-wave: 读数在窄屏上整齐两列 */
+	.wave__readout {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px 12px;
+	}
 }
 
 @media (max-width: 900px) and (orientation: landscape) {

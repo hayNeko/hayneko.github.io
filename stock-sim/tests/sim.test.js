@@ -199,6 +199,60 @@ for (const seed of SEEDS) {
     }
   }
   check(`种子 ${seed}: 美国与亚洲指数相关性在 0.2–0.8 之间`, crossOk, crossPairs.join(', '));
+
+  // FX & Crypto statistical checks (30 years)
+  const FX_TARGETS = {
+    FDX: 0.07,
+    'ERO/FDU': 0.075,
+    'SLP/FDU': 0.085,
+    'FDU/TKY': 0.10
+  };
+  const fxRets = {};
+  const fxVol = {};
+  let fxVolOk = true;
+  const fxVolSummary = [];
+  for (const sym of Object.keys(FX_TARGETS)) {
+    const closes = market.history(sym, '1d').map((b) => b.close);
+    const rets = [];
+    for (let i = 1; i < closes.length; i++) rets.push(Math.log(closes[i] / closes[i - 1]));
+    fxRets[sym] = rets;
+    fxVol[sym] = stdDev(rets) * Math.sqrt(252);
+    const target = FX_TARGETS[sym];
+    if (!(fxVol[sym] >= target * 0.5 && fxVol[sym] <= target * 1.5)) fxVolOk = false;
+    fxVolSummary.push(`${sym}=${(fxVol[sym] * 100).toFixed(2)}%(目标${(target * 100).toFixed(1)}%)`);
+  }
+  check(`种子 ${seed}: 外汇主要品种年化波动率在目标 ±50% 范围内`, fxVolOk, fxVolSummary.join(', '));
+
+  const hkyCloses = market.history('FDU/HKY', '1d').map((b) => b.close);
+  let hkyMin = Infinity, hkyMax = -Infinity;
+  for (let i = 0; i < hkyCloses.length; i++) {
+    if (hkyCloses[i] < hkyMin) hkyMin = hkyCloses[i];
+    if (hkyCloses[i] > hkyMax) hkyMax = hkyCloses[i];
+  }
+  const hkyPegOk = hkyCloses.length > 0 && hkyMin >= 7.75 - 1e-9 && hkyMax <= 7.85 + 1e-9;
+  check(`种子 ${seed}: FDU/HKY 30年日收盘严格在 [7.75, 7.85] 内`, hkyPegOk, `min=${hkyMin.toFixed(4)}, max=${hkyMax.toFixed(4)}`);
+
+  const crxCloses = market.history('CRX', '1d').map((b) => b.close);
+  const crxRets = [];
+  for (let i = 1; i < crxCloses.length; i++) crxRets.push(Math.log(crxCloses[i] / crxCloses[i - 1]));
+  const crxVol = stdDev(crxRets) * Math.sqrt(252);
+  const crxVolOk = crxVol >= 0.40 && crxVol <= 1.10;
+  check(`种子 ${seed}: CRX 年化波动率在 40%–110% 范围内`, crxVolOk, `CRX=${(crxVol * 100).toFixed(1)}%`);
+
+  const boardOrderOk = crxVol > realizedVol.NQX && realizedVol.NQX > fxVol.FDX;
+  check(
+    `种子 ${seed}: 波动率层级满足 vol(CRX) > vol(NQX) > vol(FDX)`,
+    boardOrderOk,
+    `CRX=${(crxVol * 100).toFixed(1)}%, NQX=${(realizedVol.NQX * 100).toFixed(1)}%, FDX=${(fxVol.FDX * 100).toFixed(2)}%`
+  );
+
+  const cEroFdx = pearson(fxRets['ERO/FDU'], fxRets.FDX);
+  const cEroSpr = pearson(fxRets['ERO/FDU'], dailyRets.SPR);
+  check(
+    `种子 ${seed}: 外汇相关性 corr(ERO/FDU, FDX) < -0.5 且 |corr(ERO/FDU, SPR)| < 0.5`,
+    cEroFdx < -0.5 && Math.abs(cEroSpr) < 0.5,
+    `ERO/FDU-FDX=${cEroFdx.toFixed(3)}, ERO/FDU-SPR=${cEroSpr.toFixed(3)}`
+  );
 }
 
 console.log(`\n(3种子 × 30年全tick模拟耗时: ${((Date.now() - t0) / 1000).toFixed(2)}s)\n`);
@@ -339,6 +393,48 @@ console.log(`\n(3种子 × 30年全tick模拟耗时: ${((Date.now() - t0) / 1000
     '1x 无杠杆仓位在 -5% 冲击下不爆仓',
     survived,
     `剩余权益=${sum.equity.toFixed(2)}, 保证金水平=${(sum.marginLevel * 100).toFixed(1)}%`
+  );
+}
+
+{
+  // 3d. Multi-market account checks: BTX leverage cap (max 20x) & ERO/FDU 0.01% fee
+  const rng = new SIM.RNG(404);
+  const market = new SIM.Market(rng, { enableNews: false });
+  const account = new SIM.Account(100000);
+  market.bindAccount(account);
+  market.step();
+
+  const btx50 = account.placeOrder(market, {
+    symbol: 'BTX',
+    side: 'long',
+    notional: 20000,
+    leverage: 50
+  });
+  check(
+    '账户单元检查: BTX 下 50x 杠杆被拒绝（含“最高杠杆”）',
+    !btx50.ok && String(btx50.error || '').includes('最高杠杆'),
+    btx50.error
+  );
+
+  const btx20 = account.placeOrder(market, {
+    symbol: 'BTX',
+    side: 'long',
+    notional: 20000,
+    leverage: 20
+  });
+  check('账户单元检查: BTX 下 20x 杠杆可正常成交', btx20.ok, btx20.ok ? `fee=${btx20.fee.toFixed(2)}` : btx20.error);
+
+  const fxRes = account.placeOrder(market, {
+    symbol: 'ERO/FDU',
+    side: 'long',
+    notional: 100000,
+    leverage: 10
+  });
+  const fxFeeOk = fxRes.ok && Math.abs(fxRes.fee - 10.0) < 1e-6;
+  check(
+    '账户单元检查: ERO/FDU 名义 100000 手续费 = 10.00 (0.01%)',
+    fxFeeOk,
+    fxRes.ok ? `fee=${fxRes.fee.toFixed(4)}` : fxRes.error
   );
 }
 

@@ -69,8 +69,9 @@
       </div>
 
       <div class="topbar-right">
-        <button id="btn-settings" class="top-action-btn" title="终端设置">⚙ 设置</button>
-        <button id="btn-newgame" class="top-action-btn primary" title="开启新模拟">＋ 新游戏</button>
+        <button type="button" id="btn-help" class="top-action-btn" title="玩法说明、市场特性与免责声明">ℹ 说明</button>
+        <button type="button" id="btn-settings" class="top-action-btn" title="终端设置">⚙ 设置</button>
+        <button type="button" id="btn-newgame" class="top-action-btn primary" title="开启新模拟">＋ 新游戏</button>
       </div>
     </header>
 
@@ -80,12 +81,14 @@
       <aside id="watchlist-pane">
         <div class="pane-header">
           <span class="pane-title">自选行情</span>
-          <div class="wl-filters">
-            <button class="mini-tab active" data-wl-filter="all">全部</button>
-            <button class="mini-tab" data-wl-filter="index">指数</button>
-            <button class="mini-tab" data-wl-filter="stock">个股</button>
-            <button class="mini-tab" id="btn-wl-group" title="按指数分组/平铺切换">分组</button>
-          </div>
+          <button type="button" class="mini-tab active" id="btn-wl-group" title="按板块分组/平铺切换">分组</button>
+        </div>
+        <div class="wl-filter-row" id="wl-filter-row">
+          <button type="button" class="mini-tab active" data-wl-filter="all">全部</button>
+          <button type="button" class="mini-tab" data-wl-filter="index">指数</button>
+          <button type="button" class="mini-tab" data-wl-filter="stock">个股</button>
+          <button type="button" class="mini-tab" data-wl-filter="fx">外汇</button>
+          <button type="button" class="mini-tab" data-wl-filter="crypto">加密</button>
         </div>
         <div class="wl-table-wrap">
           <table class="data-table wl-table" id="watchlist-table">
@@ -118,6 +121,7 @@
               <span id="q-change" class="q-change mono">--</span>
               <span id="q-changepct" class="q-changepct mono">--</span>
             </div>
+            <div id="q-traits" class="q-traits" title=""></div>
           </div>
           <div class="quote-stats-grid">
             <div class="q-stat"><span class="q-stat-l">今开</span><span id="q-open" class="q-stat-v mono">--</span></div>
@@ -217,7 +221,7 @@
 
             <div class="form-row">
               <div class="label-line">
-                <label for="inp-lev-slider">杠杆倍数</label>
+                <label for="inp-lev-slider">杠杆倍数 <span id="lbl-lev-cap" class="lev-cap mono">上限 100x</span></label>
                 <span id="lbl-leverage-val" class="lev-val mono">5x</span>
               </div>
               <div class="lev-presets">
@@ -380,6 +384,8 @@
         <span class="conn-dot" id="sb-conn-dot"></span>
         <span id="sb-conn-text">模拟引擎已连接 (本地运行)</span>
         <span class="sb-sep">|</span>
+        <button type="button" id="btn-disclaimer-link" class="sb-disclaimer-btn" title="查看免责声明">模拟数据 · 非投资建议</button>
+        <span class="sb-sep">|</span>
         <span id="sb-clock" class="mono">2027-01-04 09:30</span>
         <span class="sb-sep">|</span>
         <span id="sb-day" class="mono">存活交易日: 0</span>
@@ -397,6 +403,101 @@
 
   <!-- 突发新闻 Toast 容器 -->
   <div id="toast-container"></div>
+
+  <!-- 玩法说明 / 市场特性 / 免责声明弹窗 -->
+  <div id="help-modal" class="modal-backdrop hidden">
+    <div class="modal-card help-modal-card">
+      <div class="modal-header">
+        <h3 id="help-modal-title">STX 模拟终端说明与免责声明</h3>
+        <button type="button" class="modal-close" id="btn-help-close" data-close="help-modal">✕</button>
+      </div>
+      <div class="help-tabs" id="help-tabs">
+        <button type="button" class="help-tab active" data-htab="guide">玩法说明</button>
+        <button type="button" class="help-tab" data-htab="markets">市场特性</button>
+        <button type="button" class="help-tab" data-htab="disclaimer">免责声明</button>
+      </div>
+      <div class="modal-body help-body">
+        <div class="htab-pane active" id="hpane-guide">
+          <div class="help-section">
+            <h4>1. 三大交易板块与交易机制</h4>
+            <ul>
+              <li><strong>股指与个股</strong>：5 大虚构全球指数 + 16 只成分股，含市场状态切换与波动聚集；指数单日跌 <strong>7% / 13% / 20%</strong> 触发熔断停牌（15分钟 / 15分钟 / 当日停牌）。</li>
+              <li><strong>外汇大盘</strong>：联邦元指数及 4 组主要货币对，低波动、均值回归、点差与手续费极低（0.01%），含避险货币与联系汇率窄幅区间机制，<strong>无熔断</strong>。</li>
+              <li><strong>加密货币</strong>：加密综合指数及 4 大虚构币种，模拟 7×24 独立牛熊周期（狂热牛/平稳/熊市/寒冬）、趋势动量、肥尾跳跃与 Meme 暴拉回吐，最高 10x–20x 杠杆，<strong>无熔断</strong>。</li>
+            </ul>
+          </div>
+          <div class="help-section">
+            <h4>2. 全仓保证金与爆仓停止规则</h4>
+            <ul>
+              <li>支持市价单、限价单（点击五档盘口可快速填价）以及止损/止盈单。</li>
+              <li>全仓保证金：初始保证金 = 名义价值 / 杠杆；维持保证金 = 初始保证金的 <strong>50%</strong>。保证金水平 &lt; 150% 黄色预警，&lt; 120% 红色闪烁「追加保证金」。</li>
+              <li>每个交易分钟（含隔夜跳空与突发新闻冲击后）实时风控：当账户权益 ≤ 维持保证金（或空仓且权益 ≤ 0）时立即强制平仓，账户可能出现穿仓，随后<strong>模拟永久停止</strong>，可通过「新游戏」或结算页重开。</li>
+              <li>每日收盘对杠杆借入部分及做空仓位结算隔夜融资利息（股指/个股 5%/年、外汇 3%/年、加密 10%/年，按 252 日折算）。</li>
+            </ul>
+          </div>
+          <div class="help-section">
+            <h4>3. 快捷操作</h4>
+            <ul>
+              <li><kbd>Space</kbd> 暂停 / 继续时钟；<kbd>B</kbd> 快速买入做多当前标的；<kbd>S</kbd> 快速卖出做空当前标的。</li>
+              <li>图表区支持鼠标滚轮缩放、左键拖拽平移、悬停查看 OHLC 与新闻标记、双击或点击 <code>⟲ 最新</code> 复位视图。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="htab-pane" id="hpane-markets">
+          <div class="help-board-summary">
+            <div class="hbs-card">
+              <div class="hbs-title">股指与个股</div>
+              <div class="hbs-desc">4 态马尔可夫链 + GARCH(1,1) + 全球/区域因子；指数最高 100x、个股 50x，手续费 0.05%，有三级熔断。</div>
+            </div>
+            <div class="hbs-card">
+              <div class="hbs-title">外汇大盘</div>
+              <div class="hbs-desc">联邦元因子 + 缓慢公允值均值回归 + 避险东瀛円套息平仓 + 香江元 [7.75, 7.85] 联汇；最高 100x，手续费 0.01%，无熔断。</div>
+            </div>
+            <div class="hbs-card">
+              <div class="hbs-title">加密货币</div>
+              <div class="hbs-desc">独立 4 态狂热/寒冬周期 + 60 分钟动量 + 肥尾跳跃 + DOGX Meme 拉盘回吐；最高 20x（DOGX 10x），手续费 0.10%，无熔断。</div>
+            </div>
+          </div>
+          <div class="help-table-wrap">
+            <table class="data-table help-markets-table">
+              <thead>
+                <tr>
+                  <th class="col-left">代码</th>
+                  <th class="col-left">名称</th>
+                  <th class="col-center">板块</th>
+                  <th class="col-right">参考波动</th>
+                  <th class="col-right">点差</th>
+                  <th class="col-right">手续费</th>
+                  <th class="col-right">最高杠杆</th>
+                  <th class="col-left">走势特性</th>
+                </tr>
+              </thead>
+              <tbody id="help-markets-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="htab-pane" id="hpane-disclaimer">
+          <div class="disclaimer-box">
+            <div class="disclaimer-lead">请在使用本模拟交易平台前仔细阅读以下免责声明：</div>
+            <ol class="disclaimer-list">
+              <li><strong>完全虚构与随机生成</strong>：本平台内展示的所有行情报价、K 线走势、成交量、突发新闻、财经日历、指数名称、公司名称、货币对及加密资产均由本地数学模型与伪随机数算法随机生成，纯属虚构，与任何真实金融市场、交易所、指数编制机构、上市公司、主权货币或加密项目均无任何关联，如有雷同纯属巧合。</li>
+              <li><strong>仅供学习与娱乐，非投资建议</strong>：本平台仅作为量化金融模型演示、界面交互体验与个人娱乐学习工具使用，不构成任何形式的投资建议、财务规划、交易推荐或收益承诺。</li>
+              <li><strong>不涉及真实资金与交易</strong>：本平台不接入任何真实交易通道，不涉及真实货币资金、虚拟资产充提或任何形式的真实交易撮合，账户内显示的资金与盈亏均为虚拟模拟数值。</li>
+              <li><strong>模拟结果不代表真实市场</strong>：模拟环境中的历史表现、盈利情况或爆仓过程均不能作为真实金融市场表现的参考或预测依据。</li>
+              <li><strong>高杠杆与市场风险警示</strong>：现实金融市场中的杠杆交易、外汇保证金交易及加密货币交易均具有极高风险，价格剧烈波动、流动性枯竭或跳空缺口可能导致损失全部本金甚至超出本金（穿仓）。请勿将模拟操作经验直接套用于真实资金交易。</li>
+              <li><strong>本地离线运行与隐私声明</strong>：本平台所有计算与状态完全在您的本地浏览器内运行，不向任何服务器上传数据，亦不收集、存储或共享任何个人身份或行为信息（仅在浏览器本地保存免责声明确认标记）。</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btn-help-ok" data-close="help-modal">关闭</button>
+        <button type="button" class="btn-primary hidden" id="btn-disclaimer-agree">我已知悉并同意</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 设置弹窗 -->
   <div id="settings-modal" class="modal-backdrop hidden">

@@ -68,6 +68,12 @@
 		"index.label": "目录",
 		"avatar": {
 			"tip": "Ichinose Miku"
+		},
+		"ink": {
+			"bordeaux": "勃艮第红",
+			"miku": "初音青",
+			"prussian": "普鲁士蓝",
+			"ochre": "暖赭金"
 		}
 	},
 	"footer": {
@@ -321,6 +327,10 @@
 			"seedLabel": "种子",
 			"seedRandom": "随机",
 			"title": "俄罗斯方块"
+		},
+		"banner": {
+			"label": "可玩特辑",
+			"cap": "浏览器内 3D 与街机机台 · 支持键鼠与触屏操作"
 		}
 	},
 	"header": {
@@ -351,6 +361,16 @@
 			"i486": {
 				"title": "i486DX 个人计算机",
 				"desc": "一整个 80486DX 跑在标签页里：自写 BIOS、HYFS 硬盘、可启动的迷你内核，以及带实时反汇编的汇编 IDE。"
+			},
+			"mikuSvg": {
+				"short": "Miku SVG",
+				"title": "初音 SVG 矢量重绘",
+				"desc": "基于共享边界三次贝塞尔曲线重绘 image_mk.jpg：8 个图层、69 个矢量图形、渐变着色、零缝隙，并与原图并排提供实时路径检视。"
+			},
+			"stockSim": {
+				"short": "模拟交易",
+				"title": "STX 全球大盘模拟交易",
+				"desc": "随机生成的多市场模拟交易终端——5 大指数、16 只个股、外汇与加密资产，含突发新闻冲击、最高 100 倍杠杆与强制平仓机制。"
 			}
 		},
 		"quick": {
@@ -364,7 +384,9 @@
 			"cjk": "关于代码 · 物理 · 动画",
 			"lede": "一个学生，一台键盘，和物理之间一场没完的争论。结果都留在这里。",
 			"contents": "本期目录",
-			"credit": "封面作品"
+			"credit": "封面作品",
+			"eyebrow": "个人杂志 · 代码、物理与二次元",
+			"subline": "一份关于代码、物理与初音的个人刊物。"
 		},
 		"statement": {
 			"eyebrow": "卷首",
@@ -377,6 +399,38 @@
 			"meta": "图版 01",
 			"quote": "这里的东西都是夜里做完作业之后做的。",
 			"credit": "图版 01 · 夜"
+		},
+		"metrics": {
+			"typography": "排印体系",
+			"motion": "动效曲线",
+			"plates": "精选图版",
+			"platesCount": "13 幅收录"
+		},
+		"toc": {
+			"badge": "零偏移杂志目次",
+			"filter": {
+				"all": "全部 (08)",
+				"systems": "系统与工具",
+				"physics": "物理与 3D",
+				"archive": "归档与图集"
+			}
+		},
+		"folio": {
+			"title": "视觉特辑 · 精选图版",
+			"hint": "点击任意图版查看高清灯箱",
+			"filter": {
+				"all": "全部图版 (10)",
+				"daylight": "日光与棚拍",
+				"ink": "墨韵与纸本",
+				"tech": "科技与夜色"
+			}
+		},
+		"tuner": {
+			"title": "版式校色台 · 实时刊物参数",
+			"reset": "恢复默认",
+			"angle": "01 · 斜带倾角",
+			"ink": "02 · 叠印油墨",
+			"smear": "03 · 拖影增益"
 		}
 	},
 	"info": {
@@ -590,7 +644,11 @@
 			"available": "下载",
 			"dead": "已失效"
 		},
-		"subtitle": "我愿意上传的东西都在这里。体积是约数；失效的条目留存作记录。"
+		"subtitle": "我愿意上传的东西都在这里。体积是约数；失效的条目留存作记录。",
+		"banner": {
+			"label": "档案图版",
+			"cap": "收录的代码库、技术手册与历史留档记录"
+		}
 	},
 	"tab": {
 		"away": "Miku! 快回来看看 "
@@ -603,7 +661,10 @@
 			"tag": "交互式"
 		},
 		"index": "命令索引",
-		"indexHint": "Tab 补全，↑ 翻历史"
+		"indexHint": "Tab 补全，↑ 翻历史",
+		"banner": {
+			"cap": "交互式命令解释器 · Tab 自动补全 · 实时主题油墨控制"
+		}
 	},
 	"title": {
 		"horizon": "Ichinose Horizon · Ichinose Miku",
@@ -619,5 +680,13 @@
 	},
 	"boot": {
 		"sub": "一份关于代码、物理与动画的个人刊物。"
+	},
+	"common": {
+		"prev": "← 上一张",
+		"next": "下一张 →",
+		"closeEsc": "关闭 [Esc]",
+		"zoom": "查看大图 ↗",
+		"inspect": "点击检视高清图 ↗",
+		"openArrow": "打开 ↗"
 	}
 }

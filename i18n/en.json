@@ -68,6 +68,12 @@
 		"index.label": "Index",
 		"avatar": {
 			"tip": "Ichinose Miku"
+		},
+		"ink": {
+			"bordeaux": "Bordeaux",
+			"miku": "Miku",
+			"prussian": "Prussian",
+			"ochre": "Ochre"
 		}
 	},
 	"footer": {
@@ -321,6 +327,10 @@
 			"seedLabel": "Seed",
 			"seedRandom": "Random",
 			"title": "Tetris"
+		},
+		"banner": {
+			"label": "PLAYABLE FOLIO",
+			"cap": "IN-BROWSER 3D & ARCADE CABINETS · KEYBOARD, MOUSE & TOUCH"
 		}
 	},
 	"header": {
@@ -351,6 +361,16 @@
 			"i486": {
 				"title": "i486DX personal computer",
 				"desc": "A whole 80486DX in a tab: self-written BIOS, HYFS disk, a bootable mini-kernel and an assembly IDE with a live disassembler."
+			},
+			"mikuSvg": {
+				"short": "Miku SVG",
+				"title": "Miku SVG study",
+				"desc": "Shared-edge cubic Bezier redraw of image_mk.jpg: 8 layers, 69 SVG shapes, gradients, zero seams and live path inspector beside the original."
+			},
+			"stockSim": {
+				"short": "Stock Sim",
+				"title": "STX Stock Market Sim",
+				"desc": "Random-generated multi-market trading simulator — 5 indices, 16 stocks, FX pairs and crypto, breaking-news shocks, up to 100x leverage and liquidation stop."
 			}
 		},
 		"quick": {
@@ -364,7 +384,9 @@
 			"cjk": "A PERSONAL MAGAZINE",
 			"lede": "A student, a keyboard, and a long-running argument with physics. This is where the results are kept.",
 			"contents": "Contents",
-			"credit": "Cover artwork"
+			"credit": "Cover artwork",
+			"eyebrow": "Editorial Magazine · Code, Physics & Anime",
+			"subline": "A personal issue of code, physics & Miku."
 		},
 		"statement": {
 			"eyebrow": "Editor's note",
@@ -377,6 +399,38 @@
 			"meta": "Plate 01",
 			"quote": "Everything here was made at night, after the homework was finished.",
 			"credit": "Plate 01 · Night"
+		},
+		"metrics": {
+			"typography": "Typography",
+			"motion": "Motion Curve",
+			"plates": "Plates",
+			"platesCount": "13 Curated"
+		},
+		"toc": {
+			"badge": "ZERO-SHIFT EDITORIAL INDEX",
+			"filter": {
+				"all": "All (08)",
+				"systems": "Systems",
+				"physics": "Physics & 3D",
+				"archive": "Archive"
+			}
+		},
+		"folio": {
+			"title": "Visual Folio · Curated Plates",
+			"hint": "CLICK ANY PLATE FOR FULL-RES LIGHTBOX",
+			"filter": {
+				"all": "All Plates (10)",
+				"daylight": "Daylight & Studio",
+				"ink": "Ink & Paper",
+				"tech": "Tech & Nocturne"
+			}
+		},
+		"tuner": {
+			"title": "Press Calibration · Live Issue Parameters",
+			"reset": "Reset Press",
+			"angle": "01 · Ribbon Angle",
+			"ink": "02 · Overprint Ink",
+			"smear": "03 · Smear Gain"
 		}
 	},
 	"info": {
@@ -590,7 +644,11 @@
 			"available": "Download",
 			"dead": "Unavailable"
 		},
-		"subtitle": "Everything I have bothered to upload. Sizes are approximate; dead entries stay on the record."
+		"subtitle": "Everything I have bothered to upload. Sizes are approximate; dead entries stay on the record.",
+		"banner": {
+			"label": "ARCHIVE FOLIO",
+			"cap": "PRESERVED LIBRARIES, MANUALS & RECORDED ENTRIES"
+		}
 	},
 	"tab": {
 		"away": "Miku! Come back soon to "
@@ -603,7 +661,10 @@
 			"tag": "Interactive"
 		},
 		"index": "Command index",
-		"indexHint": "Tab completes, ↑ recalls"
+		"indexHint": "Tab completes, ↑ recalls",
+		"banner": {
+			"cap": "INTERACTIVE COMMAND INTERPRETER · TAB COMPLETION · LIVE ACCENT CONTROL"
+		}
 	},
 	"title": {
 		"horizon": "Ichinose Horizon · Ichinose Miku",
@@ -619,5 +680,13 @@
 	},
 	"boot": {
 		"sub": "A personal magazine about code, physics and animation."
+	},
+	"common": {
+		"prev": "← Prev",
+		"next": "Next →",
+		"closeEsc": "Close [Esc]",
+		"zoom": "ZOOM ↗",
+		"inspect": "CLICK TO INSPECT ↗",
+		"openArrow": "OPEN ↗"
 	}
 }

@@ -7,8 +7,9 @@
     return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  function fmtPrice(v) {
+  function fmtPrice(v, decimals) {
     if (!Number.isFinite(v)) return '--';
+    if (decimals !== undefined && decimals !== null) return v.toFixed(decimals);
     if (v >= 1000) return v.toFixed(2);
     if (v >= 10) return v.toFixed(2);
     return v.toFixed(3);
@@ -82,12 +83,15 @@
       this.colorScheme = 'western'; // 'cn' (红涨绿跌) | 'western' (绿涨红跌)
       this.autoPauseBreaking = false;
       this._selectedCapital = 100000;
+      this._disclaimerForced = false;
+      this._helpMarketsBuilt = false;
 
       // Persistent DOM caches (prevents innerHTML destruction from swallowing clicks)
       this._prevPrices = Object.create(null);
       this._flashTimes = Object.create(null);
       this._tickerNodes = Object.create(null);
       this._wlNodes = Object.create(null);
+      this._wlBoardRows = Object.create(null);
       this._wlOrderKey = '';
       this._lastSparkDay = -1;
       this._lastSparkTime = 0;
@@ -111,12 +115,23 @@
       this._initResizer();
     }
 
+    getDecimals(sym) {
+      const m = this.ctrl && this.ctrl.market;
+      const meta = m && m.instrumentMap ? m.instrumentMap[sym] : null;
+      return meta && meta.decimals !== undefined ? meta.decimals : 2;
+    }
+
+    fp(sym, v) {
+      return fmtPrice(v, this.getDecimals(sym));
+    }
+
     resetCaches() {
       this._prevPrices = Object.create(null);
       this._flashTimes = Object.create(null);
       this._tickerNodes = Object.create(null);
       this.el.indexTickerList.innerHTML = '';
       this._wlNodes = Object.create(null);
+      this._wlBoardRows = Object.create(null);
       this._wlOrderKey = '';
       this.el.watchlistBody.innerHTML = '';
       this._lastSparkDay = -1;
@@ -128,6 +143,8 @@
       this._lastNewsSig = null;
       this._lastCalSig = null;
       this._lastMarqueeId = null;
+      this._helpMarketsBuilt = false;
+      this.syncLeverageCap(false);
     }
 
     _cacheElements() {
@@ -157,6 +174,7 @@
         qPrice: $('q-price'),
         qChange: $('q-change'),
         qChangepct: $('q-changepct'),
+        qTraits: $('q-traits'),
         qOpen: $('q-open'),
         qHigh: $('q-high'),
         qLow: $('q-low'),
@@ -178,6 +196,7 @@
         inpLimitPrice: $('inp-limit-price'),
         lblAmount: $('lbl-amount'),
         inpAmount: $('inp-amount'),
+        lblLevCap: $('lbl-lev-cap'),
         lblLevVal: $('lbl-leverage-val'),
         inpLevSlider: $('inp-lev-slider'),
         inpSl: $('inp-sl'),
@@ -212,6 +231,12 @@
         sbSpeed: $('sb-speed'),
 
         toastContainer: $('toast-container'),
+        helpModal: $('help-modal'),
+        helpModalTitle: $('help-modal-title'),
+        btnHelpClose: $('btn-help-close'),
+        btnHelpOk: $('btn-help-ok'),
+        btnDisclaimerAgree: $('btn-disclaimer-agree'),
+        helpMarketsBody: $('help-markets-body'),
         settingsModal: $('settings-modal'),
         newgameModal: $('newgame-modal'),
         ngSeed: $('ng-seed'),
@@ -235,17 +260,18 @@
             self.el.chartOhlcReadout.innerHTML = '';
             return;
           }
+          const dec = self.getDecimals(self.selectedSymbol);
           const chg = bar.open > 0 ? ((bar.close - bar.open) / bar.open) * 100 : 0;
           const dc = clsDir(bar.close - bar.open);
           let html =
             '<span>' + (bar.label || '') + '</span> ' +
-            '开:<b class="' + dc + '">' + fmtPrice(bar.open) + '</b> ' +
-            '高:<b class="' + dc + '">' + fmtPrice(bar.high) + '</b> ' +
-            '低:<b class="' + dc + '">' + fmtPrice(bar.low) + '</b> ' +
-            '收:<b class="' + dc + '">' + fmtPrice(bar.close) + '</b> ' +
+            '开:<b class="' + dc + '">' + fmtPrice(bar.open, dec) + '</b> ' +
+            '高:<b class="' + dc + '">' + fmtPrice(bar.high, dec) + '</b> ' +
+            '低:<b class="' + dc + '">' + fmtPrice(bar.low, dec) + '</b> ' +
+            '收:<b class="' + dc + '">' + fmtPrice(bar.close, dec) + '</b> ' +
             '(' + fmtSign(chg, 2) + '%) 量:' + fmtVol(bar.volume);
-          if (ma5 !== null && ma5 !== undefined) html += ' <span style="color:#f59e0b">MA5:' + fmtPrice(ma5) + '</span>';
-          if (ma20 !== null && ma20 !== undefined) html += ' <span style="color:#06b6d4">MA20:' + fmtPrice(ma20) + '</span>';
+          if (ma5 !== null && ma5 !== undefined) html += ' <span style="color:#f59e0b">MA5:' + fmtPrice(ma5, dec) + '</span>';
+          if (ma20 !== null && ma20 !== undefined) html += ' <span style="color:#06b6d4">MA20:' + fmtPrice(ma20, dec) + '</span>';
           self.el.chartOhlcReadout.innerHTML = html;
         }
       });
@@ -331,8 +357,8 @@
         '峰值权益 / 最大回撤',
         '累计已实现盈亏',
         '平仓次数 / 胜率',
-        '累计手续费 (0.05%)',
-        '累计隔夜融资利息 (5%/年)'
+        '累计手续费',
+        '累计隔夜融资利息'
       ];
       this.el.fundsGrid.innerHTML = '';
       this._fundValueNodes = [];
@@ -518,7 +544,7 @@
           self.el.rowLimitPrice.classList.toggle('hidden', self.orderType !== 'limit');
           if (self.orderType === 'limit' && !self.el.inpLimitPrice.value) {
             const q = self.ctrl.market.getQuote(self.selectedSymbol);
-            if (q) self.el.inpLimitPrice.value = fmtPrice(q.price);
+            if (q) self.el.inpLimitPrice.value = self.fp(self.selectedSymbol, q.price);
           }
           self.renderOrderPreview();
         });
@@ -555,13 +581,15 @@
             self.showOrderFeedback('可用保证金不足，无法计算仓位', false);
             return;
           }
-          // Account for 0.05% commission: M = N/L + 0.0005*N => N = M / (1/L + 0.0005)
-          const maxNotional = sum.availableMargin / (1 / self.leverage + 0.0005);
+          // Account for per-instrument commission: M = N/L + feeRate*N => N = M / (1/L + feeRate)
+          const feeRate = q.feeRate !== undefined ? q.feeRate : 0.0005;
+          const maxNotional = sum.availableMargin / (1 / self.leverage + feeRate);
           const targetNotional = Math.floor(maxNotional * pct);
           if (self.qtyMode === 'notional') {
             self.el.inpAmount.value = targetNotional;
           } else {
-            self.el.inpAmount.value = (targetNotional / q.price).toFixed(2);
+            const rawQty = targetNotional / q.price;
+            self.el.inpAmount.value = rawQty >= 100 ? rawQty.toFixed(1) : rawQty >= 1 ? rawQty.toFixed(3) : rawQty.toFixed(5);
           }
           self.renderOrderPreview();
         });
@@ -680,6 +708,24 @@
         }
       });
 
+      // Help / Disclaimer modal
+      document.getElementById('btn-help').addEventListener('click', function () {
+        self.openHelpModal('guide', false);
+      });
+      document.getElementById('btn-disclaimer-link').addEventListener('click', function () {
+        self.openHelpModal('disclaimer', false);
+      });
+      document.querySelectorAll('.help-tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          self.switchHelpTab(btn.getAttribute('data-htab'));
+        });
+      });
+      this.el.btnDisclaimerAgree.addEventListener('click', function () {
+        self._disclaimerForced = false;
+        self.el.helpModal.classList.add('hidden');
+        self.ctrl.acceptDisclaimer();
+      });
+
       // Settings modal
       document.getElementById('btn-settings').addEventListener('click', function () {
         self.el.settingsModal.classList.remove('hidden');
@@ -720,13 +766,16 @@
       document.querySelectorAll('[data-close]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           const targetId = btn.getAttribute('data-close');
+          if (targetId === 'help-modal' && self._disclaimerForced) return;
           const el = document.getElementById(targetId);
           if (el) el.classList.add('hidden');
         });
       });
-      [this.el.settingsModal, this.el.newgameModal].forEach(function (modal) {
+      [this.el.settingsModal, this.el.newgameModal, this.el.helpModal].forEach(function (modal) {
         modal.addEventListener('click', function (e) {
-          if (e.target === modal) modal.classList.add('hidden');
+          if (e.target !== modal) return;
+          if (modal === self.el.helpModal && self._disclaimerForced) return;
+          modal.classList.add('hidden');
         });
       });
 
@@ -745,10 +794,15 @@
       window.addEventListener('keydown', function (e) {
         const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (!self.el.settingsModal.classList.contains('hidden') || !self.el.newgameModal.classList.contains('hidden')) {
+        const anyModalOpen =
+          !self.el.settingsModal.classList.contains('hidden') ||
+          !self.el.newgameModal.classList.contains('hidden') ||
+          !self.el.helpModal.classList.contains('hidden');
+        if (anyModalOpen) {
           if (e.key === 'Escape') {
             self.el.settingsModal.classList.add('hidden');
             self.el.newgameModal.classList.add('hidden');
+            if (!self._disclaimerForced) self.el.helpModal.classList.add('hidden');
           }
           return;
         }
@@ -821,8 +875,85 @@
       this.renderOrderPreview();
     }
 
+    openHelpModal(tabName, forced) {
+      this._disclaimerForced = !!forced;
+      this.renderHelpMarketsTable();
+      this.switchHelpTab(tabName || 'guide');
+      this.el.helpModalTitle.textContent = forced ? '使用前请阅读免责声明' : 'STX 模拟终端说明与免责声明';
+      this.el.btnHelpClose.classList.toggle('hidden', !!forced);
+      this.el.btnHelpOk.classList.toggle('hidden', !!forced);
+      this.el.btnDisclaimerAgree.classList.toggle('hidden', !forced);
+      this.el.helpModal.classList.remove('hidden');
+    }
+
+    switchHelpTab(tabName) {
+      document.querySelectorAll('.help-tab').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-htab') === tabName);
+      });
+      document.querySelectorAll('.htab-pane').forEach(function (p) {
+        p.classList.toggle('active', p.id === 'hpane-' + tabName);
+      });
+    }
+
+    renderHelpMarketsTable() {
+      if (this._helpMarketsBuilt || !this.ctrl || !this.ctrl.market) return;
+      this._helpMarketsBuilt = true;
+      const list = this.ctrl.market.instruments;
+      const boardLabel = function (meta) {
+        if (meta.type === 'index') return '股指';
+        if (meta.type === 'stock') return '个股';
+        if (meta.type === 'fx') return '外汇';
+        return '加密';
+      };
+      let html = '';
+      for (let i = 0; i < list.length; i++) {
+        const ins = list[i];
+        html +=
+          '<tr>' +
+          '<td class="col-left mono"><strong>' + ins.symbol + '</strong></td>' +
+          '<td class="col-left">' + ins.name + '</td>' +
+          '<td class="col-center"><span class="board-pill ' + ins.board + '">' + boardLabel(ins) + '</span></td>' +
+          '<td class="col-right mono">~' + Math.round((ins.targetVol || 0) * 100) + '%</td>' +
+          '<td class="col-right mono">' + ((ins.spread || 0) * 100).toFixed(3) + '%</td>' +
+          '<td class="col-right mono">' + ((ins.feeRate || 0) * 100).toFixed(2) + '%</td>' +
+          '<td class="col-right mono">' + (ins.maxLeverage || 100) + 'x</td>' +
+          '<td class="col-left help-trait-cell">' + (ins.traits || '') + '</td>' +
+          '</tr>';
+      }
+      this.el.helpMarketsBody.innerHTML = html;
+    }
+
+    getCurrentMaxLeverage() {
+      const m = this.ctrl && this.ctrl.market;
+      const meta = m && m.instrumentMap ? m.instrumentMap[this.selectedSymbol] : null;
+      return meta && meta.maxLeverage ? meta.maxLeverage : 100;
+    }
+
+    syncLeverageCap(notifyIfClamped) {
+      const maxLev = this.getCurrentMaxLeverage();
+      this.el.inpLevSlider.max = String(maxLev);
+      this.el.lblLevCap.textContent = '上限 ' + maxLev + 'x';
+      const isLiq = !!(this.ctrl && this.ctrl.account && this.ctrl.account.liquidated);
+      document.querySelectorAll('.lev-btn').forEach(function (b) {
+        const lv = Number(b.getAttribute('data-lev'));
+        b.disabled = isLiq || lv > maxLev;
+      });
+      if (this.leverage > maxLev) {
+        this.leverage = maxLev;
+        this.el.inpLevSlider.value = String(maxLev);
+        this.el.lblLevVal.textContent = maxLev + 'x';
+        document.querySelectorAll('.lev-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-lev')) === maxLev);
+        });
+        if (notifyIfClamped) {
+          this.showOrderFeedback('已调整为该品种最高杠杆 ' + maxLev + 'x', true);
+        }
+      }
+    }
+
     setLeverage(lev) {
-      const clamped = Math.max(1, Math.min(100, Math.round(lev)));
+      const maxLev = this.getCurrentMaxLeverage();
+      const clamped = Math.max(1, Math.min(maxLev, Math.round(lev)));
       this.leverage = clamped;
       this.el.inpLevSlider.value = String(clamped);
       this.el.lblLevVal.textContent = clamped + 'x';
@@ -836,10 +967,11 @@
       if (!this.ctrl.market.instrumentMap[sym]) return;
       this.selectedSymbol = sym;
       const q = this.ctrl.market.getQuote(sym);
-      this.el.inpLimitPrice.value = this.orderType === 'limit' && q ? fmtPrice(q.price) : '';
+      this.el.inpLimitPrice.value = this.orderType === 'limit' && q ? this.fp(sym, q.price) : '';
       this.el.inpSl.value = '';
       this.el.inpTp.value = '';
       this.chart.rightOffset = 0;
+      this.syncLeverageCap(true);
       if (this.newsFilter === 'symbol') this._lastNewsSig = null;
       this.renderAll();
     }
@@ -884,7 +1016,7 @@
       const res = this.ctrl.account.placeOrder(this.ctrl.market, params);
       if (res.ok) {
         const msg = res.order
-          ? '限价委托已挂单: ' + params.symbol + ' @ ' + fmtPrice(res.order.limitPrice)
+          ? '限价委托已挂单: ' + params.symbol + ' @ ' + this.fp(params.symbol, res.order.limitPrice)
           : (side === 'long' ? '买入做多' : '卖出做空') + ' 成交: ' + params.symbol + ' (' + this.leverage + 'x)';
         this.showOrderFeedback(msg, true);
         this.renderAll();
@@ -1011,11 +1143,12 @@
       const clock = m.getClock();
       const sum = acc.getSummary(m);
 
-      // Persistent index ticker chips (updated in place — never loses clicks!)
-      const indices = m.instruments.filter(function (ins) { return ins.type === 'index'; });
-      for (let i = 0; i < indices.length; i++) {
-        const sym = indices[i].symbol;
+      // Persistent index/FX/crypto ticker chips (updated in place — never loses clicks!)
+      const tickerSyms = ['NQX', 'DJW', 'SPR', 'TKX', 'HSX', 'FDX', 'FDU/TKY', 'CRX', 'BTX'];
+      for (let i = 0; i < tickerSyms.length; i++) {
+        const sym = tickerSyms[i];
         const q = m.getQuote(sym);
+        if (!q) continue;
         const dc = clsDir(q.change);
         let node = this._tickerNodes[sym];
         if (!node) {
@@ -1037,7 +1170,7 @@
           this._tickerNodes[sym] = node;
         }
         node.chip.classList.toggle('active', sym === this.selectedSymbol);
-        node.priceEl.textContent = fmtPrice(q.price);
+        node.priceEl.textContent = fmtPrice(q.price, q.decimals);
         node.priceEl.className = 'tc-price ' + dc;
         node.pctEl.textContent = fmtSign(q.changePct * 100, 2) + '%';
         node.pctEl.className = 'tc-pct ' + dc;
@@ -1126,7 +1259,7 @@
       if (node) return node;
       const tr = document.createElement('tr');
       tr.setAttribute('data-sym', meta.symbol);
-      if (meta.type === 'index') tr.classList.add('wl-index-row');
+      if (meta.isBoardHead) tr.classList.add('wl-index-row');
       tr.innerHTML =
         '<td class="col-left"><div class="wl-sym-cell">' +
         '<span class="wl-indent hidden">└</span>' +
@@ -1155,6 +1288,16 @@
       return node;
     }
 
+    _getOrCreateBoardRow(key, label) {
+      let tr = this._wlBoardRows[key];
+      if (tr) return tr;
+      tr = document.createElement('tr');
+      tr.className = 'wl-board-row';
+      tr.innerHTML = '<td colspan="5">' + label + '</td>';
+      this._wlBoardRows[key] = tr;
+      return tr;
+    }
+
     renderWatchlist(forceLayout) {
       const m = this.ctrl.market;
       let items = m.instruments.map(function (meta) {
@@ -1165,38 +1308,76 @@
         items = items.filter(function (x) { return x.meta.type === 'index'; });
       } else if (this.wlFilter === 'stock') {
         items = items.filter(function (x) { return x.meta.type === 'stock'; });
+      } else if (this.wlFilter === 'fx') {
+        items = items.filter(function (x) { return x.meta.type === 'fx'; });
+      } else if (this.wlFilter === 'crypto') {
+        items = items.filter(function (x) { return x.meta.type === 'crypto'; });
       }
 
-      const showGrouped = this.wlGrouped && this.wlFilter === 'all';
+      const showGrouped = this.wlGrouped && (this.wlFilter === 'all' || this.wlFilter === 'fx' || this.wlFilter === 'crypto');
+      const rowsPlan = []; // { kind: 'board', key, label } | { kind: 'item', item, indent }
+
       if (showGrouped) {
-        const grouped = [];
-        const indices = items.filter(function (x) { return x.meta.type === 'index'; });
-        for (let i = 0; i < indices.length; i++) {
-          const idx = indices[i];
-          grouped.push(idx);
-          const children = items.filter(function (x) { return x.meta.parentIndex === idx.meta.symbol; });
-          for (let c = 0; c < children.length; c++) grouped.push(children[c]);
+        const appendBoardGroup = function (boardKey, boardLabel, boardItems) {
+          if (boardItems.length === 0) return;
+          if (boardLabel) rowsPlan.push({ kind: 'board', key: boardKey, label: boardLabel });
+          const heads = boardItems.filter(function (x) { return x.meta.isBoardHead; });
+          const used = Object.create(null);
+          for (let h = 0; h < heads.length; h++) {
+            const head = heads[h];
+            used[head.meta.symbol] = true;
+            rowsPlan.push({ kind: 'item', item: head, indent: false });
+            for (let c = 0; c < boardItems.length; c++) {
+              const child = boardItems[c];
+              if (!used[child.meta.symbol] && child.meta.parentIndex === head.meta.symbol) {
+                used[child.meta.symbol] = true;
+                rowsPlan.push({ kind: 'item', item: child, indent: true });
+              }
+            }
+          }
+          for (let r = 0; r < boardItems.length; r++) {
+            if (!used[boardItems[r].meta.symbol]) {
+              rowsPlan.push({ kind: 'item', item: boardItems[r], indent: false });
+            }
+          }
+        };
+
+        if (this.wlFilter === 'all') {
+          appendBoardGroup('equity', '股票指数与成分股', items.filter(function (x) { return x.meta.board === 'equity'; }));
+          appendBoardGroup('fx', '外汇大盘 · 24h 低波动', items.filter(function (x) { return x.meta.board === 'fx'; }));
+          appendBoardGroup('crypto', '加密货币 · 7×24 高波动', items.filter(function (x) { return x.meta.board === 'crypto'; }));
+        } else {
+          appendBoardGroup(this.wlFilter, null, items);
         }
-        items = grouped;
-      } else if (this.wlSortKey) {
-        const key = this.wlSortKey;
-        const dir = this.wlSortDir;
-        items.sort(function (a, b) {
-          if (key === 'symbol') return a.meta.symbol.localeCompare(b.meta.symbol) * dir;
-          return (a.q[key] - b.q[key]) * dir;
-        });
+      } else {
+        if (this.wlSortKey) {
+          const key = this.wlSortKey;
+          const dir = this.wlSortDir;
+          items.sort(function (a, b) {
+            if (key === 'symbol') return a.meta.symbol.localeCompare(b.meta.symbol) * dir;
+            return (a.q[key] - b.q[key]) * dir;
+          });
+        }
+        for (let i = 0; i < items.length; i++) {
+          rowsPlan.push({ kind: 'item', item: items[i], indent: false });
+        }
       }
 
       // Only reorder/replace DOM rows if needed AND not hovering during live sort
-      const orderKey = items.map(function (x) { return x.meta.symbol; }).join(',') + '|' + (showGrouped ? 'g' : 'f');
+      const orderKey = rowsPlan.map(function (r) { return r.kind === 'board' ? '#' + r.key : r.item.meta.symbol + (r.indent ? '1' : '0'); }).join(',');
       const allowReorder = forceLayout || !this._wlHovering || !this.wlSortKey;
       if (orderKey !== this._wlOrderKey && allowReorder) {
         this._wlOrderKey = orderKey;
         const frag = document.createDocumentFragment();
-        for (let i = 0; i < items.length; i++) {
-          const node = this._getOrCreateWatchlistNode(items[i].meta);
-          node.indentEl.classList.toggle('hidden', !(showGrouped && items[i].meta.type === 'stock'));
-          frag.appendChild(node.tr);
+        for (let i = 0; i < rowsPlan.length; i++) {
+          const entry = rowsPlan[i];
+          if (entry.kind === 'board') {
+            frag.appendChild(this._getOrCreateBoardRow(entry.key, entry.label));
+          } else {
+            const node = this._getOrCreateWatchlistNode(entry.item.meta);
+            node.indentEl.classList.toggle('hidden', !entry.indent);
+            frag.appendChild(node.tr);
+          }
         }
         this.el.watchlistBody.innerHTML = '';
         this.el.watchlistBody.appendChild(frag);
@@ -1215,13 +1396,14 @@
         const q = items[i].q;
         const node = this._getOrCreateWatchlistNode(meta);
         const dc = clsDir(q.change);
+        const dec = meta.decimals;
 
         node.tr.classList.toggle('selected', meta.symbol === this.selectedSymbol);
         node.haltEl.classList.toggle('hidden', !q.halted);
 
         const prevP = this._prevPrices[meta.symbol];
         let flashCls = '';
-        if (prevP !== undefined && Math.abs(q.price - prevP) > 1e-8) {
+        if (prevP !== undefined && Math.abs(q.price - prevP) > 1e-10) {
           const lastFlash = this._flashTimes[meta.symbol] || 0;
           if (now - lastFlash > 360) {
             flashCls = q.price > prevP ? ' flash-up' : ' flash-down';
@@ -1230,7 +1412,7 @@
         }
         this._prevPrices[meta.symbol] = q.price;
 
-        node.priceTd.textContent = fmtPrice(q.price);
+        node.priceTd.textContent = fmtPrice(q.price, dec);
         if (flashCls) {
           node.priceTd.className = 'col-right mono wl-price-td ' + dc;
           void node.priceTd.offsetWidth;
@@ -1240,7 +1422,7 @@
           node.priceTd.classList.add(dc);
         }
 
-        node.chgTd.textContent = fmtSign(q.change, 2);
+        node.chgTd.textContent = fmtSign(q.change, dec);
         node.chgTd.className = 'col-right mono wl-chg-td ' + dc;
 
         node.pctTd.textContent = fmtSign(q.changePct * 100, 2) + '%';
@@ -1261,31 +1443,43 @@
       const meta = m.instrumentMap[this.selectedSymbol];
       if (!q || !meta) return;
       const dc = clsDir(q.change);
+      const dec = meta.decimals;
 
       this.el.qSymbol.textContent = q.symbol;
       this.el.qName.textContent = q.name;
-      this.el.qTag.textContent =
-        meta.type === 'index'
-          ? '指数 · ' + meta.region
-          : '个股 · 所属 ' + meta.parentIndex;
+      if (meta.type === 'index') {
+        this.el.qTag.textContent = '指数 · ' + meta.region;
+      } else if (meta.type === 'stock') {
+        this.el.qTag.textContent = '个股 · 所属 ' + meta.parentIndex;
+      } else if (meta.type === 'fx') {
+        this.el.qTag.textContent = '外汇 · 24h 低波动';
+      } else {
+        this.el.qTag.textContent = '加密 · 7×24 高波动';
+      }
+      this.el.qTag.title = meta.traits || '';
+      if (this.el.qTraits) {
+        this.el.qTraits.textContent = meta.traits || '';
+        this.el.qTraits.title = meta.traits || '';
+      }
+
       this.el.qHaltBadge.classList.toggle('hidden', !q.halted);
       if (q.halted) {
         this.el.qHaltBadge.textContent = '熔断停牌 (剩余 ' + q.haltTicksRemaining + 'm)';
       }
 
-      this.el.qPrice.textContent = fmtPrice(q.price);
+      this.el.qPrice.textContent = fmtPrice(q.price, dec);
       this.el.qPrice.className = 'q-price mono ' + dc;
-      this.el.qChange.textContent = fmtSign(q.change, 2);
+      this.el.qChange.textContent = fmtSign(q.change, dec);
       this.el.qChange.className = 'q-change mono ' + dc;
       this.el.qChangepct.textContent = '(' + fmtSign(q.changePct * 100, 2) + '%)';
       this.el.qChangepct.className = 'q-changepct mono ' + dc;
 
-      this.el.qOpen.textContent = fmtPrice(q.open);
-      this.el.qHigh.textContent = fmtPrice(q.high);
-      this.el.qLow.textContent = fmtPrice(q.low);
-      this.el.qPrev.textContent = fmtPrice(q.prevClose);
+      this.el.qOpen.textContent = fmtPrice(q.open, dec);
+      this.el.qHigh.textContent = fmtPrice(q.high, dec);
+      this.el.qLow.textContent = fmtPrice(q.low, dec);
+      this.el.qPrev.textContent = fmtPrice(q.prevClose, dec);
       this.el.qVol.textContent = fmtVol(q.dayVolume);
-      this.el.qBidask.textContent = fmtPrice(q.bid) + ' / ' + fmtPrice(q.ask);
+      this.el.qBidask.textContent = fmtPrice(q.bid, dec) + ' / ' + fmtPrice(q.ask, dec);
     }
 
     renderChart() {
@@ -1314,26 +1508,27 @@
       const q = m.getQuote(sym);
 
       // Update persistent 5-level ask & bid DOM nodes in place
+      const dec = this.getDecimals(sym);
       if (ob && q) {
         for (let idx = 0; idx < 5; idx++) {
           const askData = ob.asks[4 - idx];
           const askNode = this._obAskNodes[idx];
           const askPct = Math.min(100, Math.round((askData.size / ob.maxSize) * 100));
-          askNode.row.setAttribute('data-p', fmtPrice(askData.price));
+          askNode.row.setAttribute('data-p', fmtPrice(askData.price, dec));
           askNode.bar.style.width = askPct + '%';
-          askNode.price.textContent = fmtPrice(askData.price);
+          askNode.price.textContent = fmtPrice(askData.price, dec);
           askNode.size.textContent = fmtVol(askData.size);
 
           const bidData = ob.bids[idx];
           const bidNode = this._obBidNodes[idx];
           const bidPct = Math.min(100, Math.round((bidData.size / ob.maxSize) * 100));
-          bidNode.row.setAttribute('data-p', fmtPrice(bidData.price));
+          bidNode.row.setAttribute('data-p', fmtPrice(bidData.price, dec));
           bidNode.bar.style.width = bidPct + '%';
-          bidNode.price.textContent = fmtPrice(bidData.price);
+          bidNode.price.textContent = fmtPrice(bidData.price, dec);
           bidNode.size.textContent = fmtVol(bidData.size);
         }
 
-        this.el.obMid.textContent = q.halted ? '熔断停牌' : fmtPrice(q.price);
+        this.el.obMid.textContent = q.halted ? '熔断停牌' : fmtPrice(q.price, dec);
         this.el.obMid.className = 'ob-mid mono ' + (q.halted ? 'warn-txt' : clsDir(q.change));
       }
 
@@ -1347,7 +1542,7 @@
           const t = tape[len - 1 - slot];
           node.row.classList.remove('hidden');
           node.time.textContent = t.time;
-          node.price.textContent = fmtPrice(t.price);
+          node.price.textContent = fmtPrice(t.price, dec);
           node.price.className = 'tape-price ' + (t.dir >= 0 ? 'up' : 'down');
           node.vol.textContent = fmtVol(t.volume);
         } else {
@@ -1360,6 +1555,8 @@
       const m = this.ctrl.market;
       const acc = this.ctrl.account;
       const q = m.getQuote(this.selectedSymbol);
+      const dec = this.getDecimals(this.selectedSymbol);
+      const maxLev = this.getCurrentMaxLeverage();
       const val = Number(this.el.inpAmount.value) || 0;
       const params = {
         symbol: this.selectedSymbol,
@@ -1372,7 +1569,7 @@
       else params.qty = val;
 
       const prev = acc.previewOrder(m, params);
-      this.el.prevPrice.textContent = prev.execPrice ? fmtPrice(prev.execPrice) : '--';
+      this.el.prevPrice.textContent = prev.execPrice ? fmtPrice(prev.execPrice, dec) : '--';
       this.el.prevNotional.textContent = prev.notional ? fmtMoney(prev.notional) : '--';
       this.el.prevMargin.textContent = prev.initialMargin ? fmtMoney(prev.initialMargin) : '--';
       this.el.prevFee.textContent = prev.fee ? fmtMoney(prev.fee) : '--';
@@ -1381,7 +1578,7 @@
       } else if (prev.estLiqPrice <= 0) {
         this.el.prevLiq.textContent = '无强平';
       } else {
-        this.el.prevLiq.textContent = fmtPrice(prev.estLiqPrice);
+        this.el.prevLiq.textContent = fmtPrice(prev.estLiqPrice, dec);
       }
 
       const isLiq = !!acc.liquidated;
@@ -1391,8 +1588,12 @@
       [this.el.inpAmount, this.el.inpLimitPrice, this.el.inpSl, this.el.inpTp, this.el.inpLevSlider].forEach(function (inp) {
         inp.disabled = isLiq;
       });
-      document.querySelectorAll('.side-tab, [data-otype], [data-qmode], .pct-btn, .lev-btn').forEach(function (btn) {
+      document.querySelectorAll('.side-tab, [data-otype], [data-qmode], .pct-btn').forEach(function (btn) {
         btn.disabled = isLiq;
+      });
+      document.querySelectorAll('.lev-btn').forEach(function (btn) {
+        const lv = Number(btn.getAttribute('data-lev'));
+        btn.disabled = isLiq || lv > maxLev;
       });
 
       if (isLiq) {
@@ -1444,12 +1645,13 @@
         const p = acc.positions[i];
         activeIds.add(p.id);
         const q = m.getQuote(p.symbol);
+        const pDec = this.getDecimals(p.symbol);
         const mark = p.side === 'long' ? q.bid : q.ask;
         const pnl = acc.getPositionPnL(p, m);
         const roi = p.initialMargin > 0 ? (pnl / p.initialMargin) * 100 : 0;
         const liqP = acc.estimatePositionLiquidationPrice(p, m);
         const dc = clsDir(pnl);
-        const sltp = (p.stopLoss ? fmtPrice(p.stopLoss) : '-') + ' / ' + (p.takeProfit ? fmtPrice(p.takeProfit) : '-');
+        const sltp = (p.stopLoss ? fmtPrice(p.stopLoss, pDec) : '-') + ' / ' + (p.takeProfit ? fmtPrice(p.takeProfit, pDec) : '-');
 
         let node = this._posNodes.get(p.id);
         if (!node) {
@@ -1458,8 +1660,8 @@
             '<td class="col-left mono"><span class="sym-link" data-jump-sym="' + p.symbol + '" title="点击切换图表"><strong>' + p.symbol + '</strong> ' + p.name + '</span> <span class="halt-badge hidden">熔断</span></td>' +
             '<td class="col-center"><span class="side-pill ' + p.side + '">' + (p.side === 'long' ? '多' : '空') + '</span></td>' +
             '<td class="col-right mono">' + p.leverage + 'x</td>' +
-            '<td class="col-right mono">' + p.qty.toFixed(3) + '</td>' +
-            '<td class="col-right mono">' + fmtPrice(p.entryPrice) + '</td>' +
+            '<td class="col-right mono">' + (p.qty >= 1000 ? p.qty.toFixed(1) : p.qty.toFixed(3)) + '</td>' +
+            '<td class="col-right mono">' + fmtPrice(p.entryPrice, pDec) + '</td>' +
             '<td class="col-right mono pos-mark"></td>' +
             '<td class="col-right mono">' + fmtMoney(p.initialMargin) + '</td>' +
             '<td class="col-right mono pos-pnl"></td>' +
@@ -1482,12 +1684,12 @@
         }
 
         node.haltEl.classList.toggle('hidden', !q.halted);
-        node.markTd.textContent = fmtPrice(mark);
+        node.markTd.textContent = fmtPrice(mark, pDec);
         node.pnlTd.textContent = fmtSign(pnl, 2);
         node.pnlTd.className = 'col-right mono pos-pnl ' + dc;
         node.roiTd.textContent = fmtSign(roi, 2) + '%';
         node.roiTd.className = 'col-right mono pos-roi ' + dc;
-        node.liqTd.textContent = liqP === null || !Number.isFinite(liqP) ? '--' : liqP <= 0 ? '无强平' : fmtPrice(liqP);
+        node.liqTd.textContent = liqP === null || !Number.isFinite(liqP) ? '--' : liqP <= 0 ? '无强平' : fmtPrice(liqP, pDec);
         node.sltpTd.textContent = sltp;
         node.closeBtn.disabled = !!(q.halted || acc.liquidated);
       }
@@ -1516,15 +1718,16 @@
       let html = '';
       for (let i = 0; i < acc.orders.length; i++) {
         const o = acc.orders[i];
-        const sltp = (o.stopLoss ? fmtPrice(o.stopLoss) : '-') + ' / ' + (o.takeProfit ? fmtPrice(o.takeProfit) : '-');
+        const oDec = this.getDecimals(o.symbol);
+        const sltp = (o.stopLoss ? fmtPrice(o.stopLoss, oDec) : '-') + ' / ' + (o.takeProfit ? fmtPrice(o.takeProfit, oDec) : '-');
         html +=
           '<tr>' +
           '<td class="col-left mono">' + o.createdAt + '</td>' +
           '<td class="col-left mono"><span class="sym-link" data-jump-sym="' + o.symbol + '"><strong>' + o.symbol + '</strong> ' + o.name + '</span></td>' +
           '<td class="col-center"><span class="side-pill ' + o.side + '">' + (o.side === 'long' ? '买多' : '卖空') + '</span></td>' +
           '<td class="col-right mono">' + o.leverage + 'x</td>' +
-          '<td class="col-right mono">' + fmtPrice(o.limitPrice) + '</td>' +
-          '<td class="col-right mono">' + o.qty.toFixed(3) + '</td>' +
+          '<td class="col-right mono">' + fmtPrice(o.limitPrice, oDec) + '</td>' +
+          '<td class="col-right mono">' + (o.qty >= 1000 ? o.qty.toFixed(1) : o.qty.toFixed(3)) + '</td>' +
           '<td class="col-right mono">' + sltp + '</td>' +
           '<td class="col-center"><button type="button" class="table-btn btn-cancel-ord" data-ord-id="' + o.id + '">撤单</button></td>' +
           '</tr>';
@@ -1545,6 +1748,7 @@
       let html = '';
       for (let i = 0; i < Math.min(trades.length, 100); i++) {
         const t = trades[i];
+        const tDec = this.getDecimals(t.symbol);
         const pnlCell =
           t.realizedPnL === null
             ? '<td class="col-right mono flat">--</td>'
@@ -1555,8 +1759,8 @@
           '<td class="col-left mono"><span class="sym-link" data-jump-sym="' + t.symbol + '"><strong>' + t.symbol + '</strong> ' + t.name + '</span></td>' +
           '<td class="col-center">' + t.action + '</td>' +
           '<td class="col-right mono">' + t.leverage + 'x</td>' +
-          '<td class="col-right mono">' + fmtPrice(t.price) + '</td>' +
-          '<td class="col-right mono">' + t.qty.toFixed(3) + '</td>' +
+          '<td class="col-right mono">' + fmtPrice(t.price, tDec) + '</td>' +
+          '<td class="col-right mono">' + (t.qty >= 1000 ? t.qty.toFixed(1) : t.qty.toFixed(3)) + '</td>' +
           '<td class="col-right mono">' + fmtMoney(t.fee) + '</td>' +
           pnlCell +
           '</tr>';
@@ -1605,7 +1809,13 @@
         if (this.newsFilter === 'symbol') {
           const hit =
             n.targetSymbol === sym ||
-            (n.impacts && (n.impacts[sym] !== undefined || (meta && meta.parentIndex && n.impacts[meta.parentIndex] !== undefined) || (meta && meta.sector && n.impacts[meta.sector] !== undefined)));
+            (n.impacts && (
+              n.impacts[sym] !== undefined ||
+              (meta && meta.parentIndex && n.impacts[meta.parentIndex] !== undefined) ||
+              (meta && meta.sector && n.impacts[meta.sector] !== undefined) ||
+              (meta && meta.board === 'fx' && n.impacts.FX_USD !== undefined) ||
+              (meta && meta.board === 'crypto' && n.impacts.CRYPTO !== undefined)
+            ));
           if (!hit) continue;
         }
         filtered.push(n);

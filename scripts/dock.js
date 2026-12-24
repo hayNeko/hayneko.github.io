@@ -233,10 +233,10 @@
 			'<div class="dock-index__foot">' +
 			'<span class="dock-index__label-sm" i18n-key="dock.index.edition">Edition</span>' +
 			'<span class="accent-switch" role="group" aria-label="Edition colour">' +
-			'<button type="button" data-accent="bordeaux">Bordeaux</button>' +
-			'<button type="button" data-accent="miku">Miku</button>' +
-			'<button type="button" data-accent="prussian">Prussian</button>' +
-			'<button type="button" data-accent="ochre">Ochre</button>' +
+			'<button type="button" data-accent="bordeaux" i18n-key="dock.ink.bordeaux">Bordeaux</button>' +
+			'<button type="button" data-accent="miku" i18n-key="dock.ink.miku">Miku</button>' +
+			'<button type="button" data-accent="prussian" i18n-key="dock.ink.prussian">Prussian</button>' +
+			'<button type="button" data-accent="ochre" i18n-key="dock.ink.ochre">Ochre</button>' +
 			'</span>' +
 			'<button type="button" class="dock-index__act" id="dock-theme-m" data-dock="theme">' +
 			'<span class="dock__icon dock__icon--dual">' + svg('moon', 'icon-moon') + svg('sun', 'icon-sun') + '</span>' +
@@ -346,10 +346,14 @@
 		if (next === current) return current;
 
 		var btn = doc.getElementById('dock-theme');
+		var btnM = doc.getElementById('dock-theme-m');
 		var apply = function () { applyTheme(next); };
 		if (global.Motion && global.Motion.themeWipe) global.Motion.themeWipe(next, apply);
 		else apply();
-		if (global.Motion) global.Motion.spin(btn);
+		if (global.Motion) {
+			if (btn) global.Motion.spin(btn);
+			if (btnM) global.Motion.spin(btnM.querySelector('.dock__icon') || btnM);
+		}
 
 		var i18n = global.i18n;
 		var label = (i18n && i18n.t ? (i18n.t('dock.theme') || 'theme') : 'theme');
@@ -726,7 +730,7 @@
 			return;
 		}
 
-		var btn = e.target.closest && e.target.closest('#dock [data-dock]');
+		var btn = e.target.closest && e.target.closest('#dock [data-dock], #dock-index [data-dock]');
 		if (!btn) return;
 		var act = btn.getAttribute('data-dock');
 		var def = ITEMS.filter(function (i) { return i.id === act; })[0];

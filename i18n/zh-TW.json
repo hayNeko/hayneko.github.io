@@ -68,6 +68,12 @@
 		"index.label": "目錄",
 		"avatar": {
 			"tip": "Ichinose Miku"
+		},
+		"ink": {
+			"bordeaux": "勃艮第紅",
+			"miku": "初音青",
+			"prussian": "普魯士藍",
+			"ochre": "暖赭金"
 		}
 	},
 	"footer": {
@@ -321,6 +327,10 @@
 			"seedLabel": "種子",
 			"seedRandom": "隨機",
 			"title": "俄羅斯方塊"
+		},
+		"banner": {
+			"label": "可玩特輯",
+			"cap": "瀏覽器內 3D 與街機機台 · 支援鍵鼠與觸控操作"
 		}
 	},
 	"header": {
@@ -351,6 +361,16 @@
 			"i486": {
 				"title": "i486DX 個人電腦",
 				"desc": "一整個 80486DX 跑在分頁裡：自寫 BIOS、HYFS 硬碟、可開機的迷你核心，以及帶即時反組譯的組譯 IDE。"
+			},
+			"mikuSvg": {
+				"short": "Miku SVG",
+				"title": "初音 SVG 向量重繪",
+				"desc": "以共享邊界三次貝茲曲線重繪 image_mk.jpg：8 個圖層、69 個向量圖形、漸層著色、零縫隙，並與原圖並列提供即時路徑檢視。"
+			},
+			"stockSim": {
+				"short": "模擬交易",
+				"title": "STX 全球大盤模擬交易",
+				"desc": "隨機生成的多市場模擬交易終端——5 大指數、16 檔個股、外匯與加密資產，含突發新聞衝擊、最高 100 倍槓桿與強制平倉機制。"
 			}
 		},
 		"quick": {
@@ -364,7 +384,9 @@
 			"cjk": "關於程式 · 物理 · 動畫",
 			"lede": "一個學生，一副鍵盤，和物理之間一場沒完的爭論。結果都留在這裡。",
 			"contents": "本期目錄",
-			"credit": "封面作品"
+			"credit": "封面作品",
+			"eyebrow": "個人雜誌 · 程式碼、物理與二次元",
+			"subline": "一份關於程式碼、物理與初音的個人刊物。"
 		},
 		"statement": {
 			"eyebrow": "卷首",
@@ -377,6 +399,38 @@
 			"meta": "圖版 01",
 			"quote": "這裡的東西都是夜裡寫完作業之後做的。",
 			"credit": "圖版 01 · 夜"
+		},
+		"metrics": {
+			"typography": "排印體系",
+			"motion": "動效曲線",
+			"plates": "精選圖版",
+			"platesCount": "13 幅收錄"
+		},
+		"toc": {
+			"badge": "零偏移雜誌目次",
+			"filter": {
+				"all": "全部 (08)",
+				"systems": "系統與工具",
+				"physics": "物理與 3D",
+				"archive": "歸檔與圖集"
+			}
+		},
+		"folio": {
+			"title": "視覺特輯 · 精選圖版",
+			"hint": "點擊任意圖版檢視高畫質燈箱",
+			"filter": {
+				"all": "全部圖版 (10)",
+				"daylight": "日光與棚拍",
+				"ink": "墨韻與紙本",
+				"tech": "科技與夜色"
+			}
+		},
+		"tuner": {
+			"title": "版式校色台 · 即時刊物參數",
+			"reset": "恢復預設",
+			"angle": "01 · 斜帶傾角",
+			"ink": "02 · 疊印油墨",
+			"smear": "03 · 拖影增益"
 		}
 	},
 	"info": {
@@ -590,7 +644,11 @@
 			"available": "下載",
 			"dead": "已失效"
 		},
-		"subtitle": "我願意上傳的東西都在這裡。體積是約數；失效的條目留存作紀錄。"
+		"subtitle": "我願意上傳的東西都在這裡。體積是約數；失效的條目留存作紀錄。",
+		"banner": {
+			"label": "檔案圖版",
+			"cap": "收錄的函式庫、技術手冊與歷史留檔紀錄"
+		}
 	},
 	"tab": {
 		"away": "Miku! 快回來看看 "
@@ -603,7 +661,10 @@
 			"tag": "互動式"
 		},
 		"index": "指令索引",
-		"indexHint": "Tab 補全，↑ 翻歷史"
+		"indexHint": "Tab 補全，↑ 翻歷史",
+		"banner": {
+			"cap": "互動式命令解譯器 · Tab 自動補全 · 即時主題油墨控制"
+		}
 	},
 	"title": {
 		"horizon": "Ichinose Horizon · Ichinose Miku",
@@ -619,5 +680,13 @@
 	},
 	"boot": {
 		"sub": "一份關於程式、物理與動畫的個人刊物。"
+	},
+	"common": {
+		"prev": "← 上一張",
+		"next": "下一張 →",
+		"closeEsc": "關閉 [Esc]",
+		"zoom": "檢視大圖 ↗",
+		"inspect": "點擊檢視高畫質圖 ↗",
+		"openArrow": "開啟 ↗"
 	}
 }
