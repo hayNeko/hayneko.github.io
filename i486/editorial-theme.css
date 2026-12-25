@@ -1,0 +1,1319 @@
+/* ============================================================================
+   editorial-theme.css — Ichinose Miku Editorial Magazine Design System (i486/)
+   Standalone shared stylesheet for i486/index.html (Debugger) & i486/dos.html.
+   ----------------------------------------------------------------------------
+   · Default theme: Nocturne Carbon Ink Edition (:root, [data-theme="dark"])
+   · Optional theme: Ivory Paper Edition ([data-theme="light"])
+   · Persistence contract: localStorage['i486.theme.v1'] = 'dark' | 'light'
+   · Typography: Editorial Serif (Libre Bodoni + Noto Serif CJK) + Cascadia Mono
+   · Four editorial inks: Bordeaux × Miku Teal × Prussian Blue × Warm Ochre
+   · Strictly square-cornered (0px), 1px hairlines, Zero Layout Shift (0 CLS)
+   · Bounded scrollable-pane invariants so output/logs never stretch page height
+   ========================================================================== */
+
+@import url("https://fonts.googleapis.com/css2?family=Cascadia+Mono:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Libre+Bodoni:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+JP:wght@400;600;700&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
+
+/* ============================================================================
+   01. Design Tokens — Nocturne Carbon Ink Edition (Default Dark)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---- Dual Typography (Editorial Serif + Tabular Monospace) ---- */
+  --font-latin-serif: "Libre Bodoni", "Georgia", "Times New Roman", "Baskerville",
+    "Palatino Linotype", "Liberation Serif";
+  --font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
+    "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun";
+  --font-serif-tc: "Noto Serif TC", "Source Han Serif TC", "Source Han Serif TW",
+    "Noto Serif CJK TC", "Songti TC", "PMingLiU";
+  --font-serif-ja: "Kuro Hana Mincho", "Noto Serif JP", "Source Han Serif JP",
+    "Noto Serif CJK JP", "Yu Mincho", "Hiragino Mincho ProN";
+  --font-serif-ko: "Noto Serif KR", "Source Han Serif K", "Noto Serif CJK KR",
+    "Nanum Myeongjo", "Batang";
+  --font-serif: var(--font-latin-serif), var(--font-serif-sc), serif;
+
+  --font-mono-latin: "Cascadia Mono", "Cascadia Mono PL", "Cascadia Code",
+    "JetBrains Mono", "SFMono-Regular", Consolas, "DejaVu Sans Mono", "Courier New";
+  --font-mono: var(--font-mono-latin), var(--font-serif-sc), ui-monospace, monospace;
+
+  /* Legacy aliases for i486.css / dos.css */
+  --serif: var(--font-serif);
+  --mono: var(--font-mono);
+
+  /* ---- Nocturne Carbon Ink Surfaces & Inks ---- */
+  --paper-0: #13161d;
+  --paper-1: #171a22;
+  --paper-2: #1e222c;
+  --paper-3: #282e3b;
+  --paper-glass: rgba(19, 22, 29, 0.88);
+
+  --ink-0: #f4f1ea;
+  --ink-1: #e0dcd3;
+  --ink-2: #a8a39a;
+  --ink-3: #77746d;
+  --ink-4: #4d4c49;
+
+  /* Deep hardware / CRT bezel / code plate */
+  --plate: #0d0f14;
+  --plate-ink: #f0ebe0;
+  --plate-dim: #a89f8c;
+  --plate-line: rgba(240, 235, 224, 0.18);
+
+  /* Code / console / terminal surface (follows theme cleanly) */
+  --code-bg: #0d0f14;
+  --code-bg-raised: #11141c;
+  --code-fg: var(--ink-1);
+
+  /* ---- Hairline Print Rules ---- */
+  --line-faint: rgba(244, 241, 234, 0.06);
+  --line: rgba(244, 241, 234, 0.16);
+  --line-strong: rgba(244, 241, 234, 0.40);
+  --line-heavy: rgba(244, 241, 234, 0.82);
+  --tint-hover: rgba(244, 241, 234, 0.052);
+  --hairline: 1px solid var(--line);
+
+  /* ---- Four Editorial Inks (Nocturne Calibrated) ---- */
+  --bordeaux: #d95b72;
+  --bordeaux-rgb: 217, 91, 114;
+
+  --miku: #2cc7c2;
+  --miku-vivid: #4ce3de;
+  --miku-rgb: 44, 199, 194;
+  --miku-vivid-rgb: 76, 227, 222;
+
+  --prussian: #62a3db;
+  --prussian-rgb: 98, 163, 219;
+
+  --ochre: #d8af5f;
+  --ochre-rgb: 216, 175, 95;
+
+  /* Active accent (Bordeaux primary, Miku secondary, Prussian tertiary) */
+  --accent: var(--bordeaux);
+  --accent-rgb: var(--bordeaux-rgb);
+  --accent-2: var(--miku);
+  --accent-2-rgb: var(--miku-rgb);
+  --accent-3: var(--prussian);
+  --accent-3-rgb: var(--prussian-rgb);
+  --accent-soft: rgba(var(--accent-rgb), 0.15);
+  --accent-mid: rgba(var(--accent-rgb), 0.28);
+
+  /* ---- Semantic Status & Telemetry Colors ---- */
+  --red: #dc7e8c;
+  --green: #58c7b8;
+  --blue: #7ab3e3;
+  --yellow: #d9ba7c;
+  --red-rgb: 220, 126, 140;
+  --green-rgb: 88, 199, 184;
+  --blue-rgb: 122, 179, 227;
+  --yellow-rgb: 217, 186, 124;
+  --red-soft: rgba(220, 126, 140, 0.13);
+  --green-soft: rgba(88, 199, 184, 0.13);
+  --blue-soft: rgba(122, 179, 227, 0.13);
+  --yellow-soft: rgba(217, 186, 124, 0.13);
+
+  /* ---- Accessible Focus Ring ---- */
+  --focus-ring: var(--miku-vivid);
+  --selection-bg: rgba(var(--miku-rgb), 0.26);
+  --selection-fg: var(--ink-0);
+
+  /* ---- Assembly Syntax Highlighting (Editorial Nocturne) ---- */
+  --syn-comment: #77746d;
+  --syn-string: #d8af5f;
+  --syn-number: #c492e8;
+  --syn-reg: #4ce3de;
+  --syn-mnem: #58c7b8;
+  --syn-dir: #7ab3e3;
+  --syn-label: #e7c986;
+  --syn-prefix: #d95b72;
+  --syn-punct: #8f8a82;
+
+  /* ---- Compatibility Aliases for i486.css / dos.css ---- */
+  --bg: var(--paper-1);
+  --bg-0: var(--paper-0);
+  --bg-1: var(--paper-1);
+  --bg-2: var(--paper-2);
+  --bg-3: var(--paper-3);
+  --bg-deep: var(--code-bg);
+  --panel: var(--paper-0);
+  --panel-2: var(--paper-2);
+  --fg: var(--ink-1);
+  --fg-dim: var(--ink-2);
+  --fg-faint: var(--ink-3);
+  --fg-ghost: var(--ink-4);
+  --fg-inverse: var(--paper-0);
+  --amber: var(--ochre);
+  --amber-soft: var(--yellow-soft);
+  --cyan: var(--miku-vivid);
+  --green-deep: var(--miku);
+  --magenta: var(--syn-number);
+
+  /* ---- x86dbg Semantic Highlight Tokens (Nocturne Dark) ---- */
+  --dbg-call: var(--miku-vivid);
+  --dbg-jump: var(--ochre);
+  --dbg-term: var(--bordeaux);
+  --dbg-eip-bg: rgba(var(--miku-rgb), 0.20);
+  --dbg-eip-border: var(--miku-vivid);
+  --dbg-bp-bg: var(--red-soft);
+  --dbg-changed: var(--bordeaux);
+  --dbg-splitter: var(--line-strong);
+  --dbg-splitter-hover: var(--miku-vivid);
+
+  /* ---- Geometry, Scales & Motion ---- */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-lg: 0px;
+  --gap: 10px;
+  --ed-nav-h: 48px;
+  --ed-nav-compact-h: 40px;
+  --ed-maxw: 1520px;
+  --ed-gut: clamp(12px, 2vw, 24px);
+
+  --ease-launch: cubic-bezier(0, 1, 0.15, 1);
+  --ease-glide: cubic-bezier(0.14, 1, 0.28, 1);
+  --dur-fast: 140ms;
+  --dur-mid: 280ms;
+
+  /* ---- Bounded Scrollable Pane Defaults ---- */
+  --ed-console-h: 176px;
+  --ed-console-min-h: 132px;
+  --ed-console-max-h: 220px;
+  --ed-log-h: 168px;
+  --ed-log-min-h: 112px;
+  --ed-log-max-h: 196px;
+  --ed-term-h: 248px;
+  --ed-term-min-h: 164px;
+  --ed-term-max-h: 300px;
+
+  /* ---- Backdrop Restraint ---- */
+  --ed-grid-opacity: 0.44;
+  --ed-ribbon-opacity: 0.16;
+  --ed-ribbon-blend: screen;
+}
+
+/* ============================================================================
+   02. Optional Light Theme — Ivory Paper Edition ([data-theme="light"])
+   ========================================================================== */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --paper-0: #faf8f3;
+  --paper-1: #f4f0e8;
+  --paper-2: #eae4d8;
+  --paper-3: #ddd5c5;
+  --paper-glass: rgba(250, 248, 243, 0.90);
+
+  --ink-0: #12100e;
+  --ink-1: #231f1b;
+  --ink-2: #524b41;
+  --ink-3: #766e62;
+  --ink-4: #a39a8b;
+
+  /* Hardware CRT bezel stays deep carbon plate even on Ivory Paper */
+  --plate: #14120f;
+  --plate-ink: #f2ede3;
+  --plate-dim: #a89f8c;
+  --plate-line: rgba(242, 237, 227, 0.18);
+
+  --code-bg: #faf8f3;
+  --code-bg-raised: #f4f0e8;
+  --code-fg: var(--ink-1);
+
+  --line-faint: rgba(18, 16, 14, 0.065);
+  --line: rgba(18, 16, 14, 0.16);
+  --line-strong: rgba(18, 16, 14, 0.42);
+  --line-heavy: rgba(18, 16, 14, 0.84);
+  --tint-hover: rgba(18, 16, 14, 0.042);
+
+  --bordeaux: #800020;
+  --bordeaux-rgb: 128, 0, 32;
+
+  --miku: #137a77;
+  --miku-vivid: #0abab5;
+  --miku-rgb: 19, 122, 119;
+  --miku-vivid-rgb: 10, 186, 181;
+
+  --prussian: #003153;
+  --prussian-rgb: 0, 49, 83;
+
+  --ochre: #966b1b;
+  --ochre-rgb: 150, 107, 27;
+
+  --accent: var(--bordeaux);
+  --accent-rgb: var(--bordeaux-rgb);
+  --accent-2: var(--miku);
+  --accent-2-rgb: var(--miku-rgb);
+  --accent-3: var(--prussian);
+  --accent-3-rgb: var(--prussian-rgb);
+  --accent-soft: rgba(var(--accent-rgb), 0.09);
+  --accent-mid: rgba(var(--accent-rgb), 0.22);
+
+  --red: #8c1d2e;
+  --green: #166e64;
+  --blue: #18476e;
+  --yellow: #8c6518;
+  --red-rgb: 140, 29, 46;
+  --green-rgb: 22, 110, 100;
+  --blue-rgb: 24, 71, 110;
+  --yellow-rgb: 140, 101, 24;
+  --red-soft: rgba(140, 29, 46, 0.08);
+  --green-soft: rgba(22, 110, 100, 0.08);
+  --blue-soft: rgba(24, 71, 110, 0.08);
+  --yellow-soft: rgba(140, 101, 24, 0.10);
+
+  --focus-ring: var(--bordeaux);
+  --selection-bg: rgba(var(--miku-rgb), 0.20);
+  --selection-fg: var(--ink-0);
+
+  /* Assembly Syntax Highlighting (Ivory Paper — high contrast on #faf8f3) */
+  --syn-comment: #766e62;
+  --syn-string: #8c5a0b;
+  --syn-number: #7a2e8a;
+  --syn-reg: #0d6a67;
+  --syn-mnem: #003153;
+  --syn-dir: #800020;
+  --syn-label: #7a520d;
+  --syn-prefix: #a12036;
+  --syn-punct: #6b6358;
+
+  /* x86dbg Semantic Highlight Tokens (Ivory Light) */
+  --dbg-call: var(--miku);
+  --dbg-jump: var(--ochre);
+  --dbg-term: var(--bordeaux);
+  --dbg-eip-bg: rgba(var(--miku-rgb), 0.16);
+  --dbg-eip-border: var(--miku);
+  --dbg-bp-bg: var(--red-soft);
+  --dbg-changed: var(--bordeaux);
+  --dbg-splitter: var(--line-strong);
+  --dbg-splitter-hover: var(--bordeaux);
+
+  --bg: var(--paper-1);
+  --bg-deep: var(--code-bg);
+  --panel: var(--paper-0);
+  --panel-2: var(--paper-2);
+  --fg: var(--ink-1);
+  --fg-dim: var(--ink-2);
+  --fg-faint: var(--ink-3);
+  --fg-ghost: var(--ink-4);
+  --fg-inverse: var(--paper-0);
+  --amber: var(--ochre);
+  --amber-soft: var(--yellow-soft);
+  --cyan: var(--miku);
+  --green-deep: var(--miku);
+  --magenta: var(--syn-number);
+
+  --ed-grid-opacity: 0.62;
+  --ed-ribbon-opacity: 0.18;
+  --ed-ribbon-blend: multiply;
+}
+
+/* Optional editorial accent switches */
+[data-accent="miku"] {
+  --accent: var(--miku);
+  --accent-rgb: var(--miku-rgb);
+  --accent-2: var(--bordeaux);
+  --accent-2-rgb: var(--bordeaux-rgb);
+}
+[data-accent="prussian"] {
+  --accent: var(--prussian);
+  --accent-rgb: var(--prussian-rgb);
+  --accent-2: var(--miku);
+  --accent-2-rgb: var(--miku-rgb);
+}
+[data-accent="ochre"] {
+  --accent: var(--ochre);
+  --accent-rgb: var(--ochre-rgb);
+  --accent-2: var(--prussian);
+  --accent-2-rgb: var(--prussian-rgb);
+}
+
+/* Language-aware CJK serif fallback matching styles/tokens.css */
+html[lang="zh-TW"],
+html[lang="zh-HK"],
+html[lang="zh-Hant"] {
+  --font-serif: var(--font-latin-serif), var(--font-serif-tc), serif;
+  --font-mono: var(--font-mono-latin), var(--font-serif-tc), ui-monospace, monospace;
+}
+html[lang="ja"] {
+  --font-serif: var(--font-latin-serif), var(--font-serif-ja), serif;
+  --font-mono: var(--font-mono-latin), var(--font-serif-ja), ui-monospace, monospace;
+}
+html[lang="ko"] {
+  --font-serif: var(--font-latin-serif), var(--font-serif-ko), serif;
+  --font-mono: var(--font-mono-latin), var(--font-serif-ko), ui-monospace, monospace;
+}
+
+/* ============================================================================
+   03. Base Reset, Typography Baseline & Scrollbars
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background-color: var(--paper-1);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--paper-1);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4, h5, h6, p, dl, dt, dd, pre, ol, ul, figure, figcaption {
+  margin: 0;
+}
+
+ol, ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+code, kbd, pre, samp, .ed-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 1000;
+  padding: 8px 14px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-0);
+  background: var(--ink-0);
+  border: 1px solid var(--accent);
+  transition: top var(--dur-fast) var(--ease-launch);
+}
+.skip-link:focus {
+  top: 10px;
+}
+
+/* ============================================================================
+   04. Subtle Editorial Backdrop (Fine Architectural Grid + Diagonal Ink Ribbons)
+   ========================================================================== */
+
+.ed-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 12-column Swiss architectural hairline grid */
+.ed-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  max-width: var(--ed-maxw);
+  margin: 0 auto;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--line-faint) 0 1px,
+    transparent 1px calc(100% / 12)
+  );
+  opacity: var(--ed-grid-opacity);
+}
+
+/* Subtle diagonal four-ink editorial ribbon cluster (low contrast for lab legibility) */
+.ed-backdrop::after {
+  content: "";
+  position: absolute;
+  top: -18vh;
+  right: -18vw;
+  width: min(1240px, 88vw);
+  height: 440px;
+  transform: rotate(-31deg);
+  transform-origin: center center;
+  mix-blend-mode: var(--ed-ribbon-blend);
+  opacity: var(--ed-ribbon-opacity);
+  background:
+    linear-gradient(
+      to bottom,
+      transparent 0 24px,
+      rgba(var(--bordeaux-rgb), 0.34) 24px 25px,
+      rgba(var(--bordeaux-rgb), 0.16) 25px 118px,
+      rgba(var(--bordeaux-rgb), 0.24) 118px 119px,
+      transparent 119px 142px,
+      rgba(var(--miku-rgb), 0.42) 142px 143px,
+      rgba(var(--miku-vivid-rgb), 0.16) 143px 226px,
+      rgba(var(--miku-rgb), 0.24) 226px 227px,
+      transparent 227px 252px,
+      rgba(var(--prussian-rgb), 0.46) 252px 254px,
+      rgba(var(--prussian-rgb), 0.18) 254px 302px,
+      transparent 302px 324px,
+      rgba(var(--ochre-rgb), 0.32) 324px 325px,
+      rgba(var(--ochre-rgb), 0.11) 325px 354px,
+      rgba(var(--ochre-rgb), 0.26) 354px 355px,
+      transparent 355px
+    );
+}
+
+/* Ensure main content stacks cleanly above the fixed backdrop */
+.wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: var(--ed-maxw);
+  margin: 0 auto;
+  padding: 18px var(--ed-gut) 36px;
+}
+
+/* ============================================================================
+   05. Editorial Top Navigation Strip (.ed-nav)
+   ========================================================================== */
+
+.ed-nav {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  height: var(--ed-nav-h);
+  background: var(--paper-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* Signature 4-color editorial overprint trim matching styles/dock.css */
+.ed-nav::after {
+  content: "";
+  position: absolute;
+  left: var(--ed-gut);
+  bottom: -2px;
+  width: 152px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--bordeaux) 0 34%,
+    var(--miku-vivid) 34% 68%,
+    var(--prussian) 68% 88%,
+    var(--ochre) 88% 100%
+  );
+  pointer-events: none;
+}
+
+.ed-nav__inner {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  max-width: var(--ed-maxw);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--ed-gut);
+}
+
+.ed-nav__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-right: 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+  transition: color var(--dur-fast) ease;
+}
+.ed-nav__back:hover {
+  color: var(--ink-0);
+}
+.ed-nav__back-arrow {
+  color: var(--accent);
+  transition: transform var(--dur-mid) var(--ease-launch);
+}
+.ed-nav__back:hover .ed-nav__back-arrow {
+  transform: translate3d(-3px, 0, 0);
+}
+
+.ed-nav__brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 14px;
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+.ed-nav__brand-name {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--ink-0);
+}
+.ed-nav__brand-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--miku);
+}
+
+.ed-nav__links {
+  display: inline-flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+
+.ed-nav__link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  border-right: 1px solid var(--line-faint);
+  white-space: nowrap;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+.ed-nav__link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-mid) var(--ease-launch);
+}
+.ed-nav__link:hover {
+  color: var(--ink-0);
+  background: var(--tint-hover);
+}
+.ed-nav__link.is-active,
+.ed-nav__link[aria-current="page"] {
+  color: var(--ink-0);
+  background: var(--tint-hover);
+}
+.ed-nav__link.is-active::after,
+.ed-nav__link[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+.ed-nav__spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.ed-nav__issue {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ed-nav__theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+  background: var(--paper-0);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) ease, border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+.ed-nav__theme:hover {
+  color: var(--paper-0);
+  background: var(--ink-0);
+  border-color: var(--ink-0);
+}
+.ed-nav__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  background: linear-gradient(135deg, var(--ink-0) 50%, var(--miku-vivid) 50%);
+  flex: 0 0 auto;
+}
+[data-theme="light"] .ed-nav__swatch {
+  background: linear-gradient(135deg, var(--ochre) 50%, var(--paper-0) 50%);
+}
+
+/* Compact full-bleed top nav variant for full-viewport x86dbg shell */
+body.page--x86dbg {
+  --ed-nav-h: var(--ed-nav-compact-h);
+}
+.ed-nav--compact {
+  height: var(--ed-nav-compact-h);
+}
+.ed-nav--compact::after {
+  left: 12px;
+  width: 112px;
+}
+.ed-nav--compact .ed-nav__inner {
+  max-width: none;
+  padding: 0 12px;
+}
+.ed-nav--compact .ed-nav__back {
+  padding-right: 11px;
+  font-size: 10.5px;
+}
+.ed-nav--compact .ed-nav__brand {
+  padding: 0 11px;
+}
+.ed-nav--compact .ed-nav__brand-name {
+  font-size: 14px;
+}
+.ed-nav--compact .ed-nav__link {
+  padding: 0 11px;
+  font-size: 10.5px;
+}
+.ed-nav--compact .ed-nav__issue {
+  padding: 0 11px;
+  font-size: 9.5px;
+}
+.ed-nav--compact .ed-nav__theme {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+
+/* ============================================================================
+   06. Magazine Page Head, Folio, Registration Bars & Section Heads
+   ========================================================================== */
+
+.page-head {
+  position: relative;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.page-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 96px;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--bordeaux) 62%, var(--miku-vivid) 62%);
+  pointer-events: none;
+}
+
+.folio {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.folio__no {
+  display: inline-block;
+  padding: 2px 7px;
+  color: var(--paper-0);
+  background: var(--ink-0);
+  letter-spacing: 0.16em;
+  font-variant-numeric: tabular-nums;
+}
+
+.folio__rule {
+  flex: 1 1 36px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--line);
+}
+
+/* Four-color editorial registration bars (Zero-CLS: transform only) */
+.reg-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.reg-bars i {
+  display: block;
+  width: 12px;
+  height: 5px;
+  transform: skewX(-24deg);
+  transition: transform var(--dur-mid) var(--ease-launch);
+}
+.reg-bars i:nth-child(1) { background: var(--bordeaux); }
+.reg-bars i:nth-child(2) { background: var(--miku-vivid); }
+.reg-bars i:nth-child(3) { background: var(--prussian); }
+.reg-bars i:nth-child(4) { background: var(--ochre); }
+.reg-bars:hover i {
+  transform: skewX(-32deg) scaleY(1.25);
+}
+
+.page-head__title {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 3.8vw, 46px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: var(--ink-0);
+}
+
+.page-head__sub {
+  max-width: 78ch;
+  margin-top: 10px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.66;
+  color: var(--ink-2);
+}
+
+.section {
+  margin-top: 22px;
+  min-width: 0;
+}
+
+.section__head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 20px;
+  margin-bottom: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.section__head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 68px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.section__title {
+  font-family: var(--font-serif);
+  font-size: clamp(19px, 2.1vw, 24px);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink-0);
+}
+
+.section__sub {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
+}
+
+/* ============================================================================
+   07. Shared Editorial UI Primitives (Panels, Buttons, Inputs, Pills, Footer)
+   ========================================================================== */
+
+.ed-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--paper-0);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.ed-panel__head {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  min-height: 30px;
+  padding: 5px 10px;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.ed-panel__title {
+  color: var(--ink-0);
+}
+.ed-panel__title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  background: var(--accent);
+}
+
+.ed-panel__hint {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: var(--ink-3);
+}
+
+.ed-panel__tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Buttons — crisp square-cornered, 1px hairline border, zero layout shift */
+.ed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+  background: var(--paper-0);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+.ed-btn:hover {
+  color: var(--paper-0);
+  background: var(--ink-0);
+  border-color: var(--ink-0);
+}
+.ed-btn:active {
+  transform: translateY(1px);
+}
+.ed-btn[disabled] {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.ed-btn--primary {
+  color: var(--paper-0);
+  background: var(--ink-0);
+  border-color: var(--ink-0);
+}
+.ed-btn--primary:hover {
+  color: #faf8f3;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ed-btn--accent {
+  color: var(--bordeaux);
+  border-color: rgba(var(--bordeaux-rgb), 0.65);
+  background: var(--accent-soft);
+}
+.ed-btn--accent:hover {
+  color: #faf8f3;
+  background: var(--bordeaux);
+  border-color: var(--bordeaux);
+}
+
+.ed-btn--miku,
+.ed-btn--run {
+  color: var(--miku-vivid);
+  border-color: rgba(var(--miku-rgb), 0.65);
+  background: rgba(var(--miku-rgb), 0.12);
+}
+[data-theme="light"] .ed-btn--miku,
+[data-theme="light"] .ed-btn--run {
+  color: var(--miku);
+}
+.ed-btn--miku:hover,
+.ed-btn--run:hover {
+  color: #0d0f14;
+  background: var(--miku-vivid);
+  border-color: var(--miku-vivid);
+}
+[data-theme="light"] .ed-btn--miku:hover,
+[data-theme="light"] .ed-btn--run:hover {
+  color: #faf8f3;
+  background: var(--miku);
+  border-color: var(--miku);
+}
+
+.ed-btn--ochre {
+  color: var(--ochre);
+  border-color: rgba(var(--ochre-rgb), 0.65);
+  background: var(--yellow-soft);
+}
+.ed-btn--ochre:hover {
+  color: #13161d;
+  background: var(--ochre);
+  border-color: var(--ochre);
+}
+
+.ed-btn--ghost {
+  color: var(--ink-2);
+  background: transparent;
+  border-color: var(--line);
+}
+.ed-btn--ghost:hover {
+  color: var(--ink-0);
+  background: var(--tint-hover);
+  border-color: var(--line-strong);
+}
+
+.ed-btn--sm {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+
+/* Inputs & Selects */
+.ed-input,
+.ed-select {
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-0);
+  background: var(--code-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.ed-input:hover,
+.ed-select:hover {
+  border-color: var(--ink-2);
+}
+.ed-input:focus,
+.ed-select:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: inset 0 -2px 0 var(--focus-ring);
+}
+.ed-input::placeholder {
+  color: var(--ink-4);
+}
+
+/* Status Pills & Badges */
+.ed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--paper-0);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  white-space: nowrap;
+}
+.ed-pill[data-kind="ok"],
+.ed-pill[data-state="running"] {
+  color: var(--green);
+  border-color: rgba(var(--green-rgb), 0.65);
+  background: var(--green-soft);
+}
+.ed-pill[data-kind="busy"],
+.ed-pill[data-state="halted"],
+.ed-pill[data-state="paused"],
+.ed-pill[data-state="ready"] {
+  color: var(--yellow);
+  border-color: rgba(var(--yellow-rgb), 0.65);
+  background: var(--yellow-soft);
+}
+.ed-pill[data-kind="bad"],
+.ed-pill[data-state="fault"] {
+  color: var(--red);
+  border-color: rgba(var(--red-rgb), 0.68);
+  background: var(--red-soft);
+}
+.ed-pill[data-kind="off"],
+.ed-pill[data-state="off"] {
+  color: var(--ink-3);
+  border-color: var(--line);
+  background: transparent;
+}
+
+/* Keycaps */
+.ed-kbd,
+kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--ink-0);
+  background: var(--paper-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+}
+
+/* Noscript Notice */
+.noscript {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--ochre);
+  background: var(--yellow-soft);
+  color: var(--ink-0);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Editorial Colophon Footer */
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.site-foot__brand {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ink-0);
+}
+.site-foot__meta {
+  margin-left: auto;
+  color: var(--ink-4);
+}
+
+/* ============================================================================
+   08. Scrollable Layout Invariants (Anti-Overflow Utilities)
+   ----------------------------------------------------------------------------
+   Guarantee that technical output, console, terminal, and log panes ALWAYS
+   scroll internally and NEVER expand vertically to push downstream sections.
+   ========================================================================== */
+
+.ed-scroll-pane {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ed-scroll-y {
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ed-bounded-console {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: var(--ed-console-h);
+  min-height: var(--ed-console-min-h);
+  max-height: var(--ed-console-max-h);
+  overflow: hidden;
+}
+.ed-bounded-console > .ed-scroll-pane,
+.ed-bounded-console > pre {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ed-bounded-log {
+  height: var(--ed-log-h);
+  min-height: var(--ed-log-min-h);
+  max-height: var(--ed-log-max-h);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.ed-bounded-term {
+  height: var(--ed-term-h);
+  min-height: var(--ed-term-min-h);
+  max-height: var(--ed-term-max-h);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ============================================================================
+   09. Responsive Rules & Reduced Motion
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .ed-nav__issue {
+    display: none;
+  }
+  .ed-nav__brand {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --ed-nav-h: 44px;
+  }
+  .ed-nav::after {
+    width: 96px;
+  }
+  .ed-nav__back {
+    padding-right: 10px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+  .ed-nav__link {
+    padding: 0 9px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+  .ed-nav__theme {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+  .page-head__title {
+    font-size: clamp(24px, 7vw, 32px);
+  }
+  .page-head__sub {
+    font-size: 14px;
+  }
+  .site-foot__meta {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .wrap {
+    padding: 12px 10px 26px;
+  }
+  .folio {
+    gap: 6px 8px;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+  }
+  .ed-nav__back-text {
+    display: none;
+  }
+  .ed-nav__theme-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}

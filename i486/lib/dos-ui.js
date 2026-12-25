@@ -10,7 +10,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var COLS = 80;
   var ROWS = 25;
   var CELLS = COLS * ROWS;
@@ -26,8 +26,17 @@
   var DISK_SECTORS = 0xFFFF;
   var STATUS_MS = 250;
   var BEAT_MS = 2000;
-  var RATE_MS = 500;
+  var RATE_MS = 350;
   var SCRIPT_WAIT_MS = 1500;
+  var THEME_KEY = 'i486.theme.v1';
+  var FLOPPY_MIN_BYTES = 512;
+  var FLOPPY_MAX_BYTES = 2949120; /* up to 2.88 MB standard floppy */
+  var FLOPPY_IMAGES = {
+    freedos: {
+      label: 'FreeDOS 720 KB (A:)',
+      path: 'images/freedos722.img'
+    }
+  };
   var OPTIONAL_MODULES = ['lib/hyn32-servers.js', 'lib/hyn32.js'];
 
   function globals() {
@@ -378,30 +387,50 @@
     }
   }
 
+  /* Terminal HLT: CPU executed HLT with IF=0 so no maskable IRQ can wake it.
+     Interruptible idle HLT (IF=1, used by BIOS POST/menu/INT 16h and OS idle
+     loops) is NOT dead-halted and keeps pacing normally. */
+  function isDeadHalted(machine) {
+    if (!machine) return false;
+    if (typeof machine.isDeadHalted === 'function') return machine.isDeadHalted() === true;
+    var cpu = machine.cpu;
+    return !!(cpu && cpu.halted === true && (cpu.eflags & 0x200) === 0);
+  }
+
   /* Retire guest work until `budget` machine cycles are spent. The pacing unit
      is machine.cycleCount, not cpu.cycles and not the instruction count: a HLT
-     step is one instruction but 257 cycles of machine time, so any cheaper unit
-     stretches every waiting loop in the BIOS by 256x. */
+     step with IF=1 is one instruction but 257 cycles of machine time, so any
+     cheaper unit stretches every waiting loop in the BIOS by 256x. A terminal
+     HLT (IF=0), triple fault, or host latch stops immediately without spinning. */
   function stepCycles(machine, budget, maxSteps) {
-    var out = { cycles: 0, steps: 0, stopped: false, faulted: false };
+    var out = { cycles: 0, steps: 0, stopped: false, faulted: false, halted: false };
     var cpu = machine ? machine.cpu : null;
     var limit = maxSteps === undefined ? MAX_STEPS_FRAME : (maxSteps | 0);
-    var before, delta, spent;
+    var before, after, delta, spent;
     if (!cpu) return out;
     while (out.cycles < budget && out.steps < limit) {
       if (machine._stopped === true) { out.stopped = true; break; }
       if (cpu.tripleFault === true) { out.faulted = true; break; }
-      before = typeof machine.cycleCount === 'number' ? machine.cycleCount >>> 0 : 0;
+      if (isDeadHalted(machine)) { out.halted = true; break; }
+      before = typeof machine.cycleCount === 'number' ? machine.cycleCount : 0;
       try {
         spent = machine.step();
       } catch (err) {
         out.faulted = cpu.tripleFault === true;
         break;
       }
-      delta = (typeof machine.cycleCount === 'number' ? machine.cycleCount >>> 0 : 0) - before;
+      after = typeof machine.cycleCount === 'number' ? machine.cycleCount : 0;
+      delta = after - before;
+      if (spent === 0 && delta === 0) {
+        if (machine._stopped === true) out.stopped = true;
+        else if (cpu.tripleFault === true) out.faulted = true;
+        else if (isDeadHalted(machine)) out.halted = true;
+        break;
+      }
       if (!(delta > 0)) delta = spent > 0 ? spent : 1;
       out.cycles += delta;
       out.steps++;
+      if (isDeadHalted(machine)) { out.halted = true; break; }
     }
     if (cpu.tripleFault === true) out.faulted = true;
     return out;
@@ -421,18 +450,27 @@
     }
 
     var D = {
-      screen: q('screen'), off: q('off'), power: q('power'), reset: q('reset'), boot: q('boot'),
+      root: q('root'), frame: q('frame'), screen: q('screen'), off: q('off'),
+      power: q('power'), reset: q('reset'), boot: q('boot'),
       target: q('boot-target'), speed: q('speed'), ips: q('ips'), kb: q('kb'),
-      setup: q('setup'),
-      mode: q('mode'), eip: q('eip'), tasks: q('tasks'), status: q('status'), log: q('log')
+      setup: q('setup'), floppyOpen: q('floppy-open'), floppyFile: q('floppy-file'),
+      mode: q('mode'), eip: q('eip'), tasks: q('tasks'), status: q('status'),
+      log: q('log'), logCount: q('log-count'), logClear: q('log-clear'),
+      themeToggle: null
     };
+    try {
+      D.themeToggle = doc.querySelector('[data-theme-toggle]') || q('theme-toggle');
+    } catch (err) {
+      D.themeToggle = q('theme-toggle');
+    }
     if (!D.screen) return null;
 
     var S = {
-      machine: null, target: 'auto', latch: '', speed: SPEED_DEFAULT, capture: false,
+      machine: null, target: 'freedos', latch: '', speed: SPEED_DEFAULT, capture: false,
       powered: false, running: false, raf: 0, rafTimer: false, acc: 0, clock: 0,
       rows: [], rowHtml: [], log: [], logText: '', painted: false,
       t0: 0, cps: 0, rateMark: null, statusAt: 0, beat: 0, screenKey: '', screenAt: 0,
+      statusText: '', bootGen: 0, userActed: false, heldKeys: {}, floppyCache: {},
       mods: { ctrl: false, shift: false, alt: false }, app: null
     };
 
@@ -441,7 +479,71 @@
       fn();
     }
 
+    /* ----------------------------------------------------------- theme ---- */
+
+    function readSavedTheme() {
+      try {
+        if (win && win.localStorage) {
+          var v = win.localStorage.getItem(THEME_KEY);
+          if (v === 'light' || v === 'dark') return v;
+        }
+      } catch (err) {}
+      return 'dark';
+    }
+
+    function saveTheme(theme) {
+      try {
+        if (win && win.localStorage) win.localStorage.setItem(THEME_KEY, theme);
+      } catch (err) {}
+    }
+
+    function applyTheme(theme) {
+      var mode = theme === 'light' ? 'light' : 'dark';
+      if (doc.documentElement && typeof doc.documentElement.setAttribute === 'function') {
+        doc.documentElement.setAttribute('data-theme', mode);
+      }
+      try {
+        var meta = doc.querySelector('meta[name="theme-color"]');
+        if (meta && typeof meta.setAttribute === 'function') {
+          meta.setAttribute('content', mode === 'light' ? '#faf8f3' : '#13161d');
+        }
+      } catch (err) {}
+      if (D.themeToggle) {
+        D.themeToggle.setAttribute('aria-pressed', mode === 'light' ? 'true' : 'false');
+        var label = null;
+        try {
+          if (typeof D.themeToggle.querySelector === 'function') {
+            label = D.themeToggle.querySelector('.ed-nav__theme-label');
+          }
+        } catch (err) { label = null; }
+        if (label) label.textContent = mode === 'light' ? 'Ivory' : 'Nocturne';
+      }
+      return mode;
+    }
+
+    function initTheme() {
+      var initial = readSavedTheme();
+      applyTheme(initial);
+      if (D.themeToggle && typeof D.themeToggle.addEventListener === 'function') {
+        D.themeToggle.addEventListener('click', function () {
+          var cur = 'dark';
+          try {
+            if (doc.documentElement && typeof doc.documentElement.getAttribute === 'function') {
+              cur = doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+            }
+          } catch (err) { cur = 'dark'; }
+          var next = cur === 'light' ? 'dark' : 'light';
+          applyTheme(next);
+          saveTheme(next);
+        });
+      }
+    }
+
     /* --------------------------------------------------------- logging ---- */
+
+    function syncLogCount() {
+      setText(D.logCount, S.log.length + ' / ' + LOG_MAX);
+    }
 
     function logLine(text) {
       var line = String(text);
@@ -449,10 +551,23 @@
       if (S.log.length > LOG_MAX) S.log.splice(0, S.log.length - LOG_MAX);
       var body = S.log.join('\n');
       if (D.log && body !== S.logText) {
+        var ch = typeof D.log.clientHeight === 'number' ? D.log.clientHeight : 0;
+        var nearBottom = !ch || (D.log.scrollHeight - D.log.scrollTop - ch) < 32;
         S.logText = body;
         D.log.textContent = body;
-        D.log.scrollTop = D.log.scrollHeight;
+        if (nearBottom) D.log.scrollTop = D.log.scrollHeight;
       }
+      syncLogCount();
+    }
+
+    function clearLog() {
+      S.log = [];
+      S.logText = '';
+      if (D.log) {
+        D.log.textContent = '';
+        D.log.scrollTop = 0;
+      }
+      syncLogCount();
     }
 
     /* Only touch the DOM when a value really changed: the status strip is
@@ -462,14 +577,24 @@
     }
 
     function setStatus(text, kind) {
+      S.statusText = text;
       if (!D.status) return;
       setText(D.status, text);
       D.status.setAttribute('data-kind', kind || 'idle');
     }
 
+    function syncPowerState(kind) {
+      if (D.root && typeof D.root.setAttribute === 'function') {
+        D.root.setAttribute('data-power', kind || 'off');
+      }
+      if (D.power && typeof D.power.setAttribute === 'function') {
+        D.power.setAttribute('aria-pressed', S.powered ? 'true' : 'false');
+      }
+    }
+
     function syncOff(isOff) {
       if (D.off) D.off.hidden = !isOff;
-      if (D.screen) {
+      if (D.screen && D.screen.classList) {
         if (isOff) D.screen.classList.add('is-off');
         else D.screen.classList.remove('is-off');
       }
@@ -483,6 +608,7 @@
       if (!api || typeof api.Machine !== 'function') {
         logLine('core: I486.Machine is missing — open the page with its lib/ folder');
         setStatus('NO CORE', 'bad');
+        syncPowerState('fault');
         return null;
       }
       try {
@@ -490,6 +616,7 @@
       } catch (err) {
         logLine('machine: ' + errText(err));
         setStatus('NO CORE', 'bad');
+        syncPowerState('fault');
         return null;
       }
       S.machine.onFault = function (fault) {
@@ -537,16 +664,80 @@
       return 'hy486';
     }
 
-    function boot(target) {
+    function floppySpec(target) {
+      return target && Object.prototype.hasOwnProperty.call(FLOPPY_IMAGES, target)
+        ? FLOPPY_IMAGES[target] : null;
+    }
+
+    function startFloppyBoot(mach, bytes, label, gen) {
+      if (gen !== S.bootGen || !S.powered) return false;
+      if (typeof mach.bootFloppy !== 'function') {
+        logLine('floppy: machine.bootFloppy() is unavailable');
+        setStatus('NO FLOPPY', 'bad');
+        syncPowerState('fault');
+        return false;
+      }
+      if (!bytes || bytes.length < FLOPPY_MIN_BYTES || bytes.length > FLOPPY_MAX_BYTES) {
+        logLine('floppy: invalid image size (' + (bytes ? bytes.length : 0) + ' B)');
+        setStatus('NO MEDIA', 'bad');
+        syncPowerState('fault');
+        return false;
+      }
+      S.latch = '';
+      logLine('floppy: ' + (label || 'A: image') + ' (' + bytes.length + ' B) -> Drive A: (DL=0x00)');
+      try {
+        mach.bootFloppy(bytes);
+      } catch (err) {
+        logLine('floppy: ' + errText(err));
+        setStatus('NO MEDIA', 'bad');
+        syncPowerState('fault');
+        return false;
+      }
+      S.painted = false;
+      S.acc = 0;
+      S.clock = 0;
+      S.cps = 0;
+      S.rateMark = null;
+      S.screenKey = '';
+      S.screenAt = 0;
+      setStatus('RUNNING', 'ok');
+      syncPowerState('on');
+      refreshStatus();
+      startLoop();
+      return true;
+    }
+
+    function bootFloppy(bytes, label) {
       var mach = ensureMachine();
       if (!mach) return false;
-      if (target !== undefined && target !== null) S.target = String(target);
-      var want = S.target;
+      var u8 = bytes instanceof Uint8Array ? bytes : (bytes && bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset || 0, bytes.byteLength || bytes.length)
+        : (Array.isArray(bytes) ? Uint8Array.from(bytes) : null));
+      if (!u8) {
+        logLine('floppy: expected a byte array');
+        return false;
+      }
+      S.userActed = true;
+      var gen = ++S.bootGen;
+      stopLoop();
+      S.powered = true;
+      syncOff(false);
+      syncPowerState('busy');
+      return startFloppyBoot(mach, u8, label || 'Drive A: image', gen);
+    }
+
+    function bootDisk(mach, want, gen) {
       setStatus('BUILD ' + want.toUpperCase(), 'busy');
       logLine('boot: target=' + want);
       defer(function () {
+        if (gen !== S.bootGen || !S.powered) return;
+        if (typeof mach.ejectFloppy === 'function') mach.ejectFloppy();
         var media = installMedia(mach, want);
-        if (!media) { setStatus('NO MEDIA', 'bad'); return; }
+        if (!media) {
+          setStatus('NO MEDIA', 'bad');
+          syncPowerState('fault');
+          return;
+        }
         var code = bootTargetFor(media, want);
         if (typeof mach.setBootTarget === 'function') {
           try { mach.setBootTarget(code); } catch (err) { logLine('setBootTarget: ' + errText(err)); }
@@ -567,22 +758,78 @@
         S.painted = false;
         S.acc = 0;
         S.clock = 0;
+        S.cps = 0;
         S.rateMark = null;
+        S.screenKey = '';
+        S.screenAt = 0;
         setStatus('RUNNING', 'ok');
+        syncPowerState('on');
+        refreshStatus();
         startLoop();
       });
       return true;
     }
 
-    function powerOff() {
-      S.running = false;
+    function boot(target) {
+      var mach = ensureMachine();
+      if (!mach) return false;
+      if (target !== undefined && target !== null) S.target = String(target);
+      var want = S.target;
+      var gen = ++S.bootGen;
       stopLoop();
+      S.powered = true;
+      syncOff(false);
+      syncPowerState('busy');
+      var fspec = floppySpec(want);
+      if (fspec) {
+        setStatus('LOAD ' + want.toUpperCase(), 'busy');
+        logLine('boot: target=' + want + ' (' + fspec.path + ')');
+        if (S.floppyCache[want]) {
+          defer(function () { startFloppyBoot(mach, S.floppyCache[want], fspec.label, gen); });
+          return true;
+        }
+        if (!win || typeof win.fetch !== 'function') {
+          logLine('floppy: fetch() unavailable for ' + fspec.path + ' — falling back to built-in BIOS/HY486');
+          return bootDisk(mach, 'auto', gen);
+        }
+        win.fetch(fspec.path).then(function (res) {
+          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'error'));
+          return res.arrayBuffer();
+        }).then(function (buf) {
+          if (gen !== S.bootGen || !S.powered) return;
+          var u8 = new Uint8Array(buf);
+          if (u8.length < FLOPPY_MIN_BYTES || u8.length > FLOPPY_MAX_BYTES) {
+            throw new Error('unexpected image size: ' + u8.length + ' B');
+          }
+          S.floppyCache[want] = u8;
+          startFloppyBoot(mach, u8, fspec.label, gen);
+        }).catch(function (err) {
+          if (gen !== S.bootGen || !S.powered) return;
+          logLine('floppy: failed to load ' + fspec.path + ' (' + errText(err) + ') — falling back to built-in BIOS/HY486');
+          bootDisk(mach, 'auto', gen);
+        });
+        return true;
+      }
+      return bootDisk(mach, want, gen);
+    }
+
+    function powerOff() {
+      S.bootGen++;
+      S.userActed = true;
+      stopLoop();
+      releaseAllKeys();
       S.powered = false;
+      S.acc = 0;
+      S.clock = 0;
+      S.cps = 0;
+      S.rateMark = null;
       if (S.machine) S.machine.halt();
       S.painted = false;
       paint();
       setStatus('POWER OFF', 'off');
+      syncPowerState('off');
       syncOff(true);
+      refreshStatus();
       logLine('power: off — the machine is latched, cycles stop');
     }
 
@@ -596,7 +843,6 @@
         logLine('power: on — running POST from 0xF000:0xFFF0');
       }
       syncOff(false);
-      startLoop();
       boot(S.target);
       return true;
     }
@@ -609,6 +855,7 @@
       if (typeof mach.bootMenuKey !== 'function') {
         return { ok: false, reason: 'this machine has no bootMenuKey()' };
       }
+      S.userActed = true;
       if (!S.powered) {
         S.powered = true;
         S.t0 = nowMs();
@@ -626,15 +873,21 @@
     function reset() {
       var mach = S.machine || ensureMachine();
       if (!mach) return false;
+      S.userActed = true;
       if (!S.powered) return power();
+      S.bootGen++;
+      releaseAllKeys();
       logLine('reset: hardware reset pin, RAM kept');
       mach.reboot();
       S.painted = false;
       S.acc = 0;
       S.clock = 0;
+      S.cps = 0;
       S.rateMark = null;
       setStatus('POST', 'busy');
+      syncPowerState('busy');
       syncOff(false);
+      refreshStatus();
       startLoop();
       return true;
     }
@@ -668,30 +921,71 @@
 
     function frame() {
       S.raf = 0;
-      if (!S.running) return;
+      if (!S.running || !S.powered) {
+        S.running = false;
+        return;
+      }
       var now = nowMs();
       var dt = S.clock ? clamp(now - S.clock, 0, FRAME_MAX_MS) : 16.6667;
       S.clock = now;
       var mach = S.machine;
       if (mach) {
         /* speed is machine cycles per second, so a frame owes speed * dt
-           cycles — exactly speed / 60 on a 60 Hz display. The budget is spent
-           on machine.cycleCount, so a HLT step is charged its 257 cycles. */
+           cycles — exactly speed / 60 on a 60 Hz display. Fractional carry and
+           overshoot debt (e.g. a 257-cycle HLT step at low CPS) are preserved
+           in S.acc so low, medium and high speeds all pace proportionally. */
         S.acc += (S.speed * dt) / 1000;
-        var budget = Math.floor(S.acc);
-        if (budget > FRAME_CYCLES_MAX) budget = FRAME_CYCLES_MAX;
-        S.acc -= budget;
         if (S.acc > FRAME_CYCLES_MAX) S.acc = FRAME_CYCLES_MAX;
-        var ran = stepCycles(mach, budget, MAX_STEPS_FRAME);
-        if (ran.faulted) setStatus('TRIPLE FAULT', 'bad');
-        if (ran.stopped) {
-          /* The machine was latched mid-frame: stop painting and stop asking
-             for frames until POWER or BOOT starts it again. */
-          paint();
-          tickRate(now);
-          refreshStatus();
-          S.running = false;
-          return;
+        var budget = S.acc >= 1 ? Math.floor(S.acc) : 0;
+        if (budget > FRAME_CYCLES_MAX) budget = FRAME_CYCLES_MAX;
+        if (budget > 0) {
+          var ran = stepCycles(mach, budget, MAX_STEPS_FRAME);
+          S.acc -= ran.cycles;
+          if (S.acc < -FRAME_CYCLES_MAX) S.acc = -FRAME_CYCLES_MAX;
+          if (ran.faulted) {
+            paint();
+            S.cps = 0;
+            S.rateMark = null;
+            S.acc = 0;
+            S.clock = 0;
+            setStatus('TRIPLE FAULT', 'bad');
+            syncPowerState('fault');
+            refreshStatus();
+            stopLoop();
+            logLine('cpu: triple fault — execution stopped');
+            return;
+          }
+          if (ran.halted) {
+            /* Terminal HLT (IF=0): no maskable IRQ can wake the CPU, so stop the
+               host loop cleanly and freeze cycles until RESET / BOOT / POWER. */
+            paint();
+            S.cps = 0;
+            S.rateMark = null;
+            S.acc = 0;
+            S.clock = 0;
+            setStatus('HALTED', 'busy');
+            syncPowerState('halted');
+            refreshStatus();
+            stopLoop();
+            logLine('cpu: HLT with IF=0 — machine halted, cycles stopped');
+            return;
+          }
+          if (ran.stopped) {
+            /* The machine was latched mid-frame: stop painting and stop asking
+               for frames until POWER or BOOT starts it again. */
+            paint();
+            S.cps = 0;
+            S.rateMark = null;
+            S.acc = 0;
+            S.clock = 0;
+            refreshStatus();
+            stopLoop();
+            return;
+          }
+          if (S.statusText === 'POST' && mach.cpu && (mach.cpu.cs.sel & 0xFFFF) !== 0xF000) {
+            setStatus('RUNNING', 'ok');
+            syncPowerState('on');
+          }
         }
         if (mach.vga && mach.vga.dirty) {
           mach.vga.dirty = false;
@@ -718,7 +1012,8 @@
       if (!S.rateMark) { S.rateMark = { t: now, c: cycles }; return; }
       var dt = now - S.rateMark.t;
       if (dt < RATE_MS) return;
-      S.cps = (cycles - S.rateMark.c) * 1000 / dt;
+      var delta = cycles - S.rateMark.c;
+      S.cps = delta > 0 ? (delta * 1000 / dt) : 0;
       S.rateMark = { t: now, c: cycles };
     }
 
@@ -739,7 +1034,7 @@
     }
 
     function paint() {
-      var model = renderScreen(S.machine ? readScreen(S.machine) : blankScreen(DEFAULT_ATTR));
+      var model = renderScreen(S.machine && S.powered ? readScreen(S.machine) : blankScreen(DEFAULT_ATTR));
       for (var y = 0; y < ROWS; y++) {
         if (model.lines[y].html !== S.rowHtml[y]) {
           S.rowHtml[y] = model.lines[y].html;
@@ -747,7 +1042,7 @@
         }
       }
       S.painted = true;
-      watchScreen(model);
+      if (S.powered) watchScreen(model);
     }
 
     /* The log doubles as a boot trace: every time the headline of the display
@@ -768,11 +1063,11 @@
     }
 
     function refreshStatus() {
-      var st = S.machine ? S.machine.state() : null;
+      var st = S.machine && S.powered ? S.machine.state() : null;
       setText(D.mode, st ? String(st.mode).toUpperCase() : 'OFF');
       setText(D.eip, st ? hex(st.cs, 4) + ':' + hex(st.eip, 4) : '----:----');
-      setText(D.tasks, taskText());
-      setText(D.ips, formatRate(S.cps));
+      setText(D.tasks, st ? taskText() : 'n/a');
+      setText(D.ips, formatRate(S.powered ? S.cps : 0));
     }
 
     function k32Info() {
@@ -793,6 +1088,7 @@
     }
 
     function heartbeat(now) {
+      if (!S.running || !S.powered) return;
       if (now - S.beat < BEAT_MS) return;
       S.beat = now;
       var st = S.machine ? S.machine.state() : null;
@@ -824,11 +1120,12 @@
        makes "tick capture, then type" appear dead. */
     function typing(el) {
       if (!el || !el.tagName) return false;
+      if (el.isContentEditable === true) return true;
       var tag = String(el.tagName).toUpperCase();
       if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
       if (tag !== 'INPUT') return false;
       var type = String(el.type || 'text').toLowerCase();
-      return type !== 'checkbox' && type !== 'radio' && type !== 'button';
+      return type !== 'checkbox' && type !== 'radio' && type !== 'button' && type !== 'submit' && type !== 'reset';
     }
 
     function press(code, down) {
@@ -840,40 +1137,87 @@
       return true;
     }
 
+    function releaseAllKeys() {
+      var key;
+      for (key in S.heldKeys) {
+        if (!Object.prototype.hasOwnProperty.call(S.heldKeys, key)) continue;
+        delete S.heldKeys[key];
+        if (S.machine) press(Number(key), false);
+      }
+      S.mods.ctrl = false;
+      S.mods.shift = false;
+      S.mods.alt = false;
+    }
+
+    function syncCaptureUi() {
+      if (D.frame && D.frame.classList) D.frame.classList.toggle('is-captured', S.capture);
+      if (D.kb && D.kb.parentNode && D.kb.parentNode.classList) {
+        D.kb.parentNode.classList.toggle('is-active', S.capture);
+      }
+    }
+
     function onKeyDown(event) {
       trackMods(event);
-      if (!S.capture || typing(event.target)) return;
+      if (event.isComposing === true) return;
+      if (!S.capture || !S.powered || typing(event.target)) return;
       if (event.ctrlKey || event.metaKey) return;
+      /* Shift+Esc releases keyboard capture without stealing bare Escape from
+         BIOS CMOS Setup or the boot menu. */
+      if (event.code === 'Escape' && event.shiftKey && !event.altKey) {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        setCapture(false);
+        return;
+      }
       /* Space on the capture checkbox still belongs to the checkbox. */
       if (event.code === 'Space' && event.target === D.kb) return;
       var code = scancode(event.code);
       if (code === null) return;
       if (typeof event.preventDefault === 'function') event.preventDefault();
+      S.heldKeys[code] = true;
       press(code, true);
     }
 
     function onKeyUp(event) {
       trackMods(event);
-      if (!S.capture || typing(event.target)) return;
       var code = scancode(event.code);
       if (code === null) return;
+      if (Object.prototype.hasOwnProperty.call(S.heldKeys, code)) {
+        delete S.heldKeys[code];
+        if (typeof event.preventDefault === 'function' && !event.ctrlKey && !event.metaKey) event.preventDefault();
+        if (S.powered) press(code, false);
+        return;
+      }
+      if (!S.capture || !S.powered || typing(event.target)) return;
       if (typeof event.preventDefault === 'function' && !event.ctrlKey && !event.metaKey) event.preventDefault();
       press(code, false);
     }
 
     function setCapture(on) {
-      S.capture = on === true;
+      var next = on === true;
+      if (!next) releaseAllKeys();
+      S.capture = next;
       if (D.kb && D.kb.checked !== S.capture) D.kb.checked = S.capture;
-      logLine('keyboard capture ' + (S.capture ? 'on — keys go to port 0x60' : 'off — the page keeps its keys'));
+      syncCaptureUi();
+      logLine('keyboard capture ' + (S.capture ? 'on — keys go to port 0x60 (Shift+Esc releases)' : 'off — the page keeps its keys'));
     }
 
     /* -------------------------------------------------------- setSpeed --- */
 
-    function setSpeed(value, quiet) {
-      var n = Math.round(Number(value));
-      if (!isFinite(n)) n = S.speed;
-      S.speed = clamp(n, SPEED_MIN, SPEED_MAX);
-      if (D.speed && String(D.speed.value) !== String(S.speed)) D.speed.value = String(S.speed);
+    function setSpeed(value, quiet, preserveInput) {
+      var raw = value === null || value === undefined ? '' : String(value).trim();
+      if (preserveInput && raw === '') return S.speed;
+      var n = Math.round(Number(raw));
+      if (!isFinite(n) || raw === '') n = S.speed;
+      var next = clamp(n, SPEED_MIN, SPEED_MAX);
+      var changed = next !== S.speed;
+      S.speed = next;
+      if (changed) {
+        S.acc = 0;
+        S.rateMark = null;
+      }
+      if (!preserveInput && D.speed && String(D.speed.value) !== String(S.speed)) {
+        D.speed.value = String(S.speed);
+      }
       if (!quiet) logLine('speed: ' + S.speed + ' cycles/s (' + Math.round(S.speed / 60) + ' cycles per frame at 60 Hz)');
       return S.speed;
     }
@@ -893,10 +1237,11 @@
       if (st) {
         for (k in st) { if (Object.prototype.hasOwnProperty.call(st, k)) out[k] = st[k]; }
       }
-      /* cycles is the pacing unit (machine time, HLT included); cpuCycles is
-         the CPU's own retire counter, where a HLT step costs one. */
-      out.cycles = S.machine && typeof S.machine.cycleCount === 'number' ? S.machine.cycleCount >>> 0 : 0;
+      /* cycles is the pacing unit (machine time, interruptible HLT included);
+         cpuCycles is the CPU's own retire counter. */
+      out.cycles = S.machine && typeof S.machine.cycleCount === 'number' ? S.machine.cycleCount : 0;
       out.cpuCycles = S.machine && S.machine.cpu ? S.machine.cpu.cycles : 0;
+      out.deadHalted = isDeadHalted(S.machine);
       out.powered = S.powered;
       out.running = S.running;
       out.target = S.target;
@@ -912,45 +1257,94 @@
 
     var app = {
       power: power,
+      powerOff: powerOff,
       reset: reset,
       setup: setup,
       boot: boot,
+      bootFloppy: bootFloppy,
       setSpeed: setSpeed,
       press: press,
       text: text,
       state: state,
-      screenLines: screenLines
+      screenLines: screenLines,
+      clearLog: clearLog
     };
     S.app = app;
 
     /* ------------------------------------------------------ wiring ------ */
 
-    if (D.power) D.power.addEventListener('click', function () { if (S.powered) powerOff(); else power(); });
+    initTheme();
+
+    if (D.power) D.power.addEventListener('click', function () {
+      S.userActed = true;
+      if (S.powered) powerOff(); else power();
+    });
     if (D.setup) D.setup.addEventListener('click', function () { setup(); });
     if (D.reset) D.reset.addEventListener('click', function () { reset(); });
-    if (D.boot) D.boot.addEventListener('click', function () { if (S.powered) boot(S.target); else power(); });
+    if (D.boot) D.boot.addEventListener('click', function () {
+      S.userActed = true;
+      if (S.powered) boot(S.target); else power();
+    });
+    if (D.logClear) D.logClear.addEventListener('click', function () { clearLog(); });
     if (D.target) {
-      S.target = D.target.value || 'auto';
+      S.target = D.target.value || 'freedos';
       D.target.addEventListener('change', function () {
-        S.target = D.target.value || 'auto';
+        S.target = D.target.value || 'freedos';
+        if (floppySpec(S.target)) {
+          logLine('boot target: ' + S.target + ' (press BOOT to load Drive A:)');
+          return;
+        }
         logLine('boot target: ' + S.target);
         if (S.machine && typeof S.machine.setBootTarget === 'function') {
           try { S.machine.setBootTarget(S.target); } catch (err) { logLine('setBootTarget: ' + errText(err)); }
         }
       });
     }
+    if (D.floppyOpen && D.floppyFile) {
+      D.floppyOpen.addEventListener('click', function () {
+        if (typeof D.floppyFile.click === 'function') D.floppyFile.click();
+      });
+      D.floppyFile.addEventListener('change', function () {
+        var file = D.floppyFile.files && D.floppyFile.files[0];
+        D.floppyFile.value = '';
+        if (!file) return;
+        if (file.size < FLOPPY_MIN_BYTES || file.size > FLOPPY_MAX_BYTES) {
+          logLine('floppy: rejected ' + file.name + ' (' + file.size + ' B; expected 512 B .. 2.88 MB)');
+          return;
+        }
+        if (typeof file.arrayBuffer === 'function') {
+          file.arrayBuffer().then(function (buf) {
+            bootFloppy(new Uint8Array(buf), file.name);
+          }).catch(function (err) {
+            logLine('floppy: read failed — ' + errText(err));
+          });
+        }
+      });
+    }
     if (D.speed) {
       S.speed = clamp(parseInt(D.speed.value, 10) || SPEED_DEFAULT, SPEED_MIN, SPEED_MAX);
       D.speed.value = String(S.speed);
-      D.speed.addEventListener('input', function () { setSpeed(D.speed.value, true); });
-      D.speed.addEventListener('change', function () { setSpeed(D.speed.value, false); });
+      D.speed.addEventListener('input', function () { setSpeed(D.speed.value, true, true); });
+      D.speed.addEventListener('change', function () { setSpeed(D.speed.value, false, false); });
+      D.speed.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Enter') setSpeed(D.speed.value, false, false);
+      });
     }
     if (D.kb) {
       S.capture = D.kb.checked === true;
+      syncCaptureUi();
       D.kb.addEventListener('change', function () { setCapture(D.kb.checked === true); });
     }
     doc.addEventListener('keydown', onKeyDown);
     doc.addEventListener('keyup', onKeyUp);
+    if (win && typeof win.addEventListener === 'function') {
+      win.addEventListener('blur', function () { releaseAllKeys(); });
+    }
+    if (typeof doc.addEventListener === 'function') {
+      doc.addEventListener('visibilitychange', function () {
+        if (doc.hidden) releaseAllKeys();
+      });
+    }
 
     /* ------------------------------------------------- bootstrap -------- */
 
@@ -958,6 +1352,7 @@
     S.t0 = nowMs();
     paint();
     syncOff(true);
+    syncPowerState('off');
     setStatus('POWER ON', 'idle');
     refreshStatus();
     logLine('i486 DOS console ' + VERSION + ' · 80x25 text mode 3 · press POWER to run POST');
@@ -987,7 +1382,9 @@
     if (win && win.DOSApp === undefined) win.DOSApp = app;
     if (doc.documentElement && doc.documentElement.dataset) doc.documentElement.dataset.dosReady = '1';
 
-    loadOptional(OPTIONAL_MODULES, 0, function () { power(); });
+    loadOptional(OPTIONAL_MODULES, 0, function () {
+      if (!S.userActed && !S.powered) power();
+    });
     return app;
   }
 
@@ -1036,6 +1433,7 @@
     SCANCODE: SCANCODE,
     KEY_NAMES: KEY_NAMES,
     scancode: scancode,
+    isDeadHalted: isDeadHalted,
     stepCycles: stepCycles,
     setup: setup,
     attrColors: attrColors,

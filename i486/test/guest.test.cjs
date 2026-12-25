@@ -1056,6 +1056,20 @@ suite('guest: machine integration', function () {
     screen = machineScreen(m);
     eq(screen.indexOf('HY486 version 1.00') >= 0, true, 'ver answered inside the machine');
   });
+
+  harness.test('HYFS rejects truncated images and entries pointing into reserved clusters', function () {
+    var tiny = new Uint8Array(4 * 512);
+    tiny[512] = 0x48; tiny[513] = 0x59; tiny[514] = 0x46; tiny[515] = 0x53; /* HYFS */
+    var threw = false;
+    try { Disk.entries(tiny); } catch (e) { threw = true; }
+    eq(threw, true, 'truncated directory image is rejected');
+
+    var img = Disk.format({ sectors: 64, files: [{ name: 'A.TXT', data: 'hello' }] });
+    /* Corrupt firstCluster of A.TXT to 0 (boot sector) */
+    var base = Disk.DIR_SECTOR * Disk.SECTOR_SIZE;
+    img[base + 12] = 0; img[base + 13] = 0; img[base + 14] = 0; img[base + 15] = 0;
+    eq(Disk.readFile(img, 'A.TXT'), null, 'entry pointing into reserved clusters returns null');
+  });
 });
 
 /* The stand-in BIOS harness is exported so the guest can be poked at from the

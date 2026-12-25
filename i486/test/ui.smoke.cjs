@@ -33,6 +33,7 @@ require('../lib/disk.js');
 require('../lib/guest.js');
 require('../lib/bios.js');
 require('../lib/machine.js');
+require('../lib/highlight.js');
 require('../lib/samples.js');
 require('../lib/ui.js');
 
@@ -315,8 +316,19 @@ function FakeNode(tag) {
   if (this.tagName === 'TABLE') this.tBodies = [new FakeNode('tbody')];
 }
 Object.defineProperty(FakeNode.prototype, 'textContent', {
-  get: function () { return this.text; },
+  get: function () {
+    if (this.children.length) {
+      return this.children.map(function (c) { return c.textContent; }).join('');
+    }
+    return this.text;
+  },
   set: function (value) { this.text = String(value); this.children.length = 0; }
+});
+Object.defineProperty(FakeNode.prototype, 'childNodes', {
+  get: function () { return this.children; }
+});
+Object.defineProperty(FakeNode.prototype, 'firstChild', {
+  get: function () { return this.children.length ? this.children[0] : null; }
 });
 FakeNode.prototype.appendChild = function (child) { this.children.push(child); return child; };
 FakeNode.prototype.removeChild = function (child) {
@@ -355,13 +367,26 @@ function startPage() {
     'kb-hint': new FakeNode('span'),
     'speed': new FakeNode('input'),
     'setup': new FakeNode('button'),
-    'boot': new FakeNode('button')
+    'boot': new FakeNode('button'),
+    'run': new FakeNode('button'),
+    'pause': new FakeNode('button'),
+    'console': new FakeNode('pre'),
+    'console-clear': new FakeNode('button'),
+    'term': new FakeNode('div')
   };
   nodes['kb-capture'].type = 'checkbox';
   nodes['kb-capture'].checked = false;
   nodes['kb-hint'].textContent = 'scancode set 1 → port 0x60 · IRQ1';
   nodes['speed'].type = 'number';
   nodes['speed'].value = '1200000';
+  nodes['pause'].disabled = true;
+
+  var themeBtn = new FakeNode('button');
+  var themeLabel = new FakeNode('span');
+  themeLabel.className = 'ed-nav__theme-label';
+  themeLabel.textContent = 'Nocturne';
+  themeBtn.appendChild(themeLabel);
+  themeBtn.querySelector = function (s) { return s === '.ed-nav__theme-label' ? themeLabel : null; };
 
   var listeners = { keydown: [], keyup: [] };
   var doc = {
@@ -372,6 +397,7 @@ function startPage() {
     createElement: function (tag) { return new FakeNode(tag); },
     createTextNode: function (text) { var n = new FakeNode('#text'); n.textContent = text; return n; },
     querySelector: function (sel) {
+      if (sel === '[data-theme-toggle]') return themeBtn;
       var m = /^\[data-i486="([^"]+)"\]$/.exec(sel);
       return m && nodes[m[1]] ? nodes[m[1]] : null;
     },
@@ -382,6 +408,7 @@ function startPage() {
     },
     removeEventListener: function () {}
   };
+  doc.documentElement.setAttribute('data-theme', 'dark');
   doc.activeElement = doc.body;
 
   var timers = [];
@@ -407,6 +434,14 @@ function startPage() {
     speed: nodes['speed'],
     setup: nodes['setup'],
     boot: nodes['boot'],
+    runBtn: nodes['run'],
+    pauseBtn: nodes['pause'],
+    consoleEl: nodes['console'],
+    consoleClear: nodes['console-clear'],
+    termEl: nodes['term'],
+    themeBtn: themeBtn,
+    themeLabel: themeLabel,
+    frames: frames,
     timers: timers,
     clock: clock,
     tick: function () {
@@ -463,6 +498,9 @@ suite('ui: keyboard capture', function () {
     var p = page();
     var app = I486.UI.app();
     eq(app.ready, true, 'init() finished in the fake DOM');
+    assert(app.consoleText().indexOf('startup:') === -1 && app.consoleText().indexOf('startup failed:') === -1,
+      'init() completed with zero startup errors (including termLine), got: ' + app.consoleText());
+    assert(p.termEl.children.length >= 1, 'initial terminal banner rendered cleanly');
     setCapture(false);
     p.fireKey({ key: 'F9', code: 'F9' });
     eq(app.state().status, 'RUNNING', 'F9 starts the run loop with capture off');
@@ -505,17 +543,18 @@ suite('ui: keyboard capture', function () {
     eq(q[q.length - 1], 0x01, 'port 0x60 received the Esc make code');
   });
 
-  test('capture on: Ctrl+1 does not switch the editor tabs', function () {
+  test('capture on: Ctrl+1 does not switch the debugger view tabs', function () {
     var p = page();
     var app = I486.UI.app();
     setCapture(false);
+    eq(app.tab(), 'disasm', 'CPU (disasm) is the default tab on load');
     p.fireKey({ key: '2', code: 'Digit2', ctrlKey: true });
-    eq(app.tab(), 'disasm', 'Ctrl+2 still switches with capture off');
+    eq(app.tab(), 'editor', 'Ctrl+2 switches to Editor with capture off');
 
     setCapture(true);
     var queued = guestQueue().length;
     p.fireKey({ key: '1', code: 'Digit1', ctrlKey: true });
-    eq(app.tab(), 'disasm', 'Ctrl+1 must not switch while capturing');
+    eq(app.tab(), 'editor', 'Ctrl+1 must not switch while capturing');
     var q = guestQueue();
     eq(q.length, queued + 1, 'the key went to the guest instead');
     eq(q[q.length - 1], 0x02, 'port 0x60 received the 1 make code');
@@ -656,6 +695,48 @@ suite('ui: run loop pacing', function () {
     p.speed.value = '1200000';
     p.speed.fire('change');
   });
+
+  test('CPS speed adjustment scales proportionally across low (10), mid (50k), and high (1.2M) cps', function () {
+    var p = page();
+    setCapture(false);
+    p.clock.step = 1000 / 60;
+
+    /* 1. Low speed: 10 cps via immediate 'input' event (no change/blur needed) */
+    p.speed.value = '10';
+    p.speed.fire('input');
+    var machine = load('bits 16\norg 0x100\njmp $');
+    var hw0 = machine.cycleCount;
+    frames(60);
+    var lowCycles = machine.cycleCount - hw0;
+    assert(lowCycles >= 8 && lowCycles <= 14,
+      '10 cps over 60 frames must retire ~10 cycles (fractional carry), got ' + lowCycles);
+
+    /* 2. Low speed on STI; HLT: overshoot debt prevents 15,420 cps runaway */
+    p.speed.value = '100';
+    p.speed.fire('input');
+    machine = load('bits 16\norg 0x100\nsti\nidle:\nhlt\njmp idle');
+    hw0 = machine.cycleCount;
+    frames(60);
+    var lowHltCycles = machine.cycleCount - hw0;
+    assert(lowHltCycles > 0 && lowHltCycles <= 520,
+      '100 cps on STI; HLT must respect overshoot debt (<= 520 cycles/s), got ' + lowHltCycles);
+
+    /* 3. Mid speed: 50,000 cps via 'input' event */
+    p.speed.value = '50000';
+    p.speed.fire('input');
+    machine = load('bits 16\norg 0x100\njmp $');
+    hw0 = machine.cycleCount;
+    frames(60);
+    near(machine.cycleCount - hw0, 50000, 1500, '50,000 cps over 60 frames');
+
+    /* 4. Speed is preserved across Reset/Boot (never clobbered back to default) */
+    p.boot.fire('click');
+    eq(p.speed.value, '50000', 'boot preserves user speed setting');
+
+    /* Restore default speed for downstream tests */
+    p.speed.value = '1200000';
+    p.speed.fire('change');
+  });
 });
 
 suite('ui: setup button', function () {
@@ -695,6 +776,239 @@ suite('ui: setup button', function () {
 
     p.boot.fire('click');
     eq(I486.UI.app().state().status, 'RUNNING', 'Boot also leaves the loop pacing POST');
+  });
+});
+
+suite('ui: HLT terminal stop & debugger step', function () {
+  test('terminal HLT (CLI; HLT) stops the run loop and freezes cycles', function () {
+    var p = page();
+    var app = I486.UI.app();
+    setCapture(false);
+    var asm = Assembler.assemble('bits 16\norg 0x100\ncli\nhlt\njmp $', { bits: 16, origin: 0x100 });
+    assert(asm.ok, 'cli; hlt assembles');
+    app.machine.loadProgram(asm.bytes, { mode: 'com16' });
+    p.fireKey({ key: 'F9', code: 'F9' });
+    eq(app.state().status, 'RUNNING', 'started running');
+
+    /* First frame executes CLI + HLT and detects terminal halt */
+    var queued = p.tick();
+    var st1 = app.state();
+    eq(queued, 0, 'no further rAF frame scheduled after terminal HLT');
+    eq(st1.status, 'HALTED', 'status transitions to HALTED');
+    eq(st1.halted, true, 'cpu.halted is true');
+    eq(st1.deadHalted, true, 'deadHalted is true');
+    eq(p.pauseBtn.disabled, true, 'Pause button is disabled');
+    eq(p.runBtn.disabled, false, 'Run button is re-enabled');
+
+    var c0 = app.machine.cpu.cycles;
+    var hw0 = app.machine.cycleCount;
+    var i0 = app.machine.instructions;
+    for (var k = 0; k < 20; k++) p.tick();
+    eq(app.machine.cpu.cycles, c0, 'cpu.cycles frozen after terminal HLT');
+    eq(app.machine.cycleCount, hw0, 'cycleCount frozen after terminal HLT');
+    eq(app.machine.instructions, i0, 'instructions frozen after terminal HLT');
+  });
+
+  test('debugger step executes instructions even when stopped or halted', function () {
+    var p = page();
+    var app = I486.UI.app();
+    var asm = Assembler.assemble('bits 16\norg 0x100\nnop\nnop\ncli\nhlt', { bits: 16, origin: 0x100 });
+    assert(asm.ok, 'nop test assembles');
+    app.machine.loadProgram(asm.bytes, { mode: 'com16' });
+    p.fireKey({ key: 'F10', code: 'F10' });
+    var r1 = app.step(1);
+    eq(r1.steps, 1, 'step(1) retires exactly 1 instruction');
+    eq(r1.eip, 0x101, 'EIP advances past first nop');
+    var r2 = app.step(2);
+    eq(r2.steps, 2, 'step(2) retires 2 instructions (nop + cli)');
+    eq(r2.eip, 0x103, 'EIP reaches hlt');
+  });
+
+  test('interruptible HLT (STI; HLT) shows IDLE (IRQ) instead of HALTED and stays live', function () {
+    var p = page();
+    var app = I486.UI.app();
+    setCapture(false);
+    var asm = Assembler.assemble('bits 16\norg 0x100\nsti\nidle:\nhlt\njmp idle', { bits: 16, origin: 0x100 });
+    assert(asm.ok, 'sti; hlt assembles');
+    app.machine.loadProgram(asm.bytes, { mode: 'com16' });
+    p.fireKey({ key: 'F9', code: 'F9' });
+    var queued = p.tick();
+    var st = app.state();
+    assert(queued > 0, 'interruptible HLT keeps scheduling frames');
+    eq(st.deadHalted, false, 'deadHalted is false with IF=1');
+    eq(st.status, 'IDLE (IRQ)', 'interruptible HLT displays IDLE (IRQ), reserving HALTED for terminal halt');
+    eq(p.pauseBtn.disabled, false, 'Pause remains enabled while running/idle');
+    eq(p.runBtn.disabled, true, 'Run remains disabled while running/idle');
+    p.fireKey({ key: 'F10', code: 'F10' });
+  });
+});
+
+suite('ui: layout bounds, console ring buffer, XSS & editorial theme', function () {
+  test('i486.css strictly bounds x86dbg shell, console, terminal, and files heights', function () {
+    assert(/\.xdbg \{[^}]*height:\s*calc\(100vh\s*-\s*var\(--ed-nav-h/.test(CSS),
+      '.xdbg must fill the first viewport (calc(100vh - var(--ed-nav-h)))');
+    assert(/\.wb-panel--console \{[^}]*max-height:\s*(?:100%|\d+px);[^}]*overflow:\s*hidden;/.test(CSS),
+      '.wb-panel--console must have max-height and overflow: hidden');
+    assert(/\.console \{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/.test(CSS),
+      '.console must have min-height: 0 and overflow-y: auto');
+    assert(/\.term__body \{[^}]*max-height:\s*\d+px;[^}]*overflow-y:\s*auto;/.test(CSS),
+      '.term__body must have max-height and overflow-y: auto');
+    assert(/\.files \{[^}]*max-height:\s*\d+px;[^}]*overflow-y:\s*auto;/.test(CSS),
+      '.files must have max-height and overflow-y: auto');
+  });
+
+  test('console caps log nodes at <= 500 and Clear button empties it', function () {
+    var p = page();
+    var app = I486.UI.app();
+    for (var i = 0; i < 650; i++) {
+      app.setFollow('disasm', (i & 1) === 0);
+    }
+    assert(p.consoleEl.children.length > 0 && p.consoleEl.children.length <= 500,
+      'console ring buffer capped at <= 500 nodes, got ' + p.consoleEl.children.length);
+    p.consoleClear.fire('click');
+    eq(p.consoleEl.children.length, 0, 'console-clear empties console');
+    eq(app.consoleText(), '', 'consoleText is empty after clear');
+  });
+
+  test('highlight.js escapes HTML/XSS payloads and ui.js avoids innerHTML', function () {
+    var payload = '; <img src=x onerror=alert(1)><script>alert("xss")</script>\'q\'';
+    var out = I486.Highlight.html(payload);
+    assert(out.indexOf('<img') === -1 && out.indexOf('<script') === -1, 'no raw HTML tags in highlight output');
+    assert(out.indexOf('&lt;img') !== -1 && out.indexOf('&lt;script&gt;') !== -1, 'angle brackets escaped');
+    assert(out.indexOf('&quot;xss&quot;') !== -1 && out.indexOf('&#39;q&#39;') !== -1, 'quotes escaped');
+
+    var uiSrc = fs.readFileSync(path.join(HERE, 'lib', 'ui.js'), 'utf8');
+    assert(!/\.innerHTML\s*=/.test(uiSrc), 'ui.js must not assign innerHTML');
+    assert(!/insertAdjacentHTML/.test(uiSrc), 'ui.js must not call insertAdjacentHTML');
+    assert(!/\beval\s*\(/.test(uiSrc), 'ui.js must not call eval');
+
+    var app = I486.UI.app();
+    eq(app.saveProject('__proto__'), false, 'saveProject rejects __proto__');
+    eq(app.saveProject('constructor'), false, 'saveProject rejects constructor');
+  });
+
+  test('index.html integrates x86dbg 5-pane CPU + 3-tab layout, editorial-theme.css, Nocturne dark default, and all hooks', function () {
+    assert(/<html[^>]*data-theme="dark"/.test(HTML), 'html defaults to data-theme="dark"');
+    assert(/<body[^>]*class="[^"]*page--x86dbg/.test(HTML), 'body carries page--x86dbg');
+    var themeIdx = HTML.indexOf('href="editorial-theme.css"');
+    var pageIdx = HTML.indexOf('href="i486.css"');
+    assert(themeIdx !== -1 && pageIdx !== -1 && themeIdx < pageIdx,
+      'editorial-theme.css must be linked before i486.css');
+    assert(/class="ed-backdrop"/.test(HTML), 'editorial backdrop present');
+    assert(/class="ed-nav ed-nav--compact"/.test(HTML), 'compact 40px editorial top nav present');
+    assert(/data-theme-toggle/.test(HTML), 'theme toggle button present');
+    assert(/data-i486="console-clear"/.test(HTML), 'console clear button present');
+    assert(/class="reg-bars"/.test(HTML), 'editorial reg-bars present');
+    assert(/class="xdbg-statusbar"/.test(HTML), 'x86dbg bottom status bar present');
+    assert(HTML.indexOf('id="workbench"') < HTML.indexOf('id="deck"'),
+      'x86dbg shell must sit above the below-the-fold deck');
+    assert(/id="i486-tab-disasm"[^>]*aria-selected="true"/.test(HTML),
+      'CPU (disasm) tab is default active in markup');
+    assert(/id="i486-pane-editor"[^>]*hidden/.test(HTML),
+      'Editor pane starts hidden');
+    assert(/data-split="bot-v1"/.test(HTML) && /data-split="bot-v2"/.test(HTML),
+      'bottom row carries two vertical splitters (Dump | Stack | VGA)');
+    assert(HTML.indexOf('wb-panel--mem') < HTML.indexOf('wb-panel--stack') &&
+      HTML.indexOf('wb-panel--stack') < HTML.indexOf('wb-panel--screen') &&
+      HTML.indexOf('wb-panel--screen') < HTML.indexOf('id="i486-pane-editor"'),
+      'VGA screen sits in the CPU bottom row right of Dump and Stack');
+
+    assert(/id="i486-speed"[^>]*step="1"/.test(HTML),
+      'speed input uses step="1" so arbitrary CPS values pass HTML5 validation');
+
+    var requiredHooks = [
+      'root', 'power', 'reset', 'boot', 'boot-dos', 'boot-bios', 'setup', 'run', 'pause', 'step', 'over', 'out', 'speed',
+      'clear-bp', 'status', 'eip', 'project', 'project-new', 'project-save', 'project-del',
+      'download-asm', 'download-bin', 'import', 'import-file', 'sample', 'sample-load',
+      'disk-download', 'disk-import', 'disk-file', 'disk-format',
+      'source', 'editor-host', 'gutter', 'highlight', 'assemble', 'run-guest', 'run-com',
+      'run-flat32', 'asm-status', 'disasm', 'console', 'console-clear',
+      'tab-editor', 'tab-disasm', 'tab-log',
+      'pane-editor', 'pane-disasm', 'pane-log',
+      'dis-follow', 'dis-goto', 'dis-eip',
+      'screen', 'screen-mode', 'screen-cursor', 'screen-clear', 'kb-capture', 'kb-hint',
+      'regs', 'flags', 'state', 'stack', 'mem-base', 'mem-follow', 'mem',
+      'files', 'file-add', 'file-del',
+      'term', 'term-input', 'term-suggest',
+      'k32-boot', 'k32-target', 'k32-log', 'k32-tasks', 'k32-stats', 'k32-open'
+    ];
+    for (var i = 0; i < requiredHooks.length; i++) {
+      var re = new RegExp('data-i486="' + requiredHooks[i] + '"', 'g');
+      var matches = HTML.match(re) || [];
+      eq(matches.length, 1, 'index.html must contain data-i486="' + requiredHooks[i] + '" exactly once');
+    }
+
+    var p = page();
+    var app = I486.UI.app();
+    setCapture(false);
+    eq(app.setTab('cpu'), 'disasm', 'setTab("cpu") aliases to disasm');
+    eq(app.setTab('vga'), 'disasm', 'setTab("vga") falls back cleanly to disasm (CPU view)');
+    p.fireKey({ key: '2', code: 'Digit2', ctrlKey: true });
+    eq(app.tab(), 'editor', 'Ctrl+2 switches to Editor');
+    p.fireKey({ key: '3', code: 'Digit3', ctrlKey: true });
+    eq(app.tab(), 'log', 'Ctrl+3 switches to Log');
+    p.fireKey({ key: '1', code: 'Digit1', ctrlKey: true });
+    eq(app.tab(), 'disasm', 'Ctrl+1 switches back to CPU');
+
+    eq(app.theme(), 'dark', 'theme defaults to dark');
+    p.themeBtn.fire('click');
+    eq(app.theme(), 'light', 'clicking toggle switches to light');
+    eq(p.doc.documentElement.getAttribute('data-theme'), 'light', 'html data-theme updated to light');
+    eq(p.themeLabel.textContent, 'Ivory', 'theme label shows Ivory');
+    p.themeBtn.fire('click');
+    eq(app.theme(), 'dark', 'clicking toggle switches back to dark');
+    eq(p.themeLabel.textContent, 'Nocturne', 'theme label shows Nocturne');
+  });
+
+  test('disassembly formatter uppercases mnemonics & qualifiers and aligns operands', function () {
+    var fmt = I486.UI.formatDisasm;
+    eq(typeof fmt, 'function', 'I486.UI.formatDisasm exported');
+
+    var a = fmt('xor ax, ax', 'xor');
+    eq(a.mnem, 'XOR', 'mnemonic uppercased');
+    eq(a.ops, 'ax, ax', 'registers stay lowercase');
+
+    var b = fmt('mov dword [0x5D0], 0x1', 'mov');
+    eq(b.mnem, 'MOV', 'MOV uppercased');
+    eq(b.ops, 'DWORD [0x5D0], 0x1', 'size qualifier DWORD uppercased');
+
+    var c = fmt('arpl word [bp+si+0x6F], si', 'arpl');
+    eq(c.mnem, 'ARPL', 'ARPL uppercased');
+    eq(c.ops, 'WORD [bp+si+0x6F], si', 'WORD uppercased while regs stay lowercase');
+
+    var d = fmt('rep movsb', 'movsb');
+    eq(d.mnem, 'REP MOVSB', 'prefix + mnemonic both uppercased');
+    eq(d.base, 'movsb', 'base mnemonic preserved for semantic highlighting');
+
+    var e = fmt('jmp short 0x105', 'jmp');
+    eq(e.mnem, 'JMP', 'JMP uppercased');
+    eq(e.ops, 'SHORT 0x105', 'branch qualifier SHORT uppercased');
+
+    eq(a.full.indexOf('ax, ax'), b.full.indexOf('DWORD'), 'text fallback aligns operand start column');
+    assert(/\.ds-text \{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(10ch/.test(CSS),
+      '.ds-text uses CSS Grid with fixed 10ch mnemonic column for strict operand alignment');
+  });
+
+  test('FreeDOS floppy boot API is exposed and boots images/freedos722.img', function () {
+    var app = I486.UI.app();
+    eq(typeof app.bootDos, 'function', 'I486App.bootDos exposed');
+    eq(typeof app.bootFloppy, 'function', 'I486App.bootFloppy exposed');
+
+    var imgPath = path.join(HERE, 'images', 'freedos722.img');
+    assert(fs.existsSync(imgPath), 'i486/images/freedos722.img exists');
+    var img = new Uint8Array(fs.readFileSync(imgPath));
+    var res = app.bootFloppy(img, 'FreeDOS (freedos722.img)');
+    eq(res.ok, true, 'bootFloppy succeeds');
+    eq(res.sectors, 1440, '720KB floppy = 1440 sectors');
+    var st = app.machine.state();
+    eq(st.floppyInserted, true, 'machine reports floppyInserted');
+    eq(st.floppySectors, 1440, 'machine reports 1440 floppy sectors');
+    /* Switching back to HY486 BIOS ejects floppy cleanly */
+    var biosRes = app.bootBios();
+    eq(biosRes.ok, true, 'bootBios succeeds');
+    eq(app.machine.state().floppyInserted, false, 'bootBios ejects floppy');
+    /* Stop loop cleanly for subsequent tests */
+    page().fireKey({ key: 'F10', code: 'F10' });
   });
 });
 

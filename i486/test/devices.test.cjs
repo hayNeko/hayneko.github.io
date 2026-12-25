@@ -1349,6 +1349,137 @@ harness.suite('installation and host hooks', function () {
     eq(bus.readMaps.length, 1, 'framebuffer map replaced, not duplicated');
     eq(bus.writeMaps.length, 1);
   });
+
+  harness.test('PIT counter 2 fast-path does not spuriously fire IRQ0', function () {
+    var bus = new Bus({ ramMB: 2 });
+    var dev = Devices.install(bus, {});
+    /* Program counter 2 in mode 3 with divider 1000; leave counter 0 disabled */
+    bus.io.out8(0x43, 0xB6);
+    bus.io.out8(0x42, 1000 & 0xFF);
+    bus.io.out8(0x42, (1000 >>> 8) & 0xFF);
+    dev.pit.advance(50000);
+    eq(dev.pit.counters[2].fireCount, 50, 'counter 2 ran 50 periods');
+    eq(dev.pit.irq0Count, 0, 'counter 2 must never fire IRQ0');
+  });
+
+  harness.test('VGA mode 13h buildFrame reflects pixel updates after first render', function () {
+    var bus = new Bus({ ramMB: 2 });
+    var dev = Devices.install(bus, {});
+    dev.vga.setMode(0x13);
+    dev.vga.setPalette(1, 10, 20, 30);
+    dev.vga.setPalette(2, 200, 150, 100);
+    dev.vga.writePixel(0, 0, 1);
+    var f1 = dev.vga.buildFrame(320, 200);
+    eq(f1[0], 10, 'initial red');
+    dev.vga.writePixel(0, 0, 2);
+    var f2 = dev.vga.buildFrame(320, 200);
+    eq(f2[0], 200, 'updated red after pixel write');
+    eq(f2[1], 150, 'updated green');
+    eq(f2[2], 100, 'updated blue');
+  });
+
+  harness.test('ATA 32-bit PIO read/write transfers 2 words per access cleanly', function () {
+    var bus = new Bus({ ramMB: 2 });
+    var dev = Devices.install(bus, {});
+    var img = new Uint8Array(512 * 4);
+    for (var i = 0; i < 512; i++) img[i] = i & 0xFF;
+    dev.ata.setImage(img);
+    /* Read LBA 0 via 32-bit in32 */
+    bus.io.out8(0x1F6, 0xE0);
+    bus.io.out8(0x1F2, 1);
+    bus.io.out8(0x1F3, 0);
+    bus.io.out8(0x1F4, 0);
+    bus.io.out8(0x1F5, 0);
+    bus.io.out8(0x1F7, 0x20);
+    var d0 = bus.io.in32(0x1F0);
+    var d1 = bus.io.in32(0x1F0);
+    eq(d0, 0x03020100, 'first dword');
+    eq(d1, 0x07060504, 'second dword');
+    for (var k = 2; k < 128; k++) bus.io.in32(0x1F0);
+    eq(dev.ata.drq, false, 'DRQ cleared after 128 dwords');
+
+    /* Write LBA 1 via 32-bit out32 */
+    bus.io.out8(0x1F6, 0xE0);
+    bus.io.out8(0x1F2, 1);
+    bus.io.out8(0x1F3, 1);
+    bus.io.out8(0x1F4, 0);
+    bus.io.out8(0x1F5, 0);
+    bus.io.out8(0x1F7, 0x30);
+    for (var w = 0; w < 128; w++) bus.io.out32(0x1F0, 0xCAFE0000 | w);
+    eq(dev.ata.drq, false, 'write completed after 128 dwords');
+    var sec = dev.ata.readSector(1);
+    eq(sec[0] | (sec[1] << 8) | (sec[2] << 16) | (sec[3] << 24), 0xCAFE0000 | 0, 'first written dword');
+    eq(sec[4] | (sec[5] << 8) | (sec[6] << 16) | (sec[7] << 24), 0xCAFE0001 | 0, 'second written dword');
+  });
+
+  harness.test('Bus.getBytes rejects negative lengths safely', function () {
+    var bus = new Bus({ ramMB: 1 });
+    eq(bus.getBytes(0, -1).length, 0, 'negative length yields empty array');
+    eq(bus.getBytes(0, 0).length, 0, 'zero length yields empty array');
+  });
+
+  harness.test('VGA CP437 charset table covers all 256 code points accurately', function () {
+    var CP437 = Devices.VGA.CP437;
+    eq(CP437.length, 256, '256 CP437 entries');
+    eq(Devices.CP437, CP437, 'exported on Devices.CP437 too');
+    /* Control glyphs 0x00..0x1F */
+    eq(CP437[0x00], ' ', '0x00 space');
+    eq(CP437[0x01], '\u263A', '0x01 white smiling face');
+    eq(CP437[0x03], '\u2665', '0x03 heart');
+    eq(CP437[0x0F], '\u263C', '0x0F sun');
+    eq(CP437[0x10], '\u25BA', '0x10 right pointer');
+    eq(CP437[0x18], '\u2191', '0x18 up arrow');
+    eq(CP437[0x1F], '\u25BC', '0x1F down triangle');
+    /* Printable ASCII + 0x7F house */
+    for (var i = 0x20; i <= 0x7E; i++) eq(CP437[i], String.fromCharCode(i), 'ASCII 0x' + i.toString(16));
+    eq(CP437[0x7F], '\u2302', '0x7F house glyph');
+    /* Extended Latin, box-drawing, blocks, Greek, math */
+    eq(CP437[0x80], '\u00C7', '0x80 C-cedilla');
+    eq(CP437[0x9C], '\u00A3', '0x9C pound sign');
+    eq(CP437[0x9E], '\u20A7', '0x9E peseta');
+    eq(CP437[0xAB], '\u00BD', '0xAB one half');
+    eq(CP437[0xB0], '\u2591', '0xB0 light shade');
+    eq(CP437[0xB3], '\u2502', '0xB3 vertical line');
+    eq(CP437[0xBA], '\u2551', '0xBA double vertical');
+    eq(CP437[0xC4], '\u2500', '0xC4 horizontal line');
+    eq(CP437[0xC9], '\u2554', '0xC9 double top-left');
+    eq(CP437[0xCD], '\u2550', '0xCD double horizontal');
+    eq(CP437[0xDB], '\u2588', '0xDB full block');
+    eq(CP437[0xDF], '\u2580', '0xDF upper half block');
+    eq(CP437[0xE0], '\u03B1', '0xE0 alpha');
+    eq(CP437[0xE3], '\u03C0', '0xE3 pi');
+    eq(CP437[0xEA], '\u03A9', '0xEA omega');
+    eq(CP437[0xEC], '\u221E', '0xEC infinity');
+    eq(CP437[0xF1], '\u00B1', '0xF1 plus-minus');
+    eq(CP437[0xFB], '\u221A', '0xFB square root');
+    eq(CP437[0xFE], '\u25A0', '0xFE black square');
+    eq(CP437[0xFF], '\u00A0', '0xFF nbsp');
+  });
+
+  harness.test('VGA renderText draws CP437 0x01..0x1F, 0x7F, 0x80..0xFF, box-drawing, and attr bit 7 cells', function () {
+    var r = rig();
+    var vga = r.dev.vga;
+    vga.setMode(3);
+    vga.writeChar(0x01, 0x0E, 0, 0); /* smiley */
+    vga.writeChar(0x7F, 0x0F, 1, 0); /* house */
+    vga.writeChar(0x82, 0x07, 2, 0); /* e-acute */
+    vga.writeChar(0xE3, 0x0A, 3, 0); /* pi */
+    vga.writeChar(0x48, 0x9F, 4, 0); /* 'H' with bit 7 set (bright bg + white fg) MUST NOT be hidden */
+    vga.writeChar(0xC9, 0x1F, 5, 0); /* double top-left box corner rendered via pixel-exact fillRect */
+    vga.writeChar(0xDB, 0x0B, 6, 0); /* full block rendered via fillRect */
+    var canvas = fakeCanvas(640, 400);
+    eq(vga.render(canvas), true, 'render ok');
+    var texts = canvas.ops.filter(function (o) { return o[0] === 'fillText'; });
+    eq(texts.length, 5, '5 text glyphs drawn (0x01, 0x7F, 0x82, 0xE3, and bit-7 H)');
+    eq(texts[0][1], '\u263A', '0x01 rendered as smiley');
+    eq(texts[1][1], '\u2302', '0x7F rendered as house');
+    eq(texts[2][1], '\u00E9', '0x82 rendered as CP437 e-acute (not Latin-1 control)');
+    eq(texts[3][1], '\u03C0', '0xE3 rendered as CP437 pi');
+    eq(texts[4][1], 'H', 'character with attr bit 7 (0x9F) is visible');
+    var rects = canvas.ops.filter(function (o) { return o[0] === 'fillRect'; });
+    /* Background clear (1) + cell backgrounds (2) + 0xC9 double-corner bars (4) + 0xDB block (1) + cursor (1) = 9 */
+    eq(rects.length, 9, 'box-drawing and full block rendered via crisp fillRect geometry');
+  });
 });
 
 if (require.main === module) { process.exit(harness.run() ? 1 : 0); }

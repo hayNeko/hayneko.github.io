@@ -158,7 +158,13 @@
     this.csBase = cs.base;
     this.csLimit = cs.limit;
     this.csBig = cs.big;
-    this.cpl = cs.sel & 3;
+    if ((this.cr0 & 1) === 0) {
+      this.cpl = 0;
+    } else if ((this.eflags & VM) !== 0) {
+      this.cpl = 3;
+    } else {
+      this.cpl = cs.sel & 3;
+    }
     this.cpl3 = this.cpl === 3;
     this.acCheck = (this.cr0 & 0x00040000) !== 0 && (this.eflags & AC) !== 0 && this.cpl === 3;
   };
@@ -168,14 +174,17 @@
     this.acCheck = (this.cr0 & 0x00040000) !== 0 && (this.eflags & AC) !== 0 && this.cpl === 3;
   };
 
-  /* Real-mode selector load: base = sel<<4, limit = 0xFFFF. */
+  /* Real-mode selector load: base = sel<<4; preserves cached limit on data
+     segments so 386/486 unreal mode (HIMEM.EXE, etc.) works as on hardware. */
   function loadReal(cpu, idx, sel) {
     var s = cpu.segs[idx];
     s.sel = sel & 0xFFFF;
     s.base = (sel & 0xFFFF) << 4;
-    s.limit = 0xFFFF;
-    s.big = false;
-    s.dpl = 0; s.type = idx === CS ? 0x0B : 0x03; s.s = 1; s.p = 1; s.g = 0;
+    if (idx === CS) {
+      s.limit = 0xFFFF;
+      s.big = false;
+    }
+    s.dpl = 0; s.type = idx === CS ? 0x0B : 0x03; s.s = 1; s.p = 1;
     s.valid = true;
     if (idx === CS) cpu.refreshCS();
   }
@@ -332,7 +341,8 @@
     var perm, pa;
     if (tag !== 0 && tag === pdx + 1) {
       perm = cpu.tlbPerm[idx];
-      if ((isWrite && (perm & 1) === 0) || (isUser && (perm & 2) === 0)) {
+      var wpHit = (cpu.cr0 & 0x00010000) !== 0;
+      if ((isWrite && (perm & 1) === 0 && (isUser || wpHit)) || (isUser && (perm & 2) === 0)) {
         cpu.cr2 = la >>> 0;
         fault(cpu, 14, 1 | (isWrite ? 2 : 0) | (isUser ? 4 : 0));
       }
@@ -360,15 +370,12 @@
     var uperm = (pde & 4) ? 2 : 0;
     if ((cpu.cr4 & 0x10) !== 0 && (pde & 0x80) !== 0) {
       base = pde & 0xFFC00000;
-      if (isWrite && (pde & 0x20) === 0) bus.write32(pdeAddr, pde | 0x20 | 0x20);
-      if ((pde & 0x20) === 0) bus.write32(pdeAddr, (pde | 0x20) >>> 0);
+      if (isWrite && (pde & 0x60) !== 0x60) bus.write32(pdeAddr, (pde | 0x60) >>> 0);
+      else if ((pde & 0x20) === 0) bus.write32(pdeAddr, (pde | 0x20) >>> 0);
       cpu.tlbTag[idx] = pdx + 1;
-      cpu.tlbBase[idx] = base;
-      cpu.tlbPerm[idx] = wperm | uperm;
-      if ((isWrite && (wperm & 1) === 0) || (isUser && (uperm & 2) === 0)) {
-        cpu.cr2 = la >>> 0;
-        fault(cpu, 14, 1 | (isWrite ? 2 : 0) | (isUser ? 4 : 0));
-      }
+      cpu.tlbBase[idx] = (base + (la & 0x003FF000)) >>> 0;
+      cpu.tlbPte[idx] = pdeAddr;
+      cpu.tlbPerm[idx] = wperm | uperm | ((isWrite || (pde & 0x40)) ? 4 : 0);
       return (base + (la & 0x3FFFFF)) >>> 0;
     }
     var pteAddr = ((pde & 0xFFFFF000) + ((la >>> 12) & 0x3FF) * 4) >>> 0;
@@ -388,7 +395,9 @@
       bus.write32(pteAddr, (pte | 0x40) >>> 0);
     }
     base = pte & 0xFFFFF000;
-    cpu.tlbPerm[idx] = wperm | uperm | ((isWrite || (pte & 0x40)) ? 4 : 0);
+    var effW = (wperm && (pte & 2)) ? 1 : 0;
+    var effU = (uperm && (pte & 4)) ? 2 : 0;
+    cpu.tlbPerm[idx] = effW | effU | ((isWrite || (pte & 0x40)) ? 4 : 0);
     cpu.tlbPte[idx] = pteAddr;
     cpu.tlbBase[idx] = base;
     cpu.tlbTag[idx] = pdx + 1;
@@ -583,6 +592,7 @@
   };
 
   CPU.prototype.deliver = function (vec, err, hasErr, isSoft) {
+    this.suppressTf = 1;
     if ((this.cr0 & 1) === 0) {
       var vb = (vec * 4) >>> 0;
       var nip = linRead(this, vb, 2);
@@ -1143,12 +1153,19 @@
   /* --------------------------------------------------------------- step -- */
 
   CPU.prototype.step = function () {
-    if (this.halted || this.tripleFault) { this.cycles += 1; return 1; }
+    if (this.tripleFault) return 0;
+    if (this.halted) {
+      if ((this.eflags & IF) === 0) return 0;
+      this.cycles += 1;
+      return 1;
+    }
     if (this.intShadow) this.intShadow--;
     this.instrEip = this.eip >>> 0;
     this.p66 = 0; this.p67 = 0; this.segovr = -1; this.rep = 0; this.lock = 0;
     this.cycStart = this.cycles;
     this.inStep = 1;
+    var tfBefore = (this.eflags & TF) !== 0;
+    this.suppressTf = 0;
     var ok = 0;
     try {
       this.exec();
@@ -1157,7 +1174,7 @@
       if (e !== this.faultInfo) { this.inStep = 0; throw e; }
       this.deliverFault(e.vector, e.errorCode, e.hasError);
     }
-    if (ok && (this.eflags & TF) !== 0 && !this.tripleFault) {
+    if (ok && tfBefore && !this.suppressTf && !this.tripleFault) {
       try {
         this.deliverException(1, 0, false);
       } catch (e2) {
@@ -1184,6 +1201,7 @@
 
   CPU.prototype.exec = function () {
     var op = this.fetch8();
+    var pfxCount = 0;
     for (;;) {
       if (op === 0x66) this.p66 = 1;
       else if (op === 0x67) this.p67 = 1;
@@ -1197,6 +1215,8 @@
       else if (op === 0xF2) this.rep = 2;
       else if (op === 0xF0) this.lock = 1;
       else break;
+      pfxCount++;
+      if (pfxCount > 14) fault(this, 13, 0);
       op = this.fetch8();
     }
     this.o32 = (this.csBig ? 1 : 0) ^ this.p66;
@@ -1577,6 +1597,8 @@
 
   /* ---------------------------------------------------------- string ops -- */
 
+  var REP_SLICE = 4096;
+
   function stringOp(cpu, kind, sz) {
     var a32 = cpu.a32;
     var delta = (cpu.eflags & DF) ? -sz : sz;
@@ -1585,7 +1607,7 @@
     var rep = cpu.rep;
     var cnt = rep ? (a32 ? (cpu.r[1] >>> 0) : (cpu.r[1] & 0xFFFF)) : 1;
     if (rep && cnt === 0) return;
-    var v, a, b;
+    var v, a, b, budget = rep ? REP_SLICE : 1;
     for (;;) {
       var si = a32 ? (cpu.r[6] >>> 0) : (cpu.r[6] & 0xFFFF);
       var di = a32 ? (cpu.r[7] >>> 0) : (cpu.r[7] & 0xFFFF);
@@ -1616,6 +1638,10 @@
         var zf = (cpu.eflags & ZF) !== 0;
         if (rep === 1 && !zf) break;
         if (rep === 2 && zf) break;
+      }
+      if (--budget === 0) {
+        cpu.eip = cpu.instrEip >>> 0;
+        break;
       }
     }
   }
@@ -1662,6 +1688,7 @@
     if (rep && cnt === 0) return;
     var port = cpu.r[2] & 0xFFFF;
     ioCheck(cpu, port, sz);
+    var budget = rep ? REP_SLICE : 1;
     for (;;) {
       var di = a32 ? (cpu.r[7] >>> 0) : (cpu.r[7] & 0xFFFF);
       var si = a32 ? (cpu.r[6] >>> 0) : (cpu.r[6] & 0xFFFF);
@@ -1676,6 +1703,10 @@
       cnt--;
       cpu.r[1] = a32 ? (cnt | 0) : ((cpu.r[1] & 0xFFFF0000) | (cnt & 0xFFFF));
       if (cnt === 0) break;
+      if (--budget === 0) {
+        cpu.eip = cpu.instrEip >>> 0;
+        break;
+      }
     }
   }
 
@@ -1926,7 +1957,7 @@
       if (op === 0x16) { pushN(this, sz, this.segs[SS].sel); return; }
       if (op === 0x1E) { pushN(this, sz, this.segs[DS].sel); return; }
       if (op === 0x07) { v = popN(this, sz); this.setSeg(ES, v & 0xFFFF); return; }
-      if (op === 0x17) { v = popN(this, sz); this.setSeg(SS, v & 0xFFFF); this.intShadow = 1; return; }
+      if (op === 0x17) { v = popN(this, sz); this.setSeg(SS, v & 0xFFFF); this.intShadow = 1; this.suppressTf = 1; return; }
       if (op === 0x1F) { v = popN(this, sz); this.setSeg(DS, v & 0xFFFF); return; }
       this.aluGroup(op);
       return;
@@ -2099,7 +2130,7 @@
         if (this.reg > 5 || this.reg === CS) fault(this, 6, 0);
         sel = rmRead(this, 2) & 0xFFFF;
         this.setSeg(this.reg, sel);
-        if (this.reg === SS) this.intShadow = 1;
+        if (this.reg === SS) { this.intShadow = 1; this.suppressTf = 1; }
         return;
       case 0x8F:
         this.modrm();
@@ -2328,6 +2359,7 @@
         busOut(this, this.r[2] & 0xFFFF, sz, rdReg(this, 0, sz));
         return;
       case 0xF4:
+        if ((this.cr0 & 1) !== 0 && this.cpl !== 0) fault(this, 13, 0);
         this.halted = true;
         return;
       case 0xF5:
@@ -2505,6 +2537,7 @@
             segWrite(this, this.eaSeg, (this.ea + 4) >>> 0, 2, (gd.base >>> 16) & 0xFFFF);
             return;
           case 2: case 3: {
+            if ((this.cr0 & 1) !== 0 && this.cpl !== 0) fault(this, 13, 0);
             if (this.isReg) fault(this, 6, 0);
             var lim = segRead(this, this.eaSeg, this.ea, 2);
             var bl = segRead(this, this.eaSeg, (this.ea + 2) >>> 0, 2);
@@ -2564,6 +2597,7 @@
         return;
       case 0x0B: fault(this, 6, 0); return;
       case 0x20: case 0x21: case 0x22: case 0x23: {
+        if ((this.cr0 & 1) !== 0 && this.cpl !== 0) fault(this, 13, 0);
         this.modrm();
         if (this.mod !== 3) fault(this, 6, 0);
         n = this.reg;

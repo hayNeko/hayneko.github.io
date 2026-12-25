@@ -22,6 +22,9 @@
   var SPEED_MAX = 2000000;
   var CONSOLE_MAX = 500;
   var TERM_MAX = 400;
+  var MAX_ASM_BYTES = 1024 * 1024;
+  var MAX_BIN_BYTES = 4 * 1024 * 1024;
+  var MAX_IMG_BYTES = 64 * 1024 * 1024;
   var PROJECT_KEY = 'i486.projects.v1';
   var TERM_PS1 = 'hy486@ide:~$';
   var SCREEN_W = 640;
@@ -43,17 +46,19 @@
   var DIS_FORWARD = 96;     /* instructions decoded ahead of an anchor */
   var TAB_KEY = 'i486.tab';
   var MEM_FOLLOW_KEY = 'i486.mem.follow';
+  var THEME_KEY = 'i486.theme.v1';
   var SLOT_BYTES = 512;
   var DISK_SECTORS = 0xFFFF;
 
   var NODE_NAMES = [
-    'root', 'power', 'reset', 'boot', 'setup', 'run', 'pause', 'step', 'over', 'out', 'speed',
+    'root', 'power', 'reset', 'boot', 'boot-dos', 'boot-bios', 'setup', 'run', 'pause', 'step', 'over', 'out', 'speed',
     'clear-bp', 'status', 'eip', 'project', 'project-new', 'project-save', 'project-del',
     'download-asm', 'download-bin', 'import', 'import-file', 'sample', 'sample-load',
     'disk-download', 'disk-import', 'disk-file', 'disk-format',
     'source', 'editor-host', 'gutter', 'highlight', 'assemble', 'run-guest', 'run-com',
-    'run-flat32', 'asm-status', 'disasm', 'console',
-    'tab-editor', 'tab-disasm', 'pane-editor', 'pane-disasm',
+    'run-flat32', 'asm-status', 'disasm', 'console', 'console-clear',
+    'tab-editor', 'tab-disasm', 'tab-log',
+    'pane-editor', 'pane-disasm', 'pane-log',
     'dis-follow', 'dis-goto', 'dis-eip',
     'screen', 'screen-mode', 'screen-cursor', 'screen-clear', 'kb-capture', 'kb-hint',
     'regs', 'flags', 'state', 'stack', 'mem-base', 'mem-follow', 'mem',
@@ -129,7 +134,9 @@
     running: false,
     stopped: false,
     raf: 0,
+    rafIsTimeout: false,
     speed: SPEED_DEFAULT,
+    cycleCarry: 0,
     frameAt: 0,
     capture: false,
     editor: null,
@@ -142,13 +149,16 @@
     lineAddr: Object.create(null),
     diskImage: null,
     diskTried: false,
+    dosImageCache: null,
+    dosLoading: false,
     selectedFile: '',
     projects: Object.create(null),
     consoleNodes: 0,
     termLines: 0,
     history: [],
     historyAt: -1,
-    tab: 'editor',
+    tab: 'disasm',
+    prevRegs: Object.create(null),
     stateEdit: null,
     disFollow: true,
     disRows: [],
@@ -272,6 +282,8 @@
 
   function log(text, kind) {
     if (!D.console) return;
+    var el = D.console;
+    var nearBottom = !el.clientHeight || (el.scrollHeight - el.scrollTop - el.clientHeight <= 40);
     var line = '[' + clock() + '] ' + String(text == null ? '' : text);
     var node;
     if (kind === 'ok' || kind === 'error' || kind === 'dim') {
@@ -281,13 +293,25 @@
     } else {
       node = doc.createTextNode(line + '\n');
     }
-    D.console.appendChild(node);
+    el.appendChild(node);
     S.consoleNodes++;
-    while (S.consoleNodes > CONSOLE_MAX && D.console.firstChild) {
-      D.console.removeChild(D.console.firstChild);
-      S.consoleNodes--;
+    while ((S.consoleNodes > CONSOLE_MAX || (el.childNodes && el.childNodes.length > CONSOLE_MAX)) && el.firstChild) {
+      el.removeChild(el.firstChild);
+      if (S.consoleNodes > 0) S.consoleNodes--;
     }
-    D.console.scrollTop = D.console.scrollHeight;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+    if (kind === 'error') tabDot('log');
+    if (doc && typeof doc.querySelector === 'function') {
+      var sbMsg = doc.querySelector('[data-xdbg="status-msg"]');
+      if (sbMsg) setText(sbMsg, String(text == null ? '' : text));
+    }
+  }
+
+  function clearConsole() {
+    if (!D.console) return;
+    D.console.textContent = '';
+    S.consoleNodes = 0;
+    D.console.scrollTop = 0;
   }
 
   function setStatus(text, state) {
@@ -299,18 +323,25 @@
     }
   }
 
+  function trimTerm() {
+    if (!D.term) return;
+    while ((S.termLines > TERM_MAX || (D.term.children && D.term.children.length > TERM_MAX)) && D.term.firstChild) {
+      D.term.removeChild(D.term.firstChild);
+      if (S.termLines > 0) S.termLines--;
+    }
+  }
+
   function termLine(text, cls) {
     if (!D.term) return;
+    var el = D.term;
+    var nearBottom = !el.clientHeight || (el.scrollHeight - el.scrollTop - el.clientHeight <= 40);
     var p = doc.createElement('p');
     p.className = 'term__line' + (cls ? ' ' + cls : '');
     p.textContent = text == null ? '' : String(text);
-    D.term.appendChild(p);
+    el.appendChild(p);
     S.termLines++;
-    while (S.termLines > TERM_MAX && D.term.firstChild) {
-      D.term.removeChild(D.term.firstChild);
-      S.termLines--;
-    }
-    D.term.scrollTop = D.term.scrollHeight;
+    trimTerm();
+    if (nearBottom) el.scrollTop = el.scrollHeight;
   }
 
   function termEcho(cmd) {
@@ -327,6 +358,7 @@
     p.appendChild(c);
     D.term.appendChild(p);
     S.termLines++;
+    trimTerm();
     D.term.scrollTop = D.term.scrollHeight;
   }
 
@@ -363,22 +395,35 @@
     return storeCache;
   }
 
+  function safeProjectKey(key) {
+    var s = String(key == null ? '' : key).trim();
+    if (!s || s.length > 80) return '';
+    if (s === '__proto__' || s === 'constructor' || s === 'prototype') return '';
+    return s;
+  }
+
   function loadProjects() {
     S.projects = Object.create(null);
     var raw = null;
     try { raw = store().getItem(PROJECT_KEY); } catch (err) { raw = null; }
-    if (!raw) return;
+    if (!raw || raw.length > MAX_BIN_BYTES) return;
     var parsed = null;
     try { parsed = JSON.parse(raw); } catch (err) { parsed = null; }
-    if (!parsed || typeof parsed !== 'object') return;
-    var key;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+    var key, safe, count = 0;
     for (key in parsed) {
       if (!hasOwn(parsed, key)) continue;
-      var item = parsed[key] || {};
-      S.projects[key] = {
-        source: typeof item.source === 'string' ? item.source : '',
+      safe = safeProjectKey(key);
+      if (!safe) continue;
+      if (++count > 200) break;
+      var item = parsed[key];
+      if (!item || typeof item !== 'object') continue;
+      var src = typeof item.source === 'string' ? item.source : '';
+      if (src.length > MAX_ASM_BYTES) src = src.slice(0, MAX_ASM_BYTES);
+      S.projects[safe] = {
+        source: src,
         mode: typeof item.mode === 'string' ? item.mode : 'com16',
-        updated: typeof item.updated === 'number' ? item.updated : 0
+        updated: typeof item.updated === 'number' && isFinite(item.updated) ? item.updated : 0
       };
     }
   }
@@ -501,10 +546,14 @@
 
   function powerOff() {
     stopRun();
+    machineStop();
     S.powered = false;
     S.program = null;
+    S.haltNotice = false;
+    S.k32Active = false;
+    S.k32Up = false;
     setPowerLabel();
-    setStatus('OFF', '');
+    setStatus('OFF', 'off');
     clearCanvas();
     if (D['screen-mode']) setText(D['screen-mode'], 'no signal');
     if (D['screen-cursor']) setText(D['screen-cursor'], '—');
@@ -529,7 +578,17 @@
     log('reset — CPU back to 0xF000:0xFFF0, POST has not run yet', 'ok');
   }
 
-  function doBoot() {
+  var FREEDOS_URL = 'images/freedos722.img';
+  var FLOPPY_SIZES = { 368640: 1, 737280: 1, 1228800: 1, 1474560: 1, 2949120: 1 };
+
+  function canFetchDos() {
+    if (typeof ROOT.fetch !== 'function') return false;
+    if (ROOT.__I486_TEST_AUTOBOOT__ === true) return true;
+    var loc = ROOT.location;
+    return !!(loc && /^https?:$/i.test(String(loc.protocol || '')));
+  }
+
+  function doBootBios() {
     var machine = ensureMachine();
     if (!machine) return coreMissing('boot');
     stopRun();
@@ -538,7 +597,9 @@
       machine = S.machine;
     }
     try {
-      machine.reboot();
+      if (typeof machine.ejectFloppy === 'function') machine.ejectFloppy();
+      if (typeof machine.boot === 'function') machine.boot({ target: 'hy486' });
+      else machine.reboot();
       machineGo();
     } catch (err) {
       log('boot failed: ' + (err && err.message ? err.message : String(err)), 'error');
@@ -547,10 +608,108 @@
     S.program = null;
     S.bpSkip = 0;
     S.assemblePending = false;
-    log('boot — BIOS POST, then INT 19h reads sector 0 of disk 0x80', 'ok');
+    log('boot — BIOS POST, then INT 19h reads sector 0 of disk 0x80 (HY486)', 'ok');
     burstCycles(RUN_BURST);
     syncPanels(true);
     startRun();
+  }
+
+  /* Default Boot: FreeDOS (Drive A: images/freedos722.img) when available,
+     with automatic fallback to built-in BIOS/HY486 when offline or headless. */
+  function doBoot() {
+    var machine = ensureMachine();
+    if (!machine) return coreMissing('boot');
+    if (S.dosImageCache && typeof machine.bootFloppy === 'function') {
+      bootFloppyBytes(S.dosImageCache, 'FreeDOS (freedos722.img)');
+      return;
+    }
+    if (canFetchDos() && typeof machine.bootFloppy === 'function') {
+      bootFreeDos({ fallbackToBios: true });
+      return;
+    }
+    doBootBios();
+  }
+
+  function bootFloppyBytes(bytes, label) {
+    var machine = ensureMachine();
+    if (!machine) {
+      coreMissing('boot floppy');
+      return { ok: false, error: S.coreError || 'I486.Machine is missing' };
+    }
+    if (typeof machine.bootFloppy !== 'function') {
+      log('floppy: this machine build does not support Drive A: floppy boot', 'error');
+      return { ok: false, error: 'bootFloppy is not available' };
+    }
+    var u8 = asBytes(bytes);
+    if (!u8 || u8.length < 512) {
+      log('floppy: invalid image (' + (u8 ? u8.length : 0) + ' bytes)', 'error');
+      return { ok: false, error: 'invalid floppy image' };
+    }
+    stopRun();
+    if (!S.powered && !powerOn(true)) return { ok: false, error: 'power on failed' };
+    machine = S.machine;
+    try {
+      machine.bootFloppy(u8);
+      machineGo();
+    } catch (err) {
+      log('floppy boot failed: ' + errText(err), 'error');
+      return { ok: false, error: errText(err) };
+    }
+    S.powered = true;
+    S.program = null;
+    S.bpSkip = 0;
+    S.assemblePending = false;
+    S.haltNotice = false;
+    setPowerLabel();
+    var desc = label || 'floppy.img';
+    log('Drive A: booting ' + desc + ' (' + Math.round(u8.length / 1024) + ' KB FAT12) — enable capture kb on VGA pane to type commands', 'ok');
+    burstCycles(RUN_BURST);
+    buildDisasm(true);
+    syncPanels(true);
+    startRun();
+    return { ok: true, label: desc, sectors: Math.floor(u8.length / 512) };
+  }
+
+  function bootFreeDos(opts) {
+    var fallback = !!(opts && opts.fallbackToBios);
+    if (S.dosImageCache) {
+      return Promise.resolve(bootFloppyBytes(S.dosImageCache, 'FreeDOS (freedos722.img)'));
+    }
+    if (S.dosLoading) {
+      return Promise.resolve({ ok: false, error: 'already loading FreeDOS image' });
+    }
+    if (typeof ROOT.fetch !== 'function') {
+      if (fallback) {
+        log('FreeDOS: fetch() unavailable — falling back to built-in HY486 BIOS boot', 'dim');
+        doBootBios();
+        return Promise.resolve({ ok: true, fallback: 'hy486' });
+      }
+      log('FreeDOS: fetch() is not available in this environment', 'error');
+      return Promise.resolve({ ok: false, error: 'fetch unavailable' });
+    }
+    S.dosLoading = true;
+    log('Drive A: fetching ' + FREEDOS_URL + ' (720 KB FreeDOS GPL-2.0) ...', 'dim');
+    return ROOT.fetch(FREEDOS_URL).then(function (res) {
+      if (!res || !res.ok) {
+        throw new Error('HTTP ' + (res ? res.status : 'error') + ' loading ' + FREEDOS_URL);
+      }
+      return res.arrayBuffer();
+    }).then(function (buf) {
+      S.dosLoading = false;
+      var u8 = new Uint8Array(buf);
+      S.dosImageCache = u8;
+      return bootFloppyBytes(u8, 'FreeDOS (freedos722.img)');
+    }).catch(function (err) {
+      S.dosLoading = false;
+      var msg = errText(err);
+      if (fallback) {
+        log('FreeDOS: could not fetch ' + FREEDOS_URL + ' (' + msg + ') — falling back to HY486 BIOS boot', 'dim');
+        doBootBios();
+        return { ok: true, fallback: 'hy486', error: msg };
+      }
+      log('FreeDOS: failed to load ' + FREEDOS_URL + ' (' + msg + ') — serve over HTTP or import freedos722.img via Import .img', 'error');
+      return { ok: false, error: msg };
+    });
   }
 
   /* SETUP has to be reachable whatever the speed: the DEL window is only as long
@@ -611,11 +770,12 @@
       spent = withGo(function () {
         var acc = 0;
         while (acc < budget && steps < FRAME_STEP_CAP) {
-          if (machine.cpu.tripleFault) break;
+          if (machine.cpu.tripleFault || isDeadHalted(machine)) break;
           before = machine.cycleCount >>> 0;
           cost = machine.step() | 0;
           if (cost <= 0) cost = (machine.cycleCount >>> 0) - before;
-          acc += cost > 0 ? cost : 1;
+          if (cost <= 0) break;
+          acc += cost;
           steps++;
         }
         return acc;
@@ -695,6 +855,16 @@
     return v === true || v === 1 || v === '1' || (typeof v === 'number' && v !== 0);
   }
 
+  /* Terminal / permanent halt: CPU executed HLT with IF=0 so no maskable IRQ
+     can ever wake it. Uses machine.isDeadHalted() when available, falling back
+     to cpu.halted && !IF. */
+  function isDeadHalted(machine) {
+    if (!machine) return false;
+    if (typeof machine.isDeadHalted === 'function') return machine.isDeadHalted() === true;
+    var cpu = machine.cpu;
+    return !!(cpu && cpu.halted && !interruptsOn(cpu));
+  }
+
   function startRun() {
     var machine = ensurePowered();
     if (!machine) return;
@@ -707,10 +877,19 @@
       return;
     }
     if (S.assemblePending) runPending(machine);
+    if (isDeadHalted(machine)) {
+      stopRun();
+      setStatus('HALTED', 'halted');
+      syncPanels(true);
+      log('cannot run: CPU is permanently halted (HLT with IF=0); use Step, Reset, or Run .COM', 'dim');
+      return;
+    }
     machineGo();
     S.running = true;
+    S.haltNotice = false;
     S.frameAt = 0;
-    S.cpsBase = { t: Date.now(), n: machine.cpu.cycles };
+    S.cycleCarry = 0;
+    S.cpsBase = { t: Date.now(), n: machine.cycleCount };
     setStatus('RUNNING', 'running');
     if (D.pause) D.pause.disabled = false;
     if (D.run) D.run.disabled = true;
@@ -719,10 +898,18 @@
 
   function stopRun() {
     S.running = false;
-    if (S.raf && typeof ROOT.cancelAnimationFrame === 'function') {
-      ROOT.cancelAnimationFrame(S.raf);
+    if (S.raf) {
+      if (S.rafIsTimeout && typeof ROOT.clearTimeout === 'function') {
+        ROOT.clearTimeout(S.raf);
+      } else if (typeof ROOT.cancelAnimationFrame === 'function') {
+        ROOT.cancelAnimationFrame(S.raf);
+      }
     }
     S.raf = 0;
+    S.rafIsTimeout = false;
+    S.cycleCarry = 0;
+    S.cps = 0;
+    S.cpsBase = null;
     if (D.pause) D.pause.disabled = true;
     if (D.run) D.run.disabled = false;
   }
@@ -742,9 +929,11 @@
   function schedule() {
     if (S.raf) return;
     if (typeof ROOT.requestAnimationFrame !== 'function') {
-      S.raf = ROOT.setTimeout(function () { S.raf = 0; frame(); }, 16);
+      S.rafIsTimeout = true;
+      S.raf = ROOT.setTimeout(function () { S.raf = 0; S.rafIsTimeout = false; frame(); }, 16);
       return;
     }
+    S.rafIsTimeout = false;
     S.raf = ROOT.requestAnimationFrame(frame);
   }
 
@@ -752,35 +941,56 @@
     return clamp(S.speed | 0, SPEED_MIN, SPEED_MAX);
   }
 
-  /* The budget is CPU cycles for the wall time this frame actually covered, so
-     the rate in the field is what the machine gets on a 60 Hz display and on a
-     120 Hz one alike. Cycles, not instructions: Machine.step folds 256 idle
-     cycles into every HLT, so an instruction budget would run each BIOS wait
-     window 256 times too fast and the user could never reach SETUP. */
-  function paceBudget(dtMs) {
-    var budget = Math.floor(speedTarget() * dtMs / 1000);
-    if (budget < 1) budget = 1;
-    return budget > FRAME_STEP_CAP ? FRAME_STEP_CAP : budget;
+  function setSpeedValue(value) {
+    var next = clamp(value | 0, SPEED_MIN, SPEED_MAX);
+    if (next !== S.speed) {
+      S.speed = next;
+      S.cycleCarry = 0;
+      S.cps = 0;
+      S.cpsBase = S.machine ? { t: Date.now(), n: S.machine.cycleCount } : null;
+    }
+    return S.speed;
   }
 
+  /* Fractional cycle accumulator + overshoot debt tracker:
+     Each frame earns speedTarget() * dtMs / 1000 emulated CPU cycles (no
+     minimum clamp to 1, so low speeds like 10 cps run 0 cycles on most frames
+     and retire 1 cycle once the fractional carry reaches 1). Any overshoot from
+     a multi-cycle instruction or 257-cycle HLT idle quantum is subtracted from
+     S.cycleCarry so average CPS matches the configured target across the whole
+     1..2,000,000 cps range. */
   function frame() {
     S.raf = 0;
+    S.rafIsTimeout = false;
     if (!S.running) return;
     var machine = S.machine;
     var cpu = machine ? machine.cpu : null;
     if (!cpu) { stopRun(); return; }
     var now = nowMs();
-    var dt = S.frameAt ? Math.min(FRAME_DT_MAX, now - S.frameAt) : FRAME_DT_DEFAULT;
+    var dt = S.frameAt ? Math.min(FRAME_DT_MAX, Math.max(0, now - S.frameAt)) : FRAME_DT_DEFAULT;
     S.frameAt = now;
-    var result;
+    var earned = speedTarget() * dt / 1000;
+    var maxCarry = Math.min(FRAME_STEP_CAP, Math.max(earned * 2, 1));
+    S.cycleCarry = Math.min(S.cycleCarry + earned, maxCarry);
+    var budget = Math.floor(S.cycleCarry);
+    if (budget < 1) {
+      syncPanels(false);
+      schedule();
+      return;
+    }
+    var outcome;
     try {
-      result = advance(paceBudget(dt));
+      outcome = advance(budget);
+      S.cycleCarry -= outcome.used;
+      var minDebt = -Math.max(512, Math.min(FRAME_STEP_CAP, speedTarget() * 0.5));
+      if (S.cycleCarry < minDebt) S.cycleCarry = minDebt;
       syncPanels(false);
     } catch (err) {
       stopRun();
       log('run loop stopped: ' + (err && err.message ? err.message : String(err)), 'error');
       return;
     }
+    var result = outcome.status;
     if (result === 'bp') {
       tabDot('disasm');
       pauseRun('breakpoint hit at ' + hex(S.machine.cpu.eip, 4) +
@@ -795,19 +1005,30 @@
       log('stopped: triple fault', 'error');
       return;
     }
+    if (result === 'dead-halt' || isDeadHalted(S.machine)) {
+      stopRun();
+      S.haltNotice = true;
+      setStatus('HALTED', 'halted');
+      buildDisasm(false);
+      syncPanels(true);
+      log('CPU halted (HLT with IF=0) — execution stopped; press Reset or Step to continue', 'dim');
+      return;
+    }
     if (result === 'halt' || (S.machine && S.machine.cpu.halted)) {
       if (!S.haltNotice) {
         S.haltNotice = true;
-        setStatus('HALTED', 'halted');
-        log('CPU is halted (HLT) with interrupts ' + (interruptsOn(cpu) ? 'on' : 'off') +
-          ': the loop keeps spending its cycle budget so the PIT still ticks', 'dim');
+        setStatus('IDLE (IRQ)', 'running');
+        log('CPU is idle in HLT with interrupts on — waiting for IRQ (PIT/keyboard)', 'dim');
         buildDisasm(false);
         syncPanels(true);
       }
       schedule();
       return;
     }
-    S.haltNotice = false;
+    if (S.haltNotice) {
+      S.haltNotice = false;
+      setStatus('RUNNING', 'running');
+    }
     schedule();
   }
 
@@ -817,29 +1038,36 @@
   function advance(budget) {
     var machine = S.machine;
     var cpu = machine ? machine.cpu : null;
-    if (!machine || !cpu) return 'halt';
-    var used = 0, steps = 0, before, spent, linear, flat;
+    if (!machine || !cpu) return { status: 'dead-halt', used: 0 };
+    var used = 0, steps = 0, before, spent, delta, linear, flat;
     while (used < budget && steps < FRAME_STEP_CAP) {
       if (!S.running || S.stopped) break;
-      if (cpu.tripleFault) return 'fault';
+      if (cpu.tripleFault) return { status: 'fault', used: used };
+      if (isDeadHalted(machine)) return { status: 'dead-halt', used: used };
       if (S.bpCount) {
         linear = (((cpu.cs.base >>> 0) + (cpu.eip >>> 0)) >>> 0);
         flat = cpu.eip >>> 0;
         /* A breakpoint you are standing on must not block the next instruction:
            both Continue and a manual Step execute it and clear the skip. */
         if (S.bpSkip && (S.bpSkip === linear || S.bpSkip === flat)) S.bpSkip = 0;
-        else if (S.bpAddrMap[linear] || S.bpAddrMap[flat]) { S.bpSkip = linear; return 'bp'; }
+        else if (S.bpAddrMap[linear] || S.bpAddrMap[flat]) { S.bpSkip = linear; return { status: 'bp', used: used }; }
       }
-      before = machine.cycleCount >>> 0;
+      before = machine.cycleCount;
       spent = machine.step() | 0;
+      delta = machine.cycleCount - before;
+      if (spent <= 0 && delta <= 0) {
+        if (cpu.tripleFault) return { status: 'fault', used: used };
+        if (isDeadHalted(machine)) return { status: 'dead-halt', used: used };
+        break;
+      }
       /* cycleCount counts the idle cycles an HLT folds in; cpu.cycles does not,
          so it must not be the budget unit here. */
-      if (spent <= 0) spent = (machine.cycleCount >>> 0) - before;
-      used += spent > 0 ? spent : 1;
+      used += spent > 0 ? spent : delta;
       steps++;
     }
-    if (cpu.tripleFault) return 'fault';
-    return cpu.halted ? 'halt' : 'ran';
+    if (cpu.tripleFault) return { status: 'fault', used: used };
+    if (isDeadHalted(machine)) return { status: 'dead-halt', used: used };
+    return { status: cpu.halted ? 'halt' : 'ran', used: used };
   }
 
   function cpuBits() {
@@ -885,7 +1113,7 @@
     syncPanels(true);
     if (!machine) return;
     if (machine.cpu.tripleFault) setStatus('FAULT', 'fault');
-    else if (machine.cpu.halted) setStatus('HALTED', 'halted');
+    else if (isDeadHalted(machine)) setStatus('HALTED', 'halted');
     else setStatus('PAUSED', 'halted');
   }
 
@@ -895,9 +1123,11 @@
   function doStep(count) {
     var machine = ensurePowered();
     if (!machine) return 0;
+    var want = clamp(count === undefined ? 1 : (count | 0), 1, SPEED_MAX);
     var before = machine.instructions;
     stopRun();
     machineGo();
+    S.bpSkip = 0;
     if (machine.cpu.halted) {
       /* HLT waits for an interrupt; a debugger step has to be able to move
          past it, so clear the halt exactly like a delivered interrupt would. */
@@ -905,7 +1135,11 @@
       log('step: HLT cleared for one instruction (an interrupt would do the same)', 'dim');
     }
     try {
-      advance(count);
+      for (var i = 0; i < want; i++) {
+        if (machine.cpu.tripleFault) break;
+        var spent = machine.step() | 0;
+        if (isDeadHalted(machine) || spent === 0) break;
+      }
     } finally {
       machineStop();
     }
@@ -925,6 +1159,7 @@
     stopRun();
     machineGo();
     S.bpSkip = 0;
+    if (machine.cpu.halted) machine.cpu.halted = false;
     var ins = instrAtEip();
     var target = 0;
     var direct = ins && ins.mnemonic === 'call' && /^0x[0-9A-F]+$/i.test(String(ins.operands || '').trim());
@@ -949,6 +1184,7 @@
     stopRun();
     machineGo();
     S.bpSkip = 0;
+    if (machine.cpu.halted) machine.cpu.halted = false;
     var bits = cpuBits();
     var cpu = machine.cpu;
     var ss = cpu.getSeg('ss') || { base: 0 };
@@ -1097,10 +1333,19 @@
 
   function updateRegs(cpu) {
     var list = regNodeList();
-    var i, item;
+    var i, item, val, prev, changed;
     for (i = 0; i < list.length; i++) {
       item = list[i];
-      setText(item.val, regValue(cpu, item.name, item.width));
+      val = regValue(cpu, item.name, item.width);
+      prev = S.prevRegs[item.name];
+      changed = prev !== undefined && prev !== val;
+      S.prevRegs[item.name] = val;
+      if (item.row && item.row.classList) {
+        if (item.row.classList.contains('is-changed') !== changed) {
+          item.row.classList.toggle('is-changed', changed);
+        }
+      }
+      setText(item.val, val);
     }
   }
 
@@ -1131,9 +1376,11 @@
       var value = parseAddr(text, NaN);
       if (value !== value) { log('registers: "' + text + '" is not a number', 'error'); return; }
       try {
-        cpu.setReg(item.name, value >>> 0);
+        var mask = item.width === 8 ? 0xFF : (item.width === 16 ? 0xFFFF : 0xFFFFFFFF);
+        var masked = (value & mask) >>> 0;
+        cpu.setReg(item.name, masked);
         item.row.classList.add('is-edited');
-        log('register ' + item.name + ' = 0x' + hex(value >>> 0, item.width / 4), 'ok');
+        log('register ' + item.name + ' = 0x' + hex(masked, item.width / 4), 'ok');
       } catch (err) {
         log('register ' + item.name + ': ' + (err && err.message ? err.message : String(err)), 'error');
       }
@@ -1333,13 +1580,16 @@
     return 'real16';
   }
 
-  /* Cycles per second, measured over real time — the same unit the speed field
-     is in, so the readout answers "is the machine keeping up". */
+  /* Cycles per second, measured over real time in machine.cycleCount — the
+     exact unit the speed field paces in (HLT idle quanta included). */
   function measureCps() {
     var machine = S.machine;
-    if (!machine) return 0;
+    if (!machine || !S.running || S.stopped || isDeadHalted(machine)) {
+      S.cps = 0;
+      return 0;
+    }
     var now = Date.now();
-    var cycles = machine.cpu.cycles;
+    var cycles = machine.cycleCount;
     if (!S.cpsBase) S.cpsBase = { t: now, n: cycles };
     var dt = now - S.cpsBase.t;
     if (dt < 400) return S.cps;
@@ -1693,6 +1943,81 @@
     setText(D.eip, '0x' + hex(machine.cpu.cs.sel, 4) + ':0x' + hex(machine.cpu.eip >>> 0, width));
   }
 
+  var DIS_PREFIX_SET = {
+    rep: 1, repe: 1, repz: 1, repne: 1, repnz: 1, lock: 1
+  };
+  var DIS_QUAL_RE = /\b(byte|word|dword|qword|tword|oword|short|near|far|ptr)\b/gi;
+
+  function formatDisasm(text, mnemonic) {
+    var raw = String(text == null ? '' : text).trim();
+    if (!raw) return { mnem: '', ops: '', base: '', full: '' };
+    var parts = raw.split(/\s+/);
+    var head = parts[0] || '';
+    var base = head.toLowerCase();
+    var idx = raw.indexOf(head) + head.length;
+    var rest = raw.slice(idx).trim();
+    var mnem = head.toUpperCase();
+    if (hasOwn(DIS_PREFIX_SET, base) && parts.length > 1) {
+      var second = parts[1];
+      mnem = mnem + ' ' + second.toUpperCase();
+      base = second.toLowerCase();
+      rest = rest.slice(second.length).trim();
+    }
+    var ops = rest ? rest.replace(DIS_QUAL_RE, function (m) { return m.toUpperCase(); }) : '';
+    var pad = mnem;
+    while (pad.length < 10) pad += ' ';
+    var full = ops ? (pad + ' ' + ops) : mnem;
+    return {
+      mnem: mnem,
+      ops: ops,
+      base: base || String(mnemonic || '').toLowerCase(),
+      full: full
+    };
+  }
+
+  function updateXdbgChrome(machine) {
+    if (!doc || typeof doc.querySelector !== 'function') return;
+    var cpu = machine.cpu;
+    var mode = modeText(machine);
+    var cycles = cpu.cycles >>> 0;
+    var cps = measureCps();
+    var sbMode = doc.querySelector('[data-xdbg="sb-mode"]');
+    var sbCycles = doc.querySelector('[data-xdbg="sb-cycles"]');
+    var sbCps = doc.querySelector('[data-xdbg="sb-cps"]');
+    if (sbMode) setText(sbMode, mode);
+    if (sbCycles) setText(sbCycles, group(cycles) + ' cyc');
+    if (sbCps) setText(sbCps, group(cps) + ' cps');
+
+    var info1 = doc.querySelector('[data-xdbg="info-1"]');
+    var info2 = doc.querySelector('[data-xdbg="info-2"]');
+    if (info1) {
+      var ins = instrAtEip();
+      var bits = cpuBits();
+      var addrStr = hex(cpu.cs.sel, 4) + ':' + hex(cpu.eip >>> 0, bits === 32 ? 8 : 4);
+      if (ins) {
+        var fmt = formatDisasm(ins.text, ins.mnemonic);
+        setText(info1, addrStr + '   ' + rpad(hexBytes(ins.bytes, 0, 6), 18) + '  ' + fmt.full);
+      } else {
+        setText(info1, addrStr + '   —');
+      }
+    }
+    if (info2) {
+      var ef = cpu.eflags >>> 0;
+      var flags =
+        'CF=' + (ef & 1) +
+        ' ZF=' + ((ef >>> 6) & 1) +
+        ' SF=' + ((ef >>> 7) & 1) +
+        ' IF=' + ((ef >>> 9) & 1) +
+        ' DF=' + ((ef >>> 10) & 1) +
+        ' OF=' + ((ef >>> 11) & 1);
+      setText(info2, mode + ' · ' + flags +
+        ' · CS=' + hex(cpu.cs.sel, 4) +
+        ' DS=' + hex(cpu.getReg('ds'), 4) +
+        ' SS=' + hex(cpu.getReg('ss'), 4) +
+        ' ESP=' + hex(cpu.getReg('esp') >>> 0, 8));
+    }
+  }
+
   function syncPanels(force) {
     var machine = S.machine;
     paintScreen(force);
@@ -1705,6 +2030,7 @@
       updateMem(machine);
       updateScreenMeta(machine);
       updateEipChip(machine);
+      updateXdbgChrome(machine);
       disRefresh();
     } catch (err) {
       if (!S.panelError) {
@@ -1786,6 +2112,18 @@
     }
   }
 
+  function resolveScanCode(event) {
+    var code = SCAN[event.code];
+    if (code === undefined) {
+      var key = event.key;
+      if (key && key.length === 1) {
+        var alt = SCAN['Key' + key.toUpperCase()] || SCAN['Digit' + key] || TYPE_SCAN[key];
+        if (alt !== undefined && alt > 0) code = alt;
+      }
+    }
+    return code;
+  }
+
   function onKeyDown(event) {
     if (!S.capture) return;
     if (isCaptureRelease(event)) {
@@ -1795,14 +2133,7 @@
       return;
     }
     if (isTextEntry(event.target)) return;
-    var code = SCAN[event.code];
-    if (code === undefined) {
-      var key = event.key;
-      if (key && key.length === 1) {
-        var alt = SCAN['Key' + key.toUpperCase()] || SCAN['Digit' + key] || TYPE_SCAN[key];
-        if (alt !== undefined && alt > 0) code = alt;
-      }
-    }
+    var code = resolveScanCode(event);
     if (code === undefined) return;
     event.preventDefault();
     /* This runs in the capture phase at the document, so stopping here keeps
@@ -1817,7 +2148,7 @@
   function onKeyUp(event) {
     if (!S.capture) return;
     if (isTextEntry(event.target)) return;
-    var code = SCAN[event.code];
+    var code = resolveScanCode(event);
     if (code === undefined) return;
     event.preventDefault();
     event.stopPropagation();
@@ -1842,10 +2173,13 @@
   }
 
   function textOf(bytes) {
-    if (!bytes) return '';
-    var out = '', i;
-    for (i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i] & 0xFF);
-    return out;
+    if (!bytes || !bytes.length) return '';
+    var parts = [], i, end, chunk = 8192;
+    for (i = 0; i < bytes.length; i += chunk) {
+      end = Math.min(bytes.length, i + chunk);
+      parts.push(String.fromCharCode.apply(null, bytes.subarray ? bytes.subarray(i, end) : bytes.slice(i, end)));
+    }
+    return parts.join('');
   }
 
   function textBytes(text) {
@@ -1861,9 +2195,10 @@
     var neg = false;
     if (s.charAt(0) === '-') { neg = true; s = s.slice(1); }
     var v;
-    if (/^0x/i.test(s)) v = parseInt(s.slice(2), 16);
-    else if (/^[0-9A-F]+h$/i.test(s)) v = parseInt(s.slice(0, -1), 16);
-    else v = parseInt(s, 10);
+    if (/^0x[0-9a-f]+$/i.test(s)) v = parseInt(s.slice(2), 16);
+    else if (/^[0-9a-f]+h$/i.test(s)) v = parseInt(s.slice(0, -1), 16);
+    else if (/^[0-9]+$/.test(s)) v = parseInt(s, 10);
+    else return NaN;
     if (!isFinite(v)) return NaN;
     return (neg ? -v : v) >>> 0;
   }
@@ -2249,25 +2584,51 @@
     return added;
   }
 
+  var DIS_CTRL_SET = {
+    ret: 1, retn: 1, retf: 1, iret: 1, iretd: 1, hlt: 1,
+    int: 1, int1: 1, int3: 1, into: 1, ud2: 1, cli: 1, sti: 1
+  };
+  var DIS_JUMP_SET = {
+    jmp: 1, jo: 1, jno: 1, jb: 1, jnae: 1, jc: 1, jnb: 1, jae: 1, jnc: 1,
+    jz: 1, je: 1, jnz: 1, jne: 1, jbe: 1, jna: 1, jnbe: 1, ja: 1,
+    js: 1, jns: 1, jp: 1, jpe: 1, jnp: 1, jpo: 1, jl: 1, jnge: 1,
+    jnl: 1, jge: 1, jle: 1, jng: 1, jnle: 1, jg: 1, jcxz: 1, jecxz: 1,
+    loop: 1, loope: 1, loopz: 1, loopne: 1, loopnz: 1
+  };
+
+  function disMnemClass(mnem) {
+    var m = String(mnem || '').toLowerCase();
+    if (m === 'call') return 'ds-mnem ds-mnem--call';
+    if (hasOwn(DIS_JUMP_SET, m)) return 'ds-mnem ds-mnem--jump';
+    if (hasOwn(DIS_CTRL_SET, m)) return 'ds-mnem ds-mnem--ctrl';
+    return 'ds-mnem';
+  }
+
   function disSlot() {
     var li = doc.createElement('li');
     var a = doc.createElement('span');
     var b = doc.createElement('span');
     var t = doc.createElement('span');
+    var mn = doc.createElement('span');
+    var op = doc.createElement('span');
     li.setAttribute('data-bp', '0');
     a.className = 'ds-addr';
     b.className = 'ds-bytes';
     t.className = 'ds-text';
+    mn.className = 'ds-mnem';
+    op.className = 'ds-ops';
+    t.appendChild(mn);
+    t.appendChild(op);
     li.appendChild(a);
     li.appendChild(b);
     li.appendChild(t);
     if (D.disasm) D.disasm.appendChild(li);
-    return { li: li, addr: a, bytes: b, text: t, ea: null };
+    return { li: li, addr: a, bytes: b, text: t, mnem: mn, ops: op, ea: null };
   }
 
   function disFill(slot, idx) {
     var rows = S.disRows, row = rows[idx];
-    var at, bp, curr;
+    var at, bp, curr, fmt, cls;
     if (!row) {
       if (slot.li.style.display !== 'none') slot.li.style.display = 'none';
       return;
@@ -2276,7 +2637,11 @@
     if (slot.li.getAttribute('data-addr') !== at) slot.li.setAttribute('data-addr', at);
     setText(slot.addr, hex(row.addr, 8));
     setText(slot.bytes, row.bytesText);
-    setText(slot.text, row.text);
+    fmt = formatDisasm(row.text, row.mnemonic);
+    cls = disMnemClass(fmt.base || row.mnemonic);
+    if (slot.mnem.className !== cls) slot.mnem.className = cls;
+    setText(slot.mnem, fmt.mnem);
+    setText(slot.ops, fmt.ops);
     bp = S.bpAddrMap && S.bpAddrMap[row.addr] ? '1' : '0';
     if (slot.li.getAttribute('data-bp') !== bp) slot.li.setAttribute('data-bp', bp);
     curr = row.addr === S.disCurr;
@@ -2684,7 +3049,8 @@
     if (S.postDone && ivtReady()) return true;
     try {
       if (S.diskImage) machine.loadDiskImage(S.diskImage);
-      machine.reboot();
+      if (typeof machine.boot === 'function') machine.boot();
+      else machine.reboot();
     } catch (err) {
       return false;
     }
@@ -3072,17 +3438,32 @@
     }
   }
 
+  function isFloppyImage(u8) {
+    if (!u8 || u8.length < 512) return false;
+    if (hasOwn(FLOPPY_SIZES, String(u8.length))) return true;
+    return u8.length <= 2949120 && u8[510] === 0x55 && u8[511] === 0xAA;
+  }
+
   function attachImage(bytes, label) {
     var api = ns();
     var u8 = asBytes(bytes);
     if (!u8) { log('disk: ' + label + ' is not a byte array', 'error'); return false; }
+    var hyfsOk = false;
     if (api.Disk) {
       try {
         api.Disk.list(u8);
+        hyfsOk = true;
       } catch (err) {
-        log('disk: ' + label + ' does not look like a HYFS image — ' + errText(err), 'error');
-        return false;
+        hyfsOk = false;
       }
+    }
+    if (!hyfsOk && isFloppyImage(u8) && S.machine && typeof S.machine.bootFloppy === 'function') {
+      var res = bootFloppyBytes(u8, label);
+      return res && res.ok === true;
+    }
+    if (api.Disk && !hyfsOk) {
+      log('disk: ' + label + ' is neither a HYFS hard-disk image nor a bootable FAT12 floppy image', 'error');
+      return false;
     }
     S.diskImage = u8;
     if (S.machine) {
@@ -3221,8 +3602,8 @@
     }
     var instrs = res && res.instrs ? res.instrs : [];
     for (var i = 0; i < instrs.length; i++) {
-      log('  0x' + hex(instrs[i].addr, 4) + '  ' + hexBytes(instrs[i].bytes, 0, 5) +
-        '  ' + instrs[i].text, 'dim');
+      log('  0x' + hex(instrs[i].addr, 4) + '  ' + rpad(hexBytes(instrs[i].bytes, 0, 5), 16) +
+        '  ' + formatDisasm(instrs[i].text, instrs[i].mnemonic).full, 'dim');
     }
   }
 
@@ -3230,6 +3611,14 @@
     var file = input && input.files ? input.files[0] : null;
     if (!file) return;
     var label = String(file.name || 'file');
+    var isImg = /\.(img|ima|flp)$/i.test(label);
+    var isBin = /\.bin$/i.test(label);
+    var limit = isImg ? MAX_IMG_BYTES : (isBin ? MAX_BIN_BYTES : MAX_ASM_BYTES);
+    if (typeof file.size === 'number' && file.size > limit) {
+      log('import: ' + label + ' is too large (' + fmtSize(file.size) + ', max ' + fmtSize(limit) + ')', 'error');
+      input.value = '';
+      return;
+    }
     if (typeof FileReader === 'undefined') {
       log('import: FileReader is not available', 'error');
       return;
@@ -3239,8 +3628,8 @@
     reader.onload = function () {
       var bytes = new Uint8Array(reader.result);
       try {
-        if (/\.img$/i.test(label)) attachImage(bytes, label);
-        else if (/\.bin$/i.test(label)) importBin(bytes, label);
+        if (isImg) attachImage(bytes, label);
+        else if (isBin) importBin(bytes, label);
         else {
           var text = textOf(bytes);
           setSource(text);
@@ -3318,9 +3707,16 @@
   }
 
   function saveProject(name) {
-    var key = String(name == null ? '' : name).trim();
-    if (!key) return false;
+    var key = safeProjectKey(name);
+    if (!key) {
+      log('project: invalid project name', 'error');
+      return false;
+    }
     var source = getSourceText();
+    if (source.length > MAX_ASM_BYTES) {
+      log('project: source exceeds ' + fmtSize(MAX_ASM_BYTES) + ' limit', 'error');
+      return false;
+    }
     S.projects[key] = { source: source, mode: inferMode(source), updated: Date.now() };
     if (!saveProjects()) {
       log('project: the store refused the write', 'error');
@@ -3338,7 +3734,7 @@
   }
 
   function deleteProject(name) {
-    var key = String(name == null ? '' : name).trim();
+    var key = safeProjectKey(name);
     if (!key) return false;
     if (!hasOwn(S.projects, key)) {
       log('project: "' + key + '" is not a saved project', 'error');
@@ -3417,8 +3813,8 @@
 
   /* ------------------------------------------------------------- terminal -- */
 
-  var COMMANDS = ['help', 'boot', 'reset', 'reboot', 'run', 'step', 'over', 'out', 'regs',
-    'mem', 'dis', 'asm', 'disk', 'ls', 'dir', 'cat', 'type', 'save', 'load', 'speed',
+  var COMMANDS = ['help', 'boot', 'freedos', 'dos', 'reset', 'reboot', 'run', 'step', 'over', 'out', 'regs',
+    'mem', 'dis', 'u', 'asm', 'disk', 'ls', 'dir', 'cat', 'type', 'save', 'load', 'speed',
     'clear', 'cls', 'echo', 'ver', 'time', 'del', 'halt'];
 
   function termRun(text) {
@@ -3447,6 +3843,11 @@
     if (cmd === 'time') return termLine(new Date().toString());
     if (cmd === 'speed') return cmdSpeed(args);
     if (cmd === 'boot') return doBoot();
+    if (cmd === 'freedos' || cmd === 'dos') {
+      termLine('Drive A: booting FreeDOS (images/freedos722.img) ...');
+      bootFreeDos();
+      return;
+    }
     if (cmd === 'reset' || cmd === 'reboot') return doReset();
     if (cmd === 'ls' || cmd === 'dir') return cmdLs();
     if (cmd === 'disk') return cmdDisk();
@@ -3461,7 +3862,7 @@
     if (cmd === 'out') { stepOut(); return termLine('step out done, EIP ' + eipText()); }
     if (cmd === 'regs') return cmdRegs();
     if (cmd === 'mem') return cmdMem(args);
-    if (cmd === 'dis') return cmdDis(args);
+    if (cmd === 'dis' || cmd === 'u') return cmdDis(args);
     if (cmd === 'halt') {
       if (!machine) return termLine('halt: core not loaded');
       pauseRun('halt — the CPU is stopped at ' + eipText() + ' (RUN or step to continue)');
@@ -3525,7 +3926,7 @@
       termLine('speed is ' + group(S.speed) + ' CPU cycles per second');
       return;
     }
-    S.speed = clamp(n, SPEED_MIN, SPEED_MAX);
+    setSpeedValue(n);
     if (D.speed) D.speed.value = String(S.speed);
     termLine('speed = ' + group(S.speed) + ' CPU cycles per second');
   }
@@ -3701,7 +4102,8 @@
     }
     var instrs = res && res.instrs ? res.instrs : [];
     for (var i = 0; i < instrs.length; i++) {
-      termLine(hex(instrs[i].addr, 4) + '  ' + rpad(hexBytes(instrs[i].bytes, 0, 6), 20) + instrs[i].text);
+      termLine(hex(instrs[i].addr, 8) + '  ' + rpad(hexBytes(instrs[i].bytes, 0, 6), 19) +
+        formatDisasm(instrs[i].text, instrs[i].mnemonic).full);
     }
   }
 
@@ -4247,12 +4649,13 @@
       state: function () {
         try {
           var machine = S.machine;
-          if (!machine) return { mode: 'none', eip: 0, halted: false, cycles: 0, status: S.status };
+          if (!machine) return { mode: 'none', eip: 0, halted: false, deadHalted: false, cycles: 0, status: S.status };
           var st = machine.state();
           return {
             mode: String(st.mode),
             eip: st.eip >>> 0,
             halted: st.halted === true,
+            deadHalted: isDeadHalted(machine),
             cycles: st.cycles >>> 0,
             status: String(S.status),
             stopped: st.stopped === true || S.stopped === true,
@@ -4260,14 +4663,14 @@
             cr3: machine.cpu.getCR(3) >>> 0
           };
         } catch (err) {
-          return { mode: 'unknown', eip: 0, halted: false, cycles: 0, status: String(S.status) };
+          return { mode: 'unknown', eip: 0, halted: false, deadHalted: false, cycles: 0, status: String(S.status) };
         }
       },
       setTab: function (name) {
         try { return setTab(name, true); } catch (err) { return S.tab; }
       },
       tab: function () {
-        return S.tab === 'disasm' ? 'disasm' : 'editor';
+        return normalizeTab(S.tab);
       },
       disasmAt: function (addr, rows) {
         try { return disasmAt(parseAddr(addr, 0), rows); } catch (err) { return []; }
@@ -4306,11 +4709,26 @@
       boot32: function () {
         try { return boot32(); } catch (err) { return { ok: false, error: errText(err) }; }
       },
+      bootDos: function (opts) {
+        try { return bootFreeDos(opts); } catch (err) { return Promise.resolve({ ok: false, error: errText(err) }); }
+      },
+      bootBios: function () {
+        try { doBootBios(); return { ok: true }; } catch (err) { return { ok: false, error: errText(err) }; }
+      },
+      bootFloppy: function (bytes, label) {
+        try { return bootFloppyBytes(bytes, label); } catch (err) { return { ok: false, error: errText(err) }; }
+      },
       k32Info: function () {
         try { return k32Info(); } catch (err) { return k32Unavailable('k32Info failed — ' + errText(err)); }
       },
       k32Log: function () {
         try { return k32LogText(); } catch (err) { return ''; }
+      },
+      theme: function () {
+        try { return currentTheme(); } catch (err) { return 'dark'; }
+      },
+      setTheme: function (mode) {
+        try { return applyTheme(mode, true); } catch (err) { return 'dark'; }
       }
     };
     app = api;
@@ -4363,22 +4781,46 @@
     on('power', function () { if (S.powered) powerOff(); else powerOn(false); });
     on('reset', doReset);
     on('boot', doBoot);
+    on('boot-bios', doBootBios);
+    on('boot-dos', function () { bootFreeDos(); });
     on('setup', doSetup);
+    if (doc && typeof doc.querySelectorAll === 'function') {
+      var dosBtns = doc.querySelectorAll('[data-dos-boot]');
+      for (var di = 0; di < dosBtns.length; di++) {
+        if (dosBtns[di] !== D['boot-dos']) {
+          dosBtns[di].addEventListener('click', function () { bootFreeDos(); });
+        }
+      }
+    }
     on('run', startRun);
     on('pause', function () { pauseRun(); });
     on('step', function () { stepIn(1); });
     on('over', stepOver);
     on('out', stepOut);
     on('clear-bp', clearBreakpoints);
+    on('console-clear', clearConsole);
     if (byId('speed')) {
-      var readSpeed = function () {
-        var value = parseInt(D.speed.value, 10);
-        S.speed = isFinite(value) && value > 0 ? clamp(value, SPEED_MIN, SPEED_MAX) : SPEED_DEFAULT;
-        if (String(S.speed) !== D.speed.value) D.speed.value = String(S.speed);
+      var readSpeed = function (normalize) {
+        var raw = String(D.speed.value == null ? '' : D.speed.value).replace(/[\s,_]+/g, '').trim();
+        var value = /^[0-9]+$/.test(raw) ? parseInt(raw, 10) : NaN;
+        if (isFinite(value) && value > 0) {
+          setSpeedValue(value);
+          if (normalize && String(S.speed) !== D.speed.value) D.speed.value = String(S.speed);
+        } else if (normalize) {
+          setSpeedValue(SPEED_DEFAULT);
+          D.speed.value = String(S.speed);
+        }
       };
-      D.speed.addEventListener('change', readSpeed);
-      D.speed.addEventListener('input', readSpeed);
-      readSpeed();
+      D.speed.addEventListener('change', function () { readSpeed(true); });
+      D.speed.addEventListener('blur', function () { readSpeed(true); });
+      D.speed.addEventListener('input', function () { readSpeed(false); });
+      D.speed.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          readSpeed(true);
+        }
+      });
+      readSpeed(true);
     } else {
       S.speed = SPEED_DEFAULT;
     }
@@ -4543,6 +4985,11 @@
         var input = byId('disk-file');
         var file = input.files ? input.files[0] : null;
         if (!file || typeof FileReader === 'undefined') return;
+        if (typeof file.size === 'number' && file.size > MAX_IMG_BYTES) {
+          log('disk: ' + file.name + ' is too large (' + fmtSize(file.size) + ', max ' + fmtSize(MAX_IMG_BYTES) + ')', 'error');
+          input.value = '';
+          return;
+        }
         var reader = new FileReader();
         reader.onerror = function () { log('disk: cannot read ' + file.name, 'error'); };
         reader.onload = function () { attachImage(new Uint8Array(reader.result), String(file.name || 'image')); };
@@ -4553,38 +5000,58 @@
   }
 
   /* ------------------------------------------------------------ the studio --
-     Revision 2: one panel, two tabs. The choice is remembered in localStorage
-     and every panel can be re-pinned with Ctrl+Home or the toolbar toggle. */
+     Revision 5b: x86dbg full-viewport shell with 3 top-level view tabs:
+       disasm (CPU 5-pane view w/ live VGA, default) | editor | log
+     Choice persists in localStorage['i486.tab']; every CPU pane can be
+     re-pinned with Ctrl+Home or its toolbar toggle. */
+
+  var TAB_IDS = ['disasm', 'editor', 'log'];
+
+  function normalizeTab(name) {
+    var key = String(name == null ? '' : name).trim().toLowerCase();
+    if (key === 'cpu' || key === 'disasm' || key === 'vga') return 'disasm';
+    if (key === 'editor') return 'editor';
+    if (key === 'log') return 'log';
+    return 'disasm';
+  }
 
   function setTab(name, quiet) {
-    var tab = name === 'disasm' ? 'disasm' : 'editor';
-    var edOn = tab === 'editor';
+    var tab = normalizeTab(name);
     S.tab = tab;
-    if (D['tab-editor']) {
-      D['tab-editor'].classList.toggle('is-on', edOn);
-      D['tab-editor'].setAttribute('aria-selected', edOn ? 'true' : 'false');
-      D['tab-editor'].setAttribute('tabindex', edOn ? '0' : '-1');
-      if (edOn) D['tab-editor'].classList.remove('has-dot');
+    var i, id, btn, pane, on;
+    for (i = 0; i < TAB_IDS.length; i++) {
+      id = TAB_IDS[i];
+      on = id === tab;
+      btn = D['tab-' + id];
+      pane = D['pane-' + id];
+      if (btn) {
+        btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        btn.setAttribute('tabindex', on ? '0' : '-1');
+        if (on) btn.classList.remove('has-dot');
+      }
+      if (pane) pane.hidden = !on;
     }
-    if (D['tab-disasm']) {
-      D['tab-disasm'].classList.toggle('is-on', !edOn);
-      D['tab-disasm'].setAttribute('aria-selected', edOn ? 'false' : 'true');
-      D['tab-disasm'].setAttribute('tabindex', edOn ? '-1' : '0');
-      if (!edOn) D['tab-disasm'].classList.remove('has-dot');
-    }
-    if (D['pane-editor']) D['pane-editor'].hidden = !edOn;
-    if (D['pane-disasm']) D['pane-disasm'].hidden = edOn;
     try { store().setItem(TAB_KEY, tab); } catch (err) { /* private mode */ }
-    if (!edOn) disRefresh();
-    else if (!quiet && S.editor && typeof S.editor.focus === 'function') S.editor.focus();
-    if (!quiet) log('panel: ' + tab, 'dim');
+    if (tab === 'disasm') {
+      disRefresh();
+      paintScreen(true);
+      if (S.machine) { updateStack(S.machine); updateMem(S.machine); }
+    } else if (tab === 'editor') {
+      if (S.editor && typeof S.editor.refresh === 'function') S.editor.refresh();
+      if (!quiet && S.editor && typeof S.editor.focus === 'function') S.editor.focus();
+    } else if (tab === 'log') {
+      if (D.console) D.console.scrollTop = D.console.scrollHeight;
+    }
+    if (!quiet) log('view: ' + (tab === 'disasm' ? 'CPU' : tab), 'dim');
     return tab;
   }
 
-  /* A dot on the other tab says "look here" without stealing the focus. */
+  /* A dot on an inactive tab says "look here" without stealing focus. */
   function tabDot(name) {
-    if (S.tab === name) return;
-    var el = byId('tab-' + name);
+    var id = normalizeTab(name);
+    if (S.tab === id) return;
+    var el = byId('tab-' + id);
     if (el) el.classList.add('has-dot');
   }
 
@@ -4595,9 +5062,10 @@
 
   function followPanelFor(node) {
     if (!node || !node.closest) return null;
-    if (node.closest('[data-i486="pane-disasm"]')) return 'disasm';
     if (node.closest('.wb-panel--stack')) return 'stack';
     if (node.closest('.wb-panel--mem')) return 'memory';
+    if (node.closest('.wb-panel--dis')) return 'disasm';
+    if (node.closest('[data-i486="pane-disasm"]')) return 'disasm';
     return null;
   }
 
@@ -4610,8 +5078,11 @@
   }
 
   function applyStoredTab() {
-    var tab = 'editor';
-    try { if (store().getItem(TAB_KEY) === 'disasm') tab = 'disasm'; } catch (err) { tab = 'editor'; }
+    var tab = 'disasm';
+    try {
+      var saved = store().getItem(TAB_KEY);
+      if (saved) tab = normalizeTab(saved);
+    } catch (err) { tab = 'disasm'; }
     setTab(tab, true);
   }
 
@@ -4629,8 +5100,94 @@
     log('memory: follow ' + reg + ' (base = value & ~0xF)', 'dim');
   }
 
+  function wireMemPresets() {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    var btns = doc.querySelectorAll('[data-mem-preset]');
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var preset = String(btn.getAttribute('data-mem-preset') || '').toLowerCase();
+          if (preset === 'vga') {
+            memGoto(0xB8000);
+            log('memory: jumped to VGA text buffer 0x000B8000', 'dim');
+          } else if (memFollowValid(preset)) {
+            memSetFollow(preset);
+            log('memory: follow ' + preset, 'dim');
+          }
+          syncPanels(false);
+        });
+      })(btns[i]);
+    }
+  }
+
+  function wireSplitters() {
+    if (!doc || typeof doc.querySelectorAll !== 'function' || !D.root) return;
+    var handles = doc.querySelectorAll('.xdbg-split[data-split]');
+    if (!handles || !handles.length) return;
+    var cpuPane = D['pane-disasm'];
+    if (!cpuPane) return;
+
+    for (var i = 0; i < handles.length; i++) {
+      (function (handle) {
+        handle.addEventListener('pointerdown', function (ev) {
+          var kind = handle.getAttribute('data-split');
+          if (!kind) return;
+          ev.preventDefault();
+          handle.classList.add('is-dragging');
+          if (typeof handle.setPointerCapture === 'function') {
+            try { handle.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+          }
+          var rect = cpuPane.getBoundingClientRect();
+          if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+          var readPct = function (varName, fallback) {
+            var raw = D.root.style.getPropertyValue(varName);
+            var n = parseFloat(raw);
+            return isFinite(n) && n > 0 ? n : fallback;
+          };
+
+          var onMove = function (e) {
+            if (kind === 'mid-h') {
+              var pctY = clamp(((e.clientY - rect.top) / rect.height) * 100, 28, 76);
+              D.root.style.setProperty('--xdbg-top-h', pctY.toFixed(2) + '%');
+            } else if (kind === 'top-v') {
+              var pctX = clamp(((e.clientX - rect.left) / rect.width) * 100, 38, 80);
+              D.root.style.setProperty('--xdbg-top-w', pctX.toFixed(2) + '%');
+            } else if (kind === 'bot-v1') {
+              var w2 = readPct('--xdbg-bot-w2', 21);
+              var maxW1 = Math.max(26, 82 - w2);
+              var w1 = clamp(((e.clientX - rect.left) / rect.width) * 100, 26, maxW1);
+              D.root.style.setProperty('--xdbg-bot-w1', w1.toFixed(2) + '%');
+            } else if (kind === 'bot-v2') {
+              var curW1 = readPct('--xdbg-bot-w1', 47);
+              var edge = clamp(((e.clientX - rect.left) / rect.width) * 100, curW1 + 14, 82);
+              var nextW2 = clamp(edge - curW1, 14, 100 - curW1 - 18);
+              D.root.style.setProperty('--xdbg-bot-w2', nextW2.toFixed(2) + '%');
+            }
+            if (S.disV) disDraw();
+            if (S.memV) vDraw(S.memV);
+            if (S.stackV) vDraw(S.stackV);
+          };
+          var onUp = function () {
+            handle.classList.remove('is-dragging');
+            doc.removeEventListener('pointermove', onMove);
+            doc.removeEventListener('pointerup', onUp);
+            doc.removeEventListener('pointercancel', onUp);
+          };
+          doc.addEventListener('pointermove', onMove);
+          doc.addEventListener('pointerup', onUp);
+          doc.addEventListener('pointercancel', onUp);
+        });
+      })(handles[i]);
+    }
+  }
+
   function wireStudio() {
-    var tabs = [[D['tab-editor'], 'editor'], [D['tab-disasm'], 'disasm']];
+    var tabs = [
+      [D['tab-disasm'], 'disasm'],
+      [D['tab-editor'], 'editor'],
+      [D['tab-log'], 'log']
+    ];
     var i;
     for (i = 0; i < tabs.length; i++) {
       (function (button, name) {
@@ -4644,6 +5201,8 @@
         });
       })(tabs[i][0], tabs[i][1]);
     }
+    wireMemPresets();
+    wireSplitters();
     if (D['dis-follow']) {
       D['dis-follow'].addEventListener('click', function () {
         if (S.tab !== 'disasm') setTab('disasm');
@@ -4690,8 +5249,9 @@
       var target = event.target;
       var sc, panel, h;
       if (event.ctrlKey && !event.altKey && !event.metaKey) {
-        if (key === '1') { event.preventDefault(); setTab('editor'); return; }
-        if (key === '2') { event.preventDefault(); setTab('disasm'); return; }
+        if (key === '1') { event.preventDefault(); setTab('disasm'); return; }
+        if (key === '2') { event.preventDefault(); setTab('editor'); return; }
+        if (key === '3') { event.preventDefault(); setTab('log'); return; }
         if (key === 'g' || key === 'G') {
           event.preventDefault();
           if (S.tab !== 'disasm') setTab('disasm');
@@ -4800,6 +5360,52 @@
     log('editor: the built-in placeholder does not assemble (' + why + ') - replaced with the default sample', 'error');
   }
 
+  function currentTheme() {
+    if (doc && doc.documentElement && typeof doc.documentElement.getAttribute === 'function') {
+      return doc.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    }
+    return 'dark';
+  }
+
+  function applyTheme(mode, persist) {
+    var next = mode === 'light' ? 'light' : 'dark';
+    if (doc && doc.documentElement && typeof doc.documentElement.setAttribute === 'function') {
+      doc.documentElement.setAttribute('data-theme', next);
+    }
+    if (doc && typeof doc.querySelector === 'function') {
+      var meta = doc.querySelector('meta[name="theme-color"]');
+      if (meta && typeof meta.setAttribute === 'function') {
+        meta.setAttribute('content', next === 'light' ? '#faf8f3' : '#13161d');
+      }
+      var btn = doc.querySelector('[data-theme-toggle]');
+      if (btn) {
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', next === 'light' ? 'true' : 'false');
+        }
+        var label = typeof btn.querySelector === 'function' ? btn.querySelector('.ed-nav__theme-label') : null;
+        if (label) setText(label, next === 'light' ? 'Ivory' : 'Nocturne');
+      }
+    }
+    if (persist) {
+      try { store().setItem(THEME_KEY, next); } catch (err) { /* private mode */ }
+    }
+    return next;
+  }
+
+  function wireTheme() {
+    var saved = 'dark';
+    try {
+      if (store().getItem(THEME_KEY) === 'light') saved = 'light';
+    } catch (err) { saved = 'dark'; }
+    applyTheme(saved, false);
+    if (!doc || typeof doc.querySelector !== 'function') return;
+    var btn = doc.querySelector('[data-theme-toggle]');
+    if (!btn || typeof btn.addEventListener !== 'function') return;
+    btn.addEventListener('click', function () {
+      applyTheme(currentTheme() === 'light' ? 'dark' : 'light', true);
+    });
+  }
+
   function init() {
     if (typeof document === 'undefined') return;
     if (S.inited) return;
@@ -4808,6 +5414,7 @@
     try {
       collectNodes();
       buildApp();
+      wireTheme();
       loadProjects();
       collectBuiltins();
       mountEditor();
@@ -4845,6 +5452,9 @@
       if (ready) {
         document.documentElement.dataset.i486Ready = '1';
         setStatus('READY', 'ready');
+        if (canFetchDos() && typeof S.machine.bootFloppy === 'function') {
+          bootFreeDos({ fallbackToBios: true });
+        }
       } else {
         setStatus('NO CORE', 'fault');
       }
@@ -4881,6 +5491,7 @@
     UI: {
       init: init,
       app: function () { return appApi(); },
+      formatDisasm: formatDisasm,
       k32TaskRow: k32TaskRow,
       k32StatsLine: k32StatsLine,
       k32StateName: k32StateName

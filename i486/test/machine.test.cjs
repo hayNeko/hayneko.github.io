@@ -1090,11 +1090,103 @@ harness.suite('boot configuration', function () {
   harness.test('a halted CPU advances the PIT instead of one cycle per step', function () {
     var m = bootMachine();
     eq(m.state().halted, true, 'the ROM monitor waits in INT 16h');
+    eq(m.state().if, true, 'interrupts are enabled in INT 16h');
+    eq(m.state().deadHalted, false, 'interruptible HLT is not a terminal halt');
     var before = m.bus.read32(0x046C);
     m.run(10000);
     var after = m.bus.read32(0x046C);
     assert(after - before > 20, 'ticks advanced during the idle wait: ' + (after - before));
     assert(after - before < 60, 'but the tick rate still matches the PIT: ' + (after - before));
+  });
+});
+
+/* ----------------------------------------------------------- HLT semantics -- */
+
+harness.suite('HLT terminal vs interruptible halt', function () {
+  harness.test('CLI+HLT (IF=0) stops cleanly with zero runaway cycles or PIC wedges', function () {
+    var m = bootMachine();
+    var prog = com(['  mov ax, 0x4242']);
+    m.loadProgram(prog, { mode: 'com16' });
+    var ran = m.run(10000);
+    assert(ran < 100, 'run() breaks immediately on terminal HLT, ran ' + ran);
+    eq(m.cpu.getReg('ax'), 0x4242, 'program completed before HLT');
+    eq(m.isDeadHalted(), true, 'isDeadHalted() is true');
+    var st = m.state();
+    eq(st.halted, true, 'state.halted is true');
+    eq(st.if, false, 'state.if is false');
+    eq(st.deadHalted, true, 'state.deadHalted is true');
+    eq(st.pendingVector, -1, 'no IRQ wedged in _pendingVector');
+
+    var snap = {
+      instructions: m.instructions,
+      cycleCount: m.cycleCount,
+      cpuCycles: m.cpu.cycles,
+      pitIrq0: m.pit.irq0Count,
+      eip: m.cpu.eip
+    };
+    /* Trigger a pending PIT IRQ to ensure _pumpIrq does not ack it while IF=0 */
+    m.pic.request(0);
+    for (var i = 0; i < 500; i++) eq(m.step(), 0, 'step() returns 0 while dead-halted');
+    eq(m.run(10000), 0, 'run() executes 0 steps while dead-halted');
+    eq(m.instructions, snap.instructions, 'instructions frozen');
+    eq(m.cycleCount, snap.cycleCount, 'cycleCount frozen');
+    eq(m.cpu.cycles, snap.cpuCycles, 'cpu.cycles frozen');
+    eq(m.pit.irq0Count, snap.pitIrq0, 'PIT frozen');
+    eq(m.cpu.eip, snap.eip, 'EIP frozen');
+    eq(m.state().pendingVector, -1, 'PIC IRQ not wedged while IF=0');
+    eq(m.pic.master.isr, 0, 'PIC ISR stays clean');
+  });
+
+  harness.test('standalone flat32 program ending in HLT stops cleanly (IF=0 default)', function () {
+    var m = bootMachine();
+    var r = A.assemble(['bits 32', 'org 0x100000',
+      '  mov eax, 0x12345678',
+      '  hlt'].join('\n'), { bits: 32, origin: 0x100000 });
+    assert(r.ok === true, 'flat32 assembles');
+    m.loadProgram(r.bytes, { mode: 'flat32' });
+    var ran = m.run(50000);
+    eq(ran, 2, 'only mov + hlt retired');
+    eq(m.cpu.eax >>> 0, 0x12345678, 'result preserved');
+    eq(m.state().deadHalted, true, 'deadHalted after flat32 hlt');
+    var c0 = m.cycleCount;
+    eq(m.run(50000), 0, 'subsequent run() does nothing');
+    eq(m.cycleCount, c0, 'zero runaway cycles');
+  });
+
+  harness.test('NMI wakes a dead-halted CPU', function () {
+    var m = bootMachine();
+    /* Install a tiny NMI handler at 0:0x0500: mov bx, 0xBEEF; iret */
+    var handler = assemble16(['bits 16', 'org 0x500', '  mov bx, 0xBEEF', '  iret'], 0x500);
+    m.bus.setBytes(0x500, handler.bytes);
+    m.bus.write16(2 * 4, 0x0500);
+    m.bus.write16(2 * 4 + 2, 0x0000);
+    m.loadProgram(com(['  xor bx, bx']), { mode: 'com16' });
+    m.run(1000);
+    eq(m.isDeadHalted(), true, 'CPU is dead-halted');
+    m.cpu.serviceNMI();
+    eq(m.isDeadHalted(), false, 'NMI cleared halt');
+    m.run(10);
+    eq(m.cpu.getReg('bx'), 0xBEEF, 'NMI handler executed');
+  });
+
+  harness.test('STI+HLT (IF=1) stays interruptible and wakes on PIT IRQ0', function () {
+    var m = bootMachine();
+    var r = assemble16(['bits 16', 'org 0x100',
+      '  sti',
+      '  hlt',
+      '  mov ax, 0x9999',
+      '  cli',
+      '  hlt']);
+    m.loadProgram(r.bytes, { mode: 'com16' });
+    m.step(); /* sti */
+    m.step(); /* hlt */
+    eq(m.state().halted, true, 'halted after STI+HLT');
+    eq(m.state().if, true, 'IF=1');
+    eq(m.state().deadHalted, false, 'not dead-halted');
+    assert(m.step() === 257, 'idle step advances 257 cycles');
+    m.run(10000);
+    eq(m.cpu.getReg('ax'), 0x9999, 'IRQ0 woke STI+HLT and continued to mov ax, 0x9999');
+    eq(m.state().deadHalted, true, 'then stopped cleanly at CLI+HLT');
   });
 });
 

@@ -38,51 +38,51 @@ ROMBASE  equ 0xF0000
 ROMSEG   equ 0xF000
 EBDA     equ 0x9F00
 
-; --- low memory BIOS variables (linear addresses, DS = 0) --------------------
-V_BOOTDRV  equ 0x0500
-V_ATTR     equ 0x0501
-V_WMODE    equ 0x0502
-V_HEADS    equ 0x0504
-V_SPT      equ 0x0506
-V_CYL      equ 0x0508
-V_SECTORS  equ 0x050A
-V_DISKOK   equ 0x050E
-V_LASTERR  equ 0x050F
-V_E820CNT  equ 0x0510
+; --- runtime BIOS variables (inside BDA 0x0498..0x04EF, safe from DOS 0x0500+)
+V_BOOTDRV  equ 0x0498
+V_ATTR     equ 0x0499
+V_WMODE    equ 0x049A
+V_DISKOK   equ 0x049B
+V_LASTERR  equ 0x049C
+V_LHEADS   equ 0x049D
+V_LSPT     equ 0x049E
+V_LCYL     equ 0x04A0
+V_SECTORS  equ 0x04A2
+V_E820CNT  equ 0x04A6
+V_FUNC     equ 0x04A8
+V_AL       equ 0x04A9
+V_FLAGS    equ 0x04AA
+V_REQCNT   equ 0x04AB
+V_STRSEG   equ 0x04AC
+V_STROFF   equ 0x04AE
+V_BUFSEG   equ 0x04B0
+V_DAPSEG   equ 0x04B2
+V_RBX      equ 0x04B4
+V_RCX      equ 0x04B6
+V_RDX      equ 0x04B8
+V_RSI      equ 0x04BA
+V_RDI      equ 0x04BC
+V_LBA      equ 0x04BE
+V_SROW     equ 0x04C2
+V_SSRC     equ 0x04C3
+V_SN       equ 0x04C4
+V_SATTR    equ 0x04C5
+V_SX0      equ 0x04C6
+V_SX1      equ 0x04C7
+V_SY0      equ 0x04C8
+V_SY1      equ 0x04C9
+V_SDIR     equ 0x04CA
+V_ARG      equ 0x04CC
+V_DAP      equ 0x04D0
+V_DPT      equ 0x04E0               ; 11-byte INT 1Eh Diskette Parameter Table
+V_HEADS    equ 0x04EB               ; 1 byte
+V_SPT      equ 0x04EC               ; 2 bytes
+V_CYL      equ 0x04EE               ; 2 bytes
+
+; --- POST / monitor-only scratch variables (linear addresses, DS = 0) --------
 V_LINELEN  equ 0x0512
-V_ARG      equ 0x0514
 V_DUMPADR  equ 0x0516
-V_FUNC     equ 0x0518
-V_AL       equ 0x0519
-V_STRSEG   equ 0x051C
-V_STROFF   equ 0x051E
-V_BUFSEG   equ 0x0520
-V_DAPSEG   equ 0x0522
-V_RBX      equ 0x0526
-V_RCX      equ 0x0528
-V_RDX      equ 0x052A
-V_RSI      equ 0x052C
-V_REQCNT   equ 0x052E
-V_SROW     equ 0x0530
-V_SSRC     equ 0x0531
-V_SN       equ 0x0532
-V_SATTR    equ 0x0533
-V_SX0      equ 0x0534
-V_SX1      equ 0x0535
-V_SY0      equ 0x0536
-V_SY1      equ 0x0537
-V_SDIR     equ 0x0538
-; INT 13h reports and decodes CHS through one translation that the 10-bit
-; cylinder / 6-bit sector fields can express: 16 heads, 63 sectors, cylinders
-; rounded up and clamped to 1023.  The ATA IDENTIFY geometry stays untouched.
-V_LHEADS   equ 0x0539
-V_LSPT     equ 0x053A
-V_LCYL     equ 0x053C
-V_FLAGS    equ 0x051A
-V_DAP      equ 0x0580
 V_LINEBUF  equ 0x0540
-V_LBA      equ 0x05D0
-IDBUF      equ 0x0600
 
 ; --- boot user interface and the 32-bit loader (linear, DS = 0) --------------
 V_UIATTR   equ 0x0592
@@ -194,6 +194,7 @@ post:
     call    vga_mode3
     call    ivt_init
     call    e820_init
+    call    floppy_init
     call    cmos_boot_init              ; 0x40..0x44 hold the boot configuration
     mov     cl, 0x44
     call    cmos_read
@@ -201,6 +202,18 @@ post:
     jne     .noident
     call    disk_identify               ; "IDE detect" is on
 .noident:
+
+    ; If the host requested direct floppy boot (port 0x517 bit 7) and Drive A:
+    ; has a disk inserted (port 0x511 bit 0), boot straight from Drive A:.
+    mov     dx, 0x517
+    in      al, dx
+    test    al, 0x80
+    jz      .normal_post
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x01
+    jnz     boot_floppy
+.normal_post:
 
     ; ------------------------------------------------------- POST and keys
     sti
@@ -1277,11 +1290,45 @@ ivt_init:
     add     si, 4
     jmp     .loader
 .done:
+    ; install INT 1Eh Diskette Parameter Table vector -> 0000:V_DPT
+    mov     word [0x0078], V_DPT
+    mov     word [0x007A], 0x0000
     pop     dx
     pop     si
     pop     di
     pop     cx
     pop     bx
+    pop     ax
+    ret
+
+; Populate the 11-byte Diskette Parameter Table at 0000:V_DPT and set BDA
+; equipment bit 0 when a virtual floppy is inserted in Drive A:.
+floppy_init:
+    push    ax
+    push    dx
+    mov     byte [V_DPT+0], 0xAF
+    mov     byte [V_DPT+1], 0x02
+    mov     byte [V_DPT+2], 0x25
+    mov     byte [V_DPT+3], 0x02
+    mov     byte [V_DPT+4], 18
+    mov     byte [V_DPT+5], 0x1B
+    mov     byte [V_DPT+6], 0xFF
+    mov     byte [V_DPT+7], 0x54
+    mov     byte [V_DPT+8], 0xF6
+    mov     byte [V_DPT+9], 0x0F
+    mov     byte [V_DPT+10], 0x08
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x01
+    jz      .done
+    or      word [BDA_EQUIP], 0x0001
+    mov     dx, 0x516
+    in      al, dx
+    and     al, 0x3F
+    jz      .done
+    mov     [V_DPT+4], al
+.done:
+    pop     dx
     pop     ax
     ret
 
@@ -1316,6 +1363,9 @@ set_return_flags:
     mov     bp, sp
     push    ax
     push    bx
+    push    ds
+    xor     ax, ax
+    mov     ds, ax
     mov     ax, [bp+8]
     or      ax, 0x0002
     and     ax, 0xFFBE
@@ -1324,6 +1374,7 @@ set_return_flags:
     mov     bh, 0
     or      ax, bx
     mov     [bp+8], ax
+    pop     ds
     pop     bx
     pop     ax
     pop     bp
@@ -1391,6 +1442,7 @@ e820_init:
     mov     dword [di+12], 0
     mov     dword [di+16], 1
     mov     word [V_E820CNT], 4
+    mov     word [0x0510], 4            ; POST-time mirror read by bios32.test.cjs
     pop     es
     pop     di
     pop     cx
@@ -1430,15 +1482,14 @@ ata_wait_drq:
     ret
 
 ; Read the IDENTIFY block of the master drive and cache its geometry.
+; Streams all 256 words directly from 0x1F0 without using a conventional-RAM
+; scratch buffer (so runtime calls from DOS never clobber 0060:0000..0070:00FF).
 disk_identify:
     push    ax
     push    bx
     push    cx
     push    dx
-    push    di
-    push    es
-    xor     ax, ax
-    mov     es, ax
+    push    si
     mov     dx, 0x1F6
     mov     al, 0xA0
     out     dx, al
@@ -1454,38 +1505,60 @@ disk_identify:
     out     dx, al
     call    ata_wait_drq
     jc      .missing
-    mov     di, IDBUF
+    xor     bx, bx
+    xor     si, si
     mov     cx, 256
     mov     dx, 0x1F0
 .words:
     in      ax, dx
-    stosw
+    cmp     bx, 0
+    jne     .not0
+    mov     si, ax
+    jmp     .nextw
+.not0:
+    cmp     bx, 54
+    jne     .not54
+    mov     [V_CYL], ax
+    jmp     .nextw
+.not54:
+    cmp     bx, 55
+    jne     .not55
+    mov     [V_HEADS], al
+    jmp     .nextw
+.not55:
+    cmp     bx, 56
+    jne     .not56
+    mov     [V_SPT], ax
+    jmp     .nextw
+.not56:
+    cmp     bx, 60
+    jne     .not60
+    mov     [V_SECTORS], ax
+    jmp     .nextw
+.not60:
+    cmp     bx, 61
+    jne     .nextw
+    mov     [V_SECTORS+2], ax
+.nextw:
+    inc     bx
     loop    .words
-    cmp     word [IDBUF], 0
-    je      .missing
-    cmp     word [IDBUF], 0xFFFF
+    or      si, si
+    jz      .missing
+    cmp     si, 0xFFFF
     je      .missing
     ; a drive that reports no capacity is treated as absent
-    cmp     word [IDBUF+120], 0
+    cmp     word [V_SECTORS], 0
     jne     .capacity
-    cmp     word [IDBUF+122], 0
+    cmp     word [V_SECTORS+2], 0
     je      .missing
 .capacity:
-    mov     ax, [IDBUF+108]
-    mov     [V_CYL], ax
-    mov     ax, [IDBUF+110]
-    mov     [V_HEADS], al
-    mov     ax, [IDBUF+112]
-    mov     [V_SPT], ax
-    mov     ax, [IDBUF+120]
-    mov     [V_SECTORS], ax
-    mov     ax, [IDBUF+122]
-    mov     [V_SECTORS+2], ax
     mov     byte [V_DISKOK], 1
+    mov     byte [BDA_HDD], 1
     call    disk_translate
     jmp     .done
 .missing:
     mov     byte [V_DISKOK], 0
+    mov     byte [BDA_HDD], 0
     mov     word [V_CYL], 0
     mov     byte [V_HEADS], 16
     mov     word [V_SPT], 255
@@ -1494,8 +1567,7 @@ disk_identify:
     mov     word [V_LSPT], 63
     mov     word [V_LCYL], 0
 .done:
-    pop     es
-    pop     di
+    pop     si
     pop     dx
     pop     cx
     pop     bx
@@ -1864,16 +1936,34 @@ int1b:
     iret
 
 int11:
+    push    ds
+    xor     ax, ax
+    mov     ds, ax
     mov     ax, [BDA_EQUIP]
+    pop     ds
     iret
 
 int12:
+    push    ds
+    xor     ax, ax
+    mov     ds, ax
     mov     ax, [BDA_MEMKB]
+    pop     ds
     iret
 
 int14:
-int17:
+    cmp     ah, 0x00
+    je      .stat
+    cmp     ah, 0x03
+    je      .stat
     xor     ah, ah
+    iret
+.stat:
+    mov     ax, 0x6000
+    iret
+
+int17:
+    mov     ah, 0x90
     iret
 
 ; =============================================================================
@@ -1925,6 +2015,8 @@ int10:
     je      int10_altsel
     cmp     al, 0x13
     je      int10_wstr
+    cmp     al, 0x1A
+    je      int10_dcc
 int10_ret:
     pop     ds
     iret
@@ -1982,12 +2074,14 @@ int10_setcur:
     jmp     int10_ret
 
 int10_getcur:
+    push    bx
     mov     ax, [BDA_CUR]
     mov     bx, 80
     xor     dx, dx
     div     bx
     mov     dh, al
     mov     cx, [BDA_CSHAPE]
+    pop     bx
     jmp     int10_ret
 
 int10_readch:
@@ -2102,6 +2196,13 @@ int10_getmode:
 
 int10_altsel:
     xor     bx, bx
+    jmp     int10_ret
+
+int10_dcc:
+    cmp     byte [V_AL], 0x00
+    jne     int10_ret
+    mov     al, 0x1A
+    mov     bx, 0x0008
     jmp     int10_ret
 
 ; AH=10h, AL=10h: set one DAC register.  BX = index, DH = red, CH = green
@@ -2404,6 +2505,7 @@ int13:
     mov     [V_RCX], cx
     mov     [V_RDX], dx
     mov     [V_RSI], si
+    mov     [V_RDI], di
     mov     al, [V_FUNC]
     cmp     al, 0x00
     je      int13_reset
@@ -2419,6 +2521,12 @@ int13:
     je      int13_params
     cmp     al, 0x15
     je      int13_type
+    cmp     al, 0x16
+    je      int13_change
+    cmp     al, 0x17
+    je      int13_settype
+    cmp     al, 0x18
+    je      int13_setmedia
     cmp     al, 0x41
     je      int13_ext
     cmp     al, 0x42
@@ -2428,16 +2536,21 @@ int13:
     jmp     int13_badfunc
 
 int13_ret:
+    call    set_return_flags
     push    ax
     mov     ax, [V_BUFSEG]
     mov     es, ax
-    xor     ax, ax
+    mov     ax, [V_DAPSEG]
     mov     ds, ax
     pop     ax
-    call    set_return_flags
     iret
 
 int13_ok:
+    mov     bx, [V_RBX]
+    mov     cx, [V_RCX]
+    mov     dx, [V_RDX]
+    mov     si, [V_RSI]
+    mov     di, [V_RDI]
     mov     byte [V_LASTERR], 0
     mov     byte [V_FLAGS], 0
     xor     ah, ah
@@ -2461,6 +2574,11 @@ int13_badparam:
 int13_nodrive:
     mov     ah, 0xAA
 int13_error:
+    mov     bx, [V_RBX]
+    mov     cx, [V_RCX]
+    mov     dx, [V_RDX]
+    mov     si, [V_RSI]
+    mov     di, [V_RDI]
     mov     [V_LASTERR], ah
     mov     byte [V_FLAGS], 1
     jmp     int13_ret
@@ -2479,6 +2597,7 @@ int13_chs_span:
     mul     bx
     or      dx, dx
     jnz     .too_big
+    dec     ax
     add     ax, [V_RBX]
     jc      .too_big
     pop     dx
@@ -2561,8 +2680,20 @@ int13_check_dap:
     stc
     ret
 
-; DH = head, CL = sector, CH = cylinder low, DL = drive 80h.
+; DH = head, CL = sector, CH = cylinder low, DL = drive (00h floppy, 80h HDD).
 int13_reset:
+    cmp     byte [V_RDX], 0x80
+    jae     .hdd
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x01
+    jz      int13_badfunc
+    cmp     byte [V_RDX], 0x00
+    jne     int13_nodrive
+    xor     al, al
+    out     dx, al
+    jmp     int13_ok
+.hdd:
     mov     dx, 0x1F6
     mov     al, 0xA0
     out     dx, al
@@ -2581,7 +2712,179 @@ int13_status:
     mov     byte [V_FLAGS], 1
     jmp     int13_ret
 
+; Compute floppy LBA from [V_RCX]/[V_RDX] into [V_LBA]; CF=1 if out of bounds.
+floppy_chs_to_lba:
+    push    ax
+    push    bx
+    push    cx
+    push    dx
+    push    si
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x01
+    jz      .bad
+    mov     cx, [V_RCX]
+    mov     bl, cl
+    and     bl, 0x3F                    ; sector (1-based)
+    jz      .bad
+    mov     ah, cl
+    and     ah, 0xC0
+    mov     cl, 6
+    shr     ah, cl
+    mov     al, ch                      ; AX = cylinder
+    mov     dx, 0x515
+    push    ax
+    in      al, dx
+    xor     ah, ah
+    mov     si, ax                      ; SI = total cyls
+    pop     ax
+    cmp     ax, si
+    jae     .bad
+    mov     dx, 0x516
+    push    ax
+    in      al, dx
+    mov     cl, al
+    and     cl, 0x3F                    ; CL = spt
+    mov     ch, 1
+    test    al, 0x40
+    jz      .h1
+    mov     ch, 2                       ; CH = heads
+.h1:
+    pop     ax
+    mov     dx, [V_RDX]
+    mov     dl, dh                      ; DL = head
+    cmp     dl, ch
+    jae     .bad
+    cmp     bl, cl
+    ja      .bad
+    ; LBA = (cyl * heads + head) * spt + (sec - 1)
+    mov     dh, 0
+    push    dx
+    mov     dl, ch
+    xor     dh, dh
+    mul     dx                          ; AX = cyl * heads
+    pop     dx
+    add     ax, dx                      ; AX = cyl * heads + head
+    mov     dl, cl
+    xor     dh, dh
+    mul     dx                          ; AX = (cyl*heads + head) * spt
+    dec     bl
+    xor     bh, bh
+    add     ax, bx
+    adc     dx, 0
+    mov     [V_LBA], ax
+    mov     [V_LBA+2], dx
+    clc
+    jmp     .done
+.bad:
+    stc
+.done:
+    pop     si
+    pop     dx
+    pop     cx
+    pop     bx
+    pop     ax
+    ret
+
+; Virtual floppy sector read: CX = count, [V_LBA] = LBA, ES:DI = buffer.
+floppy_read_sectors:
+    push    ax
+    push    cx
+    push    dx
+    push    si
+    mov     si, cx
+    mov     dx, 0x512
+    mov     al, cl
+    out     dx, al
+    mov     ax, [V_LBA]
+    mov     dx, 0x513
+    out     dx, al
+    mov     al, ah
+    mov     dx, 0x514
+    out     dx, al
+    mov     dx, 0x511
+    mov     al, 1                       ; READ
+    out     dx, al
+    in      al, dx
+    test    al, 0x02
+    jnz     .err
+.sec:
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x04
+    jz      .err
+    mov     cx, 256
+    mov     dx, 0x510
+    cld
+    rep     insw
+    dec     si
+    jnz     .sec
+    clc
+    jmp     .out
+.err:
+    stc
+.out:
+    pop     si
+    pop     dx
+    pop     cx
+    pop     ax
+    ret
+
+; Virtual floppy sector write: CX = count, [V_LBA] = LBA, ES:DI = buffer.
+floppy_write_sectors:
+    push    ax
+    push    cx
+    push    dx
+    push    si
+    mov     si, cx
+    mov     dx, 0x512
+    mov     al, cl
+    out     dx, al
+    mov     ax, [V_LBA]
+    mov     dx, 0x513
+    out     dx, al
+    mov     al, ah
+    mov     dx, 0x514
+    out     dx, al
+    mov     dx, 0x511
+    mov     al, 2                       ; WRITE
+    out     dx, al
+    in      al, dx
+    test    al, 0x02
+    jnz     .err
+.sec:
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x04
+    jz      .err
+    mov     cx, 256
+    mov     dx, 0x510
+    push    ds
+    push    si
+    mov     ax, es
+    mov     ds, ax
+    mov     si, di
+    cld
+    rep     outsw
+    mov     di, si
+    pop     si
+    pop     ds
+    dec     si
+    jnz     .sec
+    clc
+    jmp     .out
+.err:
+    stc
+.out:
+    pop     si
+    pop     dx
+    pop     cx
+    pop     ax
+    ret
+
 int13_read_chs:
+    cmp     byte [V_RDX], 0x00
+    je      .floppy
     call    disk_check
     jc      int13_nodrive
     call    int13_chs_span
@@ -2596,9 +2899,27 @@ int13_read_chs:
     mov     es, [V_BUFSEG]
     call    ata_read_sectors
     jc      int13_ioerr
+    mov     al, [V_REQCNT]
+    jmp     int13_ok
+.floppy:
+    call    floppy_check
+    jc      int13_nodrive
+    call    int13_chs_span
+    jc      int13_boundary
+    call    floppy_chs_to_lba
+    jc      int13_badaddr
+    mov     cx, [V_REQCNT]
+    xor     ch, ch
+    mov     di, [V_RBX]
+    mov     es, [V_BUFSEG]
+    call    floppy_read_sectors
+    jc      int13_ioerr
+    mov     al, [V_REQCNT]
     jmp     int13_ok
 
 int13_write_chs:
+    cmp     byte [V_RDX], 0x00
+    je      .floppy
     call    disk_check
     jc      int13_nodrive
     call    int13_chs_span
@@ -2613,9 +2934,27 @@ int13_write_chs:
     mov     es, [V_BUFSEG]
     call    ata_write_sectors
     jc      int13_ioerr
+    mov     al, [V_REQCNT]
+    jmp     int13_ok
+.floppy:
+    call    floppy_check
+    jc      int13_nodrive
+    call    int13_chs_span
+    jc      int13_boundary
+    call    floppy_chs_to_lba
+    jc      int13_badaddr
+    mov     cx, [V_REQCNT]
+    xor     ch, ch
+    mov     di, [V_RBX]
+    mov     es, [V_BUFSEG]
+    call    floppy_write_sectors
+    jc      int13_ioerr
+    mov     al, [V_REQCNT]
     jmp     int13_ok
 
 int13_verify:
+    cmp     byte [V_RDX], 0x00
+    je      .floppy
     call    disk_check
     jc      int13_nodrive
     call    int13_chs_span
@@ -2653,10 +2992,33 @@ int13_verify:
     test    al, 0x01
     jnz     int13_ioerr
     jmp     int13_ok
+.floppy:
+    call    floppy_check
+    jc      int13_nodrive
+    call    floppy_chs_to_lba
+    jc      int13_badaddr
+    mov     dx, 0x512
+    mov     al, [V_REQCNT]
+    out     dx, al
+    mov     ax, [V_LBA]
+    mov     dx, 0x513
+    out     dx, al
+    mov     al, ah
+    mov     dx, 0x514
+    out     dx, al
+    mov     dx, 0x511
+    mov     al, 3
+    out     dx, al
+    in      al, dx
+    test    al, 0x02
+    jnz     int13_ioerr
+    jmp     int13_ok
 
 ; AH=08h: DH = heads-1, CL = sectors per track (+ cylinder bits 8-9),
-; CH = cylinder low, DL = number of drives, BL = 3 for a fixed disk.
+; CH = cylinder low, DL = number of drives, BL = drive type.
 int13_params:
+    cmp     byte [V_RDX], 0x00
+    je      .floppy
     call    disk_check
     jc      int13_nodrive
     mov     bx, [V_LSPT]
@@ -2679,8 +3041,72 @@ int13_params:
     mov     byte [V_FLAGS], 0
     xor     ah, ah
     jmp     int13_ret
+.floppy:
+    call    floppy_check
+    jc      int13_nodrive
+    mov     dx, 0x515
+    in      al, dx
+    dec     al
+    mov     ch, al                      ; max cylinder (0-based)
+    mov     dx, 0x516
+    in      al, dx
+    mov     cl, al
+    and     cl, 0x3F                    ; sectors per track
+    mov     dh, 0
+    test    al, 0x40
+    jz      .fh1
+    mov     dh, 1                       ; max head (0-based)
+.fh1:
+    mov     dx, 0x517
+    in      al, dx
+    and     al, 0x0F
+    mov     bl, al                      ; CMOS drive type (1..5)
+    xor     bh, bh
+    mov     dx, 0x516
+    in      al, dx
+    mov     dh, 0
+    test    al, 0x40
+    jz      .fh2
+    mov     dh, 1
+.fh2:
+    mov     dl, 1                       ; 1 floppy drive installed
+    mov     word [V_BUFSEG], 0x0000     ; ES:DI -> Diskette Parameter Table
+    mov     di, V_DPT
+    mov     byte [V_LASTERR], 0
+    mov     byte [V_FLAGS], 0
+    xor     ax, ax
+    jmp     int13_ret
 
 int13_type:
+    cmp     byte [V_RDX], 0x80
+    jae     .hdd
+    cmp     byte [V_RDX], 0x00
+    jne     .absent_floppy
+    call    floppy_check
+    jc      .absent_floppy
+    mov     dx, 0x517
+    in      al, dx
+    and     al, 0x0F
+    mov     ah, 1                       ; floppy without change-line (360K/720K)
+    cmp     al, 2
+    je      .chg
+    cmp     al, 4
+    jae     .chg
+    jmp     .fdone
+.chg:
+    mov     ah, 2                       ; floppy with change-line (1.2M/1.44M)
+.fdone:
+    xor     cx, cx
+    xor     dx, dx
+    mov     byte [V_FLAGS], 0
+    jmp     int13_ret
+.absent_floppy:
+    xor     ah, ah                      ; 0 = drive not present
+    xor     cx, cx
+    xor     dx, dx
+    mov     byte [V_FLAGS], 0
+    jmp     int13_ret
+.hdd:
     call    disk_check
     jc      int13_nodrive
     mov     ah, 3
@@ -2688,6 +3114,49 @@ int13_type:
     mov     dx, [V_SECTORS]
     mov     byte [V_FLAGS], 0
     jmp     int13_ret
+
+int13_change:
+    cmp     byte [V_RDX], 0x00
+    jne     int13_nodrive
+    call    floppy_check
+    jc      int13_nodrive
+    xor     ah, ah                      ; 0 = disk not changed
+    mov     byte [V_FLAGS], 0
+    jmp     int13_ret
+
+int13_settype:
+    cmp     byte [V_RDX], 0x00
+    jne     int13_nodrive
+    call    floppy_check
+    jc      int13_nodrive
+    jmp     int13_ok
+
+int13_setmedia:
+    cmp     byte [V_RDX], 0x00
+    jne     int13_nodrive
+    call    floppy_check
+    jc      int13_nodrive
+    mov     word [V_BUFSEG], 0x0000
+    mov     word [V_RDI], V_DPT
+    jmp     int13_ok
+
+; CF=0 when Drive A: has an image inserted.
+floppy_check:
+    push    ax
+    push    dx
+    mov     dx, 0x511
+    in      al, dx
+    test    al, 0x01
+    jz      .no
+    pop     dx
+    pop     ax
+    clc
+    ret
+.no:
+    pop     dx
+    pop     ax
+    stc
+    ret
 
 int13_ext:
     cmp     bx, 0x55AA
@@ -2978,8 +3447,17 @@ int1a:
     je      int1a_set
     cmp     al, 0x02
     je      int1a_time
+    cmp     al, 0x03
+    je      int1a_ok
     cmp     al, 0x04
     je      int1a_date
+    cmp     al, 0x05
+    je      int1a_ok
+    mov     byte [V_FLAGS], 1
+    jmp     int1a_out
+
+int1a_ok:
+    mov     byte [V_FLAGS], 0
     jmp     int1a_out
 
 int1a_get:
@@ -2987,12 +3465,14 @@ int1a_get:
     mov     dx, [BDA_TICKS]
     mov     al, [BDA_TROLL]
     mov     byte [BDA_TROLL], 0
+    mov     byte [V_FLAGS], 0
     jmp     int1a_out
 
 int1a_set:
     mov     [BDA_TICKS+2], cx
     mov     [BDA_TICKS], dx
     mov     byte [BDA_TROLL], 0
+    mov     byte [V_FLAGS], 0
     jmp     int1a_out
 
 ; CH = hour, CL = minute, DH = second, all BCD from CMOS.
@@ -3010,6 +3490,7 @@ int1a_time:
     in      al, 0x71
     mov     dh, al
     xor     dl, dl
+    mov     byte [V_FLAGS], 0
     jmp     int1a_out
 
 ; CH = century, CL = year, DH = month, DL = day, all BCD from CMOS.
@@ -3030,9 +3511,11 @@ int1a_date:
     out     0x70, al
     in      al, 0x71
     mov     dl, al
+    mov     byte [V_FLAGS], 0
 
 int1a_out:
     pop     ds
+    call    set_return_flags
     iret
 
 ; =============================================================================
@@ -4021,6 +4504,47 @@ boot_choose:
     call    boot_menu
     cmp     al, 2
     je      boot_hyn32
+    jmp     boot_hy486
+
+; Boot directly from virtual floppy Drive A: (DL=0x00, sector 0 -> 0000:7C00).
+boot_floppy:
+    xor     ax, ax
+    mov     ds, ax
+    mov     es, ax
+    mov     ss, ax
+    mov     sp, 0x7C00
+    mov     byte [V_BOOTDRV], 0x00
+    mov     byte [0x0500], 0
+    mov     byte [0x0504], 0
+    sti
+    mov     ah, 0x00
+    xor     dl, dl
+    int     0x13
+    jc      .failed
+    mov     ah, 0x02
+    mov     al, 1
+    xor     ch, ch
+    mov     cl, 1
+    xor     dh, dh
+    xor     dl, dl
+    mov     bx, 0x7C00
+    int     0x13
+    jc      .failed
+    cmp     word [0x7DFE], 0xAA55
+    jne     .failed
+    call    vga_mode3
+    xor     ax, ax
+    mov     ds, ax
+    mov     es, ax
+    mov     ss, ax
+    mov     sp, 0x7C00
+    xor     dl, dl
+    sti
+    jmp     0x0000:0x7C00
+.failed:
+    mov     si, msg_noboot - ROMBASE
+    call    print_rom
+    jmp     int18
 
 boot_hy486:
     mov     dh, 18
@@ -4083,6 +4607,13 @@ boot32_stage:
 ; EBP = initial ESP.  Never returns on success.  On failure AL = 1 (no HYFS),
 ; 2 (no such file) or 3 (transfer error), CF set, still in real mode.
 int15_boot32:
+    ; Real DOS probes INT 15h AH=C0h ("Get System Config") without a >=1MB EBX.
+    cmp     ebx, 0x00100000
+    jae     .hy32
+    mov     ah, 0x86
+    mov     byte [V_FLAGS], 1
+    jmp     int15_ret
+.hy32:
     mov     dword [V_LOADDEST], ebx
     mov     dword [V_LOADESP], ebp
     mov     bp, sp

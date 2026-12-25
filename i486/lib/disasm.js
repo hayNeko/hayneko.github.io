@@ -286,6 +286,17 @@
     ctx.md = md;
     specs = (typeof d.o === 'function') ? d.o(ctx) : d.o;
 
+    if (md) {
+      for (i = 0; i < specs.length; i++) {
+        sp = specs[i];
+        if (sp === 'Sw' && (md.reg > 5 || (ctx.op === 0x8E && md.reg === 1))) return null;
+        if ((sp === 'M' || sp === 'Efar' || sp === 'Mem8' || sp === 'Mem16' ||
+             sp === 'Mem32' || sp === 'Mem64' || sp === 'Mem80' || sp === 'Mem48') && md.mod === 3) return null;
+        if (sp === 'Cd' && (md.mod !== 3 || md.reg === 1 || md.reg > 4)) return null;
+        if (sp === 'Dd' && (md.mod !== 3 || md.reg === 4 || md.reg === 5)) return null;
+      }
+    }
+
     for (i = 0; i < specs.length; i++) {
       sp = specs[i];
       switch (sp) {

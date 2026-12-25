@@ -63,8 +63,9 @@ suite('dos: page', function () {
     tagIs('status', /^<span\b/, 'a span');
   });
 
-  test('the boot target select offers auto, hy486 and hyn32', function () {
+  test('the boot target select defaults to freedos and offers auto, hy486 and hyn32', function () {
     var tag = tagIs('boot-target', /^<select\b/, 'a select');
+    assert(/value="freedos"[^>]*selected/.test(HTML), 'freedos is the default selected option');
     assert(/value="auto"/.test(HTML), 'auto option');
     assert(/value="hy486"/.test(HTML), 'hy486 option');
     assert(/value="hyn32"/.test(HTML), 'hyn32 option');
@@ -76,7 +77,7 @@ suite('dos: page', function () {
     assert(/type="number"/.test(tag), 'numeric speed: ' + tag);
     assert(/min="1"/.test(tag), 'min 1');
     assert(/max="2000000"/.test(tag), 'max 2000000');
-    assert(/step="1000"/.test(tag), 'step 1000');
+    assert(/step="1"/.test(tag), 'step 1 so any integer 1..2000000 is valid');
     assert(/value="1200000"/.test(tag), 'defaults to a 486DX-33 cycle rate: ' + tag);
     assert(/cycles per second/.test(tag), 'the accessible name names cycles: ' + tag);
     tagIs('ips', /^<span\b/, 'a span');
@@ -448,11 +449,12 @@ suite('dos: pacing', function () {
     return total;
   }
 
-  var HLT = 'bits 16\norg 0x100\n  cli\nhang:\n  hlt\n  jmp hang';
+  var HLT = 'bits 16\norg 0x100\n  sti\nhang:\n  hlt\n  jmp hang';
+  var DEAD_HLT = 'bits 16\norg 0x100\n  cli\nhang:\n  hlt\n  jmp hang';
   var SPIN = 'bits 16\norg 0x100\n  cli\nspin:\n  jmp spin';
   var idleCycles = 0;
 
-  test('a HLT-only guest spends its whole cycle budget', function () {
+  test('an interruptible STI+HLT guest spends its whole cycle budget', function () {
     var machine = machineWith(HLT);
     var beforeMachine = machine.cycleCount, beforeCpu = machine.cpu.cycles;
     var ran = frames(machine, 60, 20000);
@@ -465,6 +467,19 @@ suite('dos: pacing', function () {
     assert(Math.abs(ran.cycles - idleCycles) <= idleCycles * 0.02,
       'the budget is spent in machine cycles: ' + ran.cycles + ' vs ' + idleCycles);
     console.log('       idle guest: steps ' + ran.steps + ' / cycleCount ' + idleCycles + ' / cpu.cycles ' + cpuDelta);
+  });
+
+  test('a terminal CLI+HLT guest stops cleanly with zero runaway cycles', function () {
+    var machine = machineWith(DEAD_HLT);
+    var r1 = dos.stepCycles(machine, 20000, 400000);
+    eq(machine.isDeadHalted(), true, 'CLI+HLT reaches deadHalted state');
+    eq(r1.halted, true, 'stepCycles reports halted on terminal CLI+HLT');
+    var beforeMachine = machine.cycleCount, beforeCpu = machine.cpu.cycles;
+    var r2 = dos.stepCycles(machine, 20000, 400000);
+    eq(r2.halted, true, 'subsequent stepCycles stays halted');
+    eq(r2.steps, 0, 'subsequent stepCycles takes 0 steps');
+    eq(machine.cycleCount - beforeMachine, 0, 'cycleCount stays frozen after CLI+HLT');
+    eq(machine.cpu.cycles - beforeCpu, 0, 'cpu.cycles stays frozen after CLI+HLT');
   });
 
   test('a busy guest spends the same cycle budget', function () {
@@ -809,6 +824,16 @@ suite('dos: page wiring', function () {
       assert(Math.abs(at60 - at120) <= 60000,
         'both frame rates pace the guest alike: ' + at60 + ' vs ' + at120);
       console.log('       dt pacing: 60 Hz ' + at60 + ' cycles, 120 Hz ' + at120 + ' cycles per guest second');
+
+      /* Verify proportional CPS scaling across low, mid, and high speeds */
+      var atLow = (app.setSpeed(10), measure(16.6667, 60));
+      var atMid = (app.setSpeed(50000), measure(16.6667, 60));
+      var atMax = (app.setSpeed(2000000), measure(16.6667, 60));
+      assert(atLow <= 300, '10 cps does not runaway at 60+ steps/frame, got ' + atLow);
+      assert(Math.abs(atMid - 50000) <= 5000, '50k cps paces accurately, got ' + atMid);
+      assert(Math.abs(atMax - 2000000) <= 100000, '2M cps is not prematurely capped, got ' + atMax);
+      assert(atLow < atMid && atMid < at60 && at60 < atMax,
+        'CPS scales strictly monotonically: ' + atLow + ' < ' + atMid + ' < ' + at60 + ' < ' + atMax);
     } finally {
       Object.defineProperty(globalThis, 'performance', real);
     }

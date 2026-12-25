@@ -29,8 +29,12 @@
   }
 
   function escapeText(text) {
-    return text.replace(/[&<>]/g, function (ch) {
-      return ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;';
+    return text.replace(/[&<>"']/g, function (ch) {
+      if (ch === '&') return '&amp;';
+      if (ch === '<') return '&lt;';
+      if (ch === '>') return '&gt;';
+      if (ch === '"') return '&quot;';
+      return '&#39;';
     });
   }
 
@@ -264,11 +268,13 @@
     }
 
     if (endOld !== start || endNew !== start) {
-      var frag = fragmentsFromHtml(highlightHtml(next.slice(start, endNew).join('\n')));
       var ref = this.pre.children[endOld] || null;
       for (var i = start; i < endOld; i++) this.pre.removeChild(this.pre.children[start]);
-      if (ref && ref.parentNode === this.pre) this.pre.insertBefore(frag, ref);
-      else this.pre.appendChild(frag);
+      if (endNew > start) {
+        var frag = fragmentsFromHtml(highlightHtml(next.slice(start, endNew).join('\n')));
+        if (ref && ref.parentNode === this.pre) this.pre.insertBefore(frag, ref);
+        else this.pre.appendChild(frag);
+      }
     }
 
     var countChanged = next.length !== prev.length;
@@ -410,7 +416,8 @@
     }
     if (event.key === 'Tab' && !mod && !event.altKey) {
       event.preventDefault();
-      this._tab();
+      if (event.shiftKey) this._unindent();
+      else this._tab();
       return;
     }
     if (event.key === 'Enter' && !mod && !event.altKey && !event.shiftKey) {
@@ -442,6 +449,32 @@
     this._replaceRange(lineStart, end, parts.join('\n'));
     ta.selectionStart = start + firstAdded;
     ta.selectionEnd = end + added;
+  };
+
+  Editor.prototype._unindent = function () {
+    var ta = this.textarea;
+    var start = ta.selectionStart;
+    var end = ta.selectionEnd;
+    var value = ta.value;
+    var lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    var block = value.slice(lineStart, end);
+    var parts = block.split('\n');
+    var removed = 0;
+    var firstRemoved = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var drop = 0;
+      if (parts[i].slice(0, INDENT.length) === INDENT) drop = INDENT.length;
+      else if (parts[i].charAt(0) === '\t' || parts[i].charAt(0) === ' ') drop = 1;
+      if (drop > 0) {
+        parts[i] = parts[i].slice(drop);
+        removed += drop;
+        if (i === 0) firstRemoved = drop;
+      }
+    }
+    if (!removed) return;
+    this._replaceRange(lineStart, end, parts.join('\n'));
+    ta.selectionStart = Math.max(lineStart, start - firstRemoved);
+    ta.selectionEnd = Math.max(ta.selectionStart, end - removed);
   };
 
   Editor.prototype._newline = function () {
@@ -517,6 +550,14 @@
 
   Editor.prototype.focus = function () {
     this.textarea.focus();
+    return this;
+  };
+
+  Editor.prototype.refresh = function () {
+    this._measure();
+    this._syncScroll();
+    this._syncCursorVisual();
+    this._placeOverlay(this.activeEl, this._activeLine);
     return this;
   };
 

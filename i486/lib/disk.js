@@ -121,7 +121,7 @@
 
   function checkMagic(image) {
     var i;
-    if (image.length < (DIR_SECTOR + 1) * SECTOR_SIZE || image.length % SECTOR_SIZE !== 0) {
+    if (image.length < (DIR_SECTOR + DIR_SECTORS) * SECTOR_SIZE || image.length % SECTOR_SIZE !== 0) {
       fail('image is not a whole number of sectors');
     }
     for (i = 0; i < 4; i++) {
@@ -286,8 +286,10 @@
   function readFile(image, name) {
     var e = findEntry(image, name);
     if (!e) return null;
+    if (e.size === 0) return new Uint8Array(0);
+    if (e.firstCluster < FIRST_CLUSTER) return null;
     var start = e.firstCluster * CLUSTER_SIZE;
-    if (start + e.size > image.length) return null;
+    if (start < 0 || start + e.size > image.length) return null;
     return imageBytes(image).slice(start, start + e.size);
   }
 

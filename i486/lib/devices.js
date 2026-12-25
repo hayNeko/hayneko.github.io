@@ -560,7 +560,7 @@
         var periods = Math.floor(t / div);
         t -= periods * div;
         c.fireCount += periods;
-        this.fire(periods);
+        if (index === 0) this.fire(periods);
         continue;
       }
       var before = c.remaining;
@@ -712,7 +712,12 @@
       this.updateIrq();
       return;
     }
-    if (this.cmdParam === 0xD1) { this.outputPort = v & 0xFF; this.cmdParam = -1; return; }
+    if (this.cmdParam === 0xD1) {
+      this.outputPort = v & 0xFF;
+      this.bus.setA20((v & 0x02) !== 0);
+      this.cmdParam = -1;
+      return;
+    }
     if (this.cmdParam === 0xD2 || this.cmdParam === 0xD3) {
       this.queue(v & 0xFF);
       this.cmdParam = -1;
@@ -1378,53 +1383,213 @@
     return true;
   };
 
+  /* Authoritative 256-entry IBM Code Page 437 -> Unicode table (0x00..0xFF). */
+  var CP437 = (function () {
+    var low = [
+      ' ', '\u263A', '\u263B', '\u2665', '\u2666', '\u2663', '\u2660', '\u2022',
+      '\u25D8', '\u25CB', '\u25D9', '\u2642', '\u2640', '\u266A', '\u266B', '\u263C',
+      '\u25BA', '\u25C4', '\u2195', '\u203C', '\u00B6', '\u00A7', '\u25AC', '\u21A8',
+      '\u2191', '\u2193', '\u2192', '\u2190', '\u221F', '\u2194', '\u25B2', '\u25BC'
+    ];
+    var high = [
+      '\u00C7', '\u00FC', '\u00E9', '\u00E2', '\u00E4', '\u00E0', '\u00E5', '\u00E7',
+      '\u00EA', '\u00EB', '\u00E8', '\u00EF', '\u00EE', '\u00EC', '\u00C4', '\u00C5',
+      '\u00C9', '\u00E6', '\u00C6', '\u00F4', '\u00F6', '\u00F2', '\u00FB', '\u00F9',
+      '\u00FF', '\u00D6', '\u00DC', '\u00A2', '\u00A3', '\u00A5', '\u20A7', '\u0192',
+      '\u00E1', '\u00ED', '\u00F3', '\u00FA', '\u00F1', '\u00D1', '\u00AA', '\u00BA',
+      '\u00BF', '\u2310', '\u00AC', '\u00BD', '\u00BC', '\u00A1', '\u00AB', '\u00BB',
+      '\u2591', '\u2592', '\u2593', '\u2502', '\u2524', '\u2561', '\u2562', '\u2556',
+      '\u2555', '\u2563', '\u2551', '\u2557', '\u255D', '\u255C', '\u255B', '\u2510',
+      '\u2514', '\u2534', '\u252C', '\u251C', '\u2500', '\u253C', '\u255E', '\u255F',
+      '\u255A', '\u2554', '\u2569', '\u2566', '\u2560', '\u2550', '\u256C', '\u2567',
+      '\u2568', '\u2564', '\u2565', '\u2559', '\u2558', '\u2552', '\u2553', '\u256B',
+      '\u256A', '\u2518', '\u250C', '\u2588', '\u2584', '\u258C', '\u2590', '\u2580',
+      '\u03B1', '\u00DF', '\u0393', '\u03C0', '\u03A3', '\u03C3', '\u00B5', '\u03C4',
+      '\u03A6', '\u0398', '\u03A9', '\u03B4', '\u221E', '\u03C6', '\u03B5', '\u2229',
+      '\u2261', '\u00B1', '\u2265', '\u2264', '\u2320', '\u2321', '\u00F7', '\u2248',
+      '\u00B0', '\u2219', '\u00B7', '\u221A', '\u207F', '\u00B2', '\u25A0', '\u00A0'
+    ];
+    var t = new Array(256);
+    var i;
+    for (i = 0; i < 32; i++) t[i] = low[i];
+    for (i = 32; i < 127; i++) t[i] = String.fromCharCode(i);
+    t[127] = '\u2302';
+    for (i = 0; i < 128; i++) t[128 + i] = high[i];
+    return Object.freeze(t);
+  })();
+
+  /* Box-drawing arm table for CP437 0xB3..0xDA: [up, right, down, left],
+     where 0 = none, 1 = single line, 2 = double line. */
+  var BOX_ARMS = [
+    [1,0,1,0], [1,0,1,1], [1,0,1,2], [2,0,2,1], [0,0,2,1], [0,0,1,2], [2,0,2,2], [2,0,2,0],
+    [0,0,2,2], [2,0,0,2], [2,0,0,1], [1,0,0,2], [0,0,1,1], [1,1,0,0], [1,1,0,1], [0,1,1,1],
+    [1,1,1,0], [0,1,0,1], [1,1,1,1], [1,2,1,0], [2,1,2,0], [2,2,0,0], [0,2,2,0], [2,2,0,2],
+    [0,2,2,2], [2,2,2,0], [0,2,0,2], [2,2,2,2], [1,2,0,2], [2,1,0,1], [0,2,1,2], [0,1,2,1],
+    [2,1,0,0], [1,2,0,0], [0,2,1,0], [0,1,2,0], [2,1,2,1], [1,2,1,2], [1,0,0,1], [0,1,1,0]
+  ];
+
+  /* Pixel-exact geometry renderer for CP437 shades (0xB0..0xB2), box-drawing
+     (0xB3..0xDA), and block elements (0xDB..0xDF, 0xFE) so borders join
+     seamlessly across 8x16 cells without font overhang or seams. */
+  function drawCP437Graphic(ctx, code, px, py, cw, ch) {
+    if (code >= 0xB0 && code <= 0xB2) {
+      /* Light (25%), medium (50%), dark (75%) shade dither */
+      var cols = 4, rows = 8;
+      var dw = cw / cols, dh = ch / rows;
+      for (var ry = 0; ry < rows; ry++) {
+        for (var rx = 0; rx < cols; rx++) {
+          var on = false;
+          if (code === 0xB0) on = ((ry & 1) === 0) && (((rx + (ry >> 1)) & 1) === 0);
+          else if (code === 0xB1) on = ((rx + ry) & 1) === 0;
+          else on = !(((ry & 1) === 0) && (((rx + (ry >> 1)) & 1) === 0));
+          if (on) ctx.fillRect(px + rx * dw, py + ry * dh, Math.ceil(dw), Math.ceil(dh));
+        }
+      }
+      return true;
+    }
+    if (code === 0xDB) { ctx.fillRect(px, py, cw, ch); return true; }
+    if (code === 0xDC) { var h2 = Math.floor(ch * 0.5); ctx.fillRect(px, py + h2, cw, ch - h2); return true; }
+    if (code === 0xDD) { var w2 = Math.floor(cw * 0.5); ctx.fillRect(px, py, w2, ch); return true; }
+    if (code === 0xDE) { var w3 = Math.floor(cw * 0.5); ctx.fillRect(px + w3, py, cw - w3, ch); return true; }
+    if (code === 0xDF) { ctx.fillRect(px, py, cw, Math.floor(ch * 0.5)); return true; }
+    if (code === 0xFE) {
+      var mx = Math.floor(cw * 0.2), my = Math.floor(ch * 0.28);
+      ctx.fillRect(px + mx, py + my, Math.max(1, cw - mx * 2), Math.max(1, ch - my * 2));
+      return true;
+    }
+    if (code < 0xB3 || code > 0xDA) return false;
+
+    var arms = BOX_ARMS[code - 0xB3];
+    var up = arms[0], right = arms[1], down = arms[2], left = arms[3];
+    var sw = Math.max(1, Math.round(cw / 8));
+    var sh = Math.max(1, Math.round(ch / 16));
+    var vx = Math.round(px + (cw - sw) * 0.5);
+    var hy = Math.round(py + (ch - sh) * 0.5);
+    var vx1 = Math.round(px + cw * 0.28);
+    var vx2 = Math.round(px + cw * 0.72 - sw);
+    var hy1 = Math.round(py + ch * 0.36);
+    var hy2 = Math.round(py + ch * 0.64 - sh);
+    if (vx2 <= vx1) vx2 = vx1 + sw;
+    if (hy2 <= hy1) hy2 = hy1 + sh;
+
+    var xMin = (up === 2 || down === 2) ? vx1 : vx;
+    var xMax = (up === 2 || down === 2) ? vx2 : vx;
+    var yMin = (left === 2 || right === 2) ? hy1 : hy;
+    var yMax = (left === 2 || right === 2) ? hy2 : hy;
+    var xEnd = px + cw, yEnd = py + ch;
+    var y1, y2, x1, x2;
+
+    if (up === 1) {
+      y2 = down ? (hy + sh) : (left && right ? (yMin + sh) : (yMax + sh));
+      ctx.fillRect(vx, py, sw, y2 - py);
+    } else if (up === 2) {
+      y2 = left ? (yMin + sh) : (down ? yEnd : (yMax + sh));
+      ctx.fillRect(vx1, py, sw, y2 - py);
+      y2 = right ? (yMin + sh) : (down ? yEnd : (yMax + sh));
+      ctx.fillRect(vx2, py, sw, y2 - py);
+    }
+    if (down === 1) {
+      y1 = up ? hy : (left && right ? yMax : yMin);
+      ctx.fillRect(vx, y1, sw, yEnd - y1);
+    } else if (down === 2) {
+      y1 = left ? yMax : (up ? py : yMin);
+      ctx.fillRect(vx1, y1, sw, yEnd - y1);
+      y1 = right ? yMax : (up ? py : yMin);
+      ctx.fillRect(vx2, y1, sw, yEnd - y1);
+    }
+    if (left === 1) {
+      x2 = right ? (vx + sw) : (up && down ? (xMin + sw) : (xMax + sw));
+      ctx.fillRect(px, hy, x2 - px, sh);
+    } else if (left === 2) {
+      x2 = up ? (xMin + sw) : (right ? xEnd : (xMax + sw));
+      ctx.fillRect(px, hy1, x2 - px, sh);
+      x2 = down ? (xMin + sw) : (right ? xEnd : (xMax + sw));
+      ctx.fillRect(px, hy2, x2 - px, sh);
+    }
+    if (right === 1) {
+      x1 = left ? vx : (up && down ? xMax : xMin);
+      ctx.fillRect(x1, hy, xEnd - x1, sh);
+    } else if (right === 2) {
+      x1 = up ? xMax : (left ? px : xMin);
+      ctx.fillRect(x1, hy1, xEnd - x1, sh);
+      x1 = down ? xMax : (left ? px : xMin);
+      ctx.fillRect(x1, hy2, xEnd - x1, sh);
+    }
+    return true;
+  }
+
+  VGA.CP437 = CP437;
+  VGA.cp437Char = function (code) { return CP437[code & 0xFF]; };
+
   VGA.prototype.renderText = function (ctx, w, h) {
     var cw = w / 80;
     var ch = h / 25;
-    if (typeof ctx.fillRect === 'function') {
+    var canRect = typeof ctx.fillRect === 'function';
+    var canText = typeof ctx.fillText === 'function';
+    if (canRect) {
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, w, h);
     }
+    var fontSize = Math.max(6, Math.floor(Math.min(ch * 0.84, cw / 0.60)));
+    var tyOff = Math.floor((ch - fontSize) * 0.5);
+    var txOff = Math.max(0, (cw - fontSize * 0.60) * 0.5);
     ctx.textBaseline = 'top';
-    ctx.font = Math.max(6, Math.round(ch * 0.92)) + 'px monospace';
+    ctx.font = fontSize + 'px "Consolas", "DejaVu Sans Mono", "Courier New", monospace';
     var start = this.startAddress;
     for (var y = 0; y < 25; y++) {
       for (var x = 0; x < 80; x++) {
         var cell = this.text[(start + y * 80 + x) % 2000];
         var code = cell & 0xFF;
         var attr = (cell >>> 8) & 0xFF;
+        /* Use full 4-bit background index (0..15, bright bg when bit 7 is set)
+           and never hide characters when bit 7 is set. */
         var bg = (attr >>> 4) & 0x0F;
         var fg = attr & 0x0F;
         var px = x * cw;
         var py = y * ch;
-        if (bg !== 0 && typeof ctx.fillRect === 'function') {
+        if (bg !== 0 && canRect) {
           var bc = this.getPalette(bg);
           ctx.fillStyle = cssColor(bc.r, bc.g, bc.b);
           ctx.fillRect(px, py, cw, ch);
         }
-        if (code > 0x20 && typeof ctx.fillText === 'function' && (attr & 0x80) === 0) {
+        if (code !== 0x00 && code !== 0x20 && code !== 0xFF) {
           var fc = this.getPalette(fg);
           ctx.fillStyle = cssColor(fc.r, fc.g, fc.b);
-          ctx.fillText(String.fromCharCode(code), px, py);
+          if (canRect && drawCP437Graphic(ctx, code, px, py, cw, ch)) {
+            continue;
+          }
+          if (canText) {
+            ctx.fillText(CP437[code], px + txOff, py + tyOff, cw);
+          }
         }
       }
     }
-    if (this.cursorEnabled && typeof ctx.fillRect === 'function') {
+    if (this.cursorEnabled && canRect) {
       var cur = this.cursor;
       var cc = this.getPalette(0x0F);
       ctx.fillStyle = cssColor(cc.r, cc.g, cc.b);
-      ctx.fillRect(cur.x * cw, (cur.y + 0.7) * ch, cw, ch * 0.3);
+      ctx.fillRect(cur.x * cw, (cur.y + 0.78) * ch, cw, Math.max(2, ch * 0.22));
     }
   };
 
   VGA.prototype.buildFrame = function (w, h) {
-    if (this._frameW === w && this._frameH === h && this._frameData !== null) return this._frameData;
-    var data = new Uint8ClampedArray(w * h * 4);
-    var sx = new Uint16Array(w);
-    var sy = new Uint16Array(h);
-    var i;
-    for (i = 0; i < w; i++) sx[i] = Math.min(319, ((i * 320 / w) | 0));
-    for (i = 0; i < h; i++) sy[i] = Math.min(199, ((i * 200 / h) | 0));
+    var data, sx, sy, i;
+    if (this._frameW === w && this._frameH === h && this._frameData !== null) {
+      data = this._frameData;
+      sx = this._frameSx;
+      sy = this._frameSy;
+    } else {
+      data = new Uint8ClampedArray(w * h * 4);
+      sx = new Uint16Array(w);
+      sy = new Uint16Array(h);
+      for (i = 0; i < w; i++) sx[i] = Math.min(319, ((i * 320 / w) | 0));
+      for (i = 0; i < h; i++) sy[i] = Math.min(199, ((i * 200 / h) | 0));
+      this._frameW = w;
+      this._frameH = h;
+      this._frameData = data;
+      this._frameSx = sx;
+      this._frameSy = sy;
+    }
     for (var y = 0; y < h; y++) {
       var srcRow = sy[y] * 320;
       var dstRow = y * w * 4;
@@ -1437,9 +1602,6 @@
         data[o + 3] = 255;
       }
     }
-    this._frameW = w;
-    this._frameH = h;
-    this._frameData = data;
     return data;
   };
 
@@ -1819,12 +1981,20 @@
   ATA.prototype.readData = function (width) {
     if (this.pendingCommand !== 0) this.complete();
     if (!this.drq || this.writeMode) return width === 1 ? 0x00 : 0x0000;
-    var v = this.buf[this.bufPos] & 0xFFFF;
+    var lo = this.buf[this.bufPos] & 0xFFFF;
     this.bufPos++;
+    if (width === 4) {
+      var hi = 0;
+      if (this.bufPos < 256) {
+        hi = this.buf[this.bufPos] & 0xFFFF;
+        this.bufPos++;
+      }
+      if (this.bufPos >= 256) this.sectorDone();
+      return ((hi << 16) | lo) >>> 0;
+    }
     if (this.bufPos >= 256) this.sectorDone();
-    if (width === 2) return v;
-    if (width === 4) return (v | (this.buf[this.bufPos % 256] << 16)) >>> 0;
-    return v & 0xFF;
+    if (width === 2) return lo;
+    return lo & 0xFF;
   };
 
   ATA.prototype.writeData = function (width, v) {
@@ -1832,6 +2002,10 @@
     if (!this.drq || !this.writeMode) return;
     this.buf[this.bufPos] = v & 0xFFFF;
     this.bufPos++;
+    if (width === 4 && this.bufPos < 256) {
+      this.buf[this.bufPos] = (v >>> 16) & 0xFFFF;
+      this.bufPos++;
+    }
     if (this.bufPos >= 256) this.sectorDone();
   };
 
@@ -2183,7 +2357,35 @@
     return this.channels[index & 3];
   };
 
-  /* ========================= 8272A floppy stub ========================== */
+  /* ========================= 8272A floppy + virtual drive A: ============ */
+
+  function detectFloppyGeometry(u8) {
+    var sectors = Math.floor(u8.length / 512);
+    var cyl = 80, heads = 2, spt = 18, mediaType = 4;
+    if (u8.length === 368640) { cyl = 40; heads = 2; spt = 9; mediaType = 1; }
+    else if (u8.length === 737280) { cyl = 80; heads = 2; spt = 9; mediaType = 3; }
+    else if (u8.length === 1228800) { cyl = 80; heads = 2; spt = 15; mediaType = 2; }
+    else if (u8.length === 1474560) { cyl = 80; heads = 2; spt = 18; mediaType = 4; }
+    else if (u8.length === 2949120) { cyl = 80; heads = 2; spt = 36; mediaType = 5; }
+    else if (u8.length >= 512) {
+      var bps = u8[11] | (u8[12] << 8);
+      var bpbSpt = u8[24] | (u8[25] << 8);
+      var bpbHeads = u8[26] | (u8[27] << 8);
+      var bpbTot = u8[19] | (u8[20] << 8);
+      if (bps === 512 && bpbSpt >= 1 && bpbSpt <= 63 && bpbHeads >= 1 && bpbHeads <= 2 &&
+          (bpbTot === 0 || bpbTot === sectors)) {
+        spt = bpbSpt;
+        heads = bpbHeads;
+        cyl = Math.max(1, Math.min(255, Math.floor(sectors / (heads * spt))));
+        mediaType = cyl <= 40 ? 1 : (spt <= 9 ? 3 : (spt <= 15 ? 2 : 4));
+      } else {
+        spt = 18;
+        heads = 2;
+        cyl = Math.max(1, Math.min(255, Math.ceil(sectors / 36)));
+      }
+    }
+    return { cyl: cyl, heads: heads, spt: spt, sectors: sectors, mediaType: mediaType };
+  }
 
   function Floppy(bus) {
     this.bus = bus;
@@ -2200,6 +2402,22 @@
     this.commands = 0;
     this.irqUp = null;
     this.irqLevel = false;
+    /* Virtual Drive A: backing image & BIOS paravirt PIO ports (0x510..0x517) */
+    this.image = new Uint8Array(0);
+    this.sectors = 0;
+    this.inserted = false;
+    this.dirty = false;
+    this.changed = false;
+    this.bootRequested = false;
+    this.geometry = { cyl: 0, heads: 0, spt: 0, sectors: 0, mediaType: 0 };
+    this.vbuf = new Uint16Array(256);
+    this.vpos = 0;
+    this.vdrq = false;
+    this.verr = false;
+    this.vwrite = false;
+    this.vcount = 0;
+    this.vlba = 0;
+    this.vpending = 0;
     var self = this;
     var handler = function (reg) {
       return {
@@ -2212,7 +2430,150 @@
     for (var r = 0; r < 8; r++) {
       if (r !== 6) regPort(bus, 0x3F0 + r, handler(r));
     }
+    var vhandler = function (reg) {
+      return {
+        read: function (port, width) { return self.readVPort(reg, width); },
+        write: function (port, width, v) { self.writeVPort(reg, width, v); }
+      };
+    };
+    for (var vr = 0; vr < 8; vr++) regPort(bus, 0x510 + vr, vhandler(vr));
   }
+
+  Floppy.prototype.setImage = function (bytes) {
+    var u8 = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+    this.image = u8;
+    this.geometry = detectFloppyGeometry(u8);
+    this.sectors = this.geometry.sectors;
+    this.inserted = this.sectors > 0;
+    this.dirty = false;
+    this.changed = false;
+    this.vpos = 0;
+    this.vdrq = false;
+    this.verr = false;
+    this.vpending = 0;
+    return this;
+  };
+
+  Floppy.prototype.eject = function () {
+    this.image = new Uint8Array(0);
+    this.sectors = 0;
+    this.inserted = false;
+    this.dirty = false;
+    this.changed = true;
+    this.bootRequested = false;
+    this.geometry = { cyl: 0, heads: 0, spt: 0, sectors: 0, mediaType: 0 };
+    this.vpos = 0;
+    this.vdrq = false;
+    this.verr = false;
+    this.vpending = 0;
+    return this;
+  };
+
+  Floppy.prototype._vLoadSector = function (lba) {
+    var off = lba * 512;
+    for (var i = 0; i < 256; i++) {
+      this.vbuf[i] = this.image[off + i * 2] | (this.image[off + i * 2 + 1] << 8);
+    }
+    this.vpos = 0;
+  };
+
+  Floppy.prototype._vCommitSector = function () {
+    var off = this.vlba * 512;
+    if (off >= 0 && off + 512 <= this.image.length) {
+      for (var i = 0; i < 256; i++) {
+        this.image[off + i * 2] = this.vbuf[i] & 0xFF;
+        this.image[off + i * 2 + 1] = (this.vbuf[i] >>> 8) & 0xFF;
+      }
+      this.dirty = true;
+    }
+    this.vlba++;
+  };
+
+  Floppy.prototype._vSectorDone = function () {
+    this.vpos = 0;
+    if (this.vwrite) {
+      this._vCommitSector();
+      if (this.vpending > 0) { this.vpending--; this.vdrq = true; return; }
+    } else if (this.vpending > 0) {
+      this.vpending--;
+      this._vLoadSector(this.vlba);
+      this.vlba++;
+      this.vdrq = true;
+      return;
+    }
+    this.vdrq = false;
+  };
+
+  Floppy.prototype.readVPort = function (reg, width) {
+    switch (reg) {
+      case 0: {
+        if (!this.vdrq || this.vwrite) return 0;
+        var lo = this.vbuf[this.vpos++] & 0xFFFF;
+        if (width === 4) {
+          var hi = this.vpos < 256 ? (this.vbuf[this.vpos++] & 0xFFFF) : 0;
+          if (this.vpos >= 256) this._vSectorDone();
+          return ((hi << 16) | lo) >>> 0;
+        }
+        if (this.vpos >= 256) this._vSectorDone();
+        return width === 2 ? lo : (lo & 0xFF);
+      }
+      case 1:
+        return (this.inserted ? 1 : 0) | (this.verr ? 2 : 0) | (this.vdrq ? 4 : 0) | (this.changed ? 8 : 0);
+      case 2: return this.vcount & 0xFF;
+      case 3: return this.vlba & 0xFF;
+      case 4: return (this.vlba >>> 8) & 0xFF;
+      case 5: return this.geometry.cyl & 0xFF;
+      case 6: return (this.geometry.spt & 0x3F) | ((this.geometry.heads > 1 ? 1 : 0) << 6);
+      case 7: return (this.geometry.mediaType & 0x0F) | (this.bootRequested ? 0x80 : 0);
+      default: return 0xFF;
+    }
+  };
+
+  Floppy.prototype.writeVPort = function (reg, width, v) {
+    if (reg === 0) {
+      if (!this.vdrq || !this.vwrite) return;
+      this.vbuf[this.vpos++] = v & 0xFFFF;
+      if (width === 4 && this.vpos < 256) this.vbuf[this.vpos++] = (v >>> 16) & 0xFFFF;
+      if (this.vpos >= 256) this._vSectorDone();
+      return;
+    }
+    v &= 0xFF;
+    switch (reg) {
+      case 1: {
+        var cnt = this.vcount === 0 ? 256 : this.vcount;
+        if (v === 0) {
+          this.verr = false; this.vdrq = false; this.vpos = 0; this.vpending = 0; this.changed = false;
+          return;
+        }
+        if (!this.inserted || this.vlba < 0 || this.vlba + cnt > this.sectors) {
+          this.verr = true; this.vdrq = false;
+          return;
+        }
+        this.verr = false;
+        if (v === 1) {
+          this.vwrite = false;
+          this.vpending = cnt - 1;
+          this._vLoadSector(this.vlba);
+          this.vlba++;
+          this.vdrq = true;
+        } else if (v === 2) {
+          this.vwrite = true;
+          this.vpending = cnt - 1;
+          this.vpos = 0;
+          this.vdrq = true;
+        } else if (v === 3) {
+          this.vdrq = false;
+        } else {
+          this.verr = true; this.vdrq = false;
+        }
+        return;
+      }
+      case 2: this.vcount = v; return;
+      case 3: this.vlba = (this.vlba & 0xFF00) | v; return;
+      case 4: this.vlba = (this.vlba & 0x00FF) | (v << 8); return;
+      default: return;
+    }
+  };
 
   Floppy.prototype.reset = function () {
     this.msr = 0x80;
@@ -2225,6 +2586,13 @@
     this.fifo.length = 0;
     this.lastFifo = 0x00;
     this.commands = 0;
+    this.vpos = 0;
+    this.vdrq = false;
+    this.verr = false;
+    this.vwrite = false;
+    this.vcount = 0;
+    this.vlba = 0;
+    this.vpending = 0;
     if (this.irqLevel) {
       this.irqLevel = false;
     }
@@ -2402,6 +2770,7 @@
       SCANCODE_ASCII_SHIFT: SCANCODE_ASCII_SHIFT,
       scancodeToAscii: scancodeToAscii,
       CGA_PALETTE: CGA_PALETTE,
+      CP437: CP437,
       IRQ_PIT: IRQ_PIT,
       IRQ_KEYBOARD: IRQ_KEYBOARD,
       IRQ_CASCADE: IRQ_CASCADE,

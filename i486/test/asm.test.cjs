@@ -730,6 +730,19 @@ harness.suite('assembler errors', function () {
     harness.eq(r.errors[0].line, 1);
     harness.eq(r.errors[1].line, 2);
   });
+  harness.test('deeply nested expressions and negative/huge counts fail cleanly', function () {
+    var deep = 'db ' + '('.repeat(200) + '1' + ')'.repeat(200);
+    var r1 = asm(deep, { bits: 32 });
+    harness.eq(r1.ok, false, 'deep parens rejected');
+    var r2 = asm('times -1 db 0', { bits: 32 });
+    harness.eq(r2.ok, false, 'negative times rejected');
+    var r3 = asm('resb -4', { bits: 32 });
+    harness.eq(r3.ok, false, 'negative resb rejected');
+    var r4 = asm('times 2000000 mov eax, 0x12345678', { bits: 32 });
+    harness.eq(r4.ok, false, 'oversized times instruction rejected');
+    var r5 = asm('resb 3000000\nresb 3000000', { bits: 32 });
+    harness.eq(r5.ok, false, 'combined output exceeding MAX_OUTPUT rejected');
+  });
 });
 
 harness.suite('assembler listing and symbols', function () {

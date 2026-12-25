@@ -1,37 +1,54 @@
 # i486 IDE — UI contract (DOM + module APIs)
 
 This document is binding for the page shell (SH) and the wiring module (WR). It extends
-CONTRACT.md section 13. The page is a standalone dark terminal-styled document at
-i486/index.html, loaded as a plain file over http; it must not link styles/*.css or
-scripts/*.js from the main site.
+CONTRACT.md section 13. The page is a standalone Editorial Magazine Nocturne Dark document at
+`i486/index.html` (sharing `i486/editorial-theme.css` with `i486/dos.html`), loaded as a plain
+file over http or `file://`; it must not link `../styles/*.css` or `../scripts/*.js` from the
+main site.
 
-## 1. Page structure (top to bottom), mirroring views/labs-vm.html
+## 1. Page structure (top to bottom) — x86dbg First-Viewport Architecture (rev 5)
 
-    <header class="page-head">
-      <div class="folio"> <span class="folio__no">04.2</span> Labs <span class="folio__rule"></span> ~/labs/i486 </div>
-      <h1 class="page-head__title">i486DX personal computer</h1>
-      <p class="page-head__sub">short subtitle</p>
-    </header>
-    <section class="section wb" data-i486="root">
-      <div class="wb-bar"> ... </div>            machine bar: power state, disk, project, upload
-      <div class="wb-toolbar" role="toolbar"> ... </div>   execution controls
-      <div class="wb-grid">
-        <div class="wb-col wb-col--main">
-          <section class="wb-panel wb-panel--editor">  editor + its toolbar
-          <section class="wb-panel wb-panel--dis">     disassembly listing
-          <section class="wb-panel wb-panel--console"> assemble output / errors
+On desktop (`>= 1100px`), the initial viewport (`100vh`) is occupied entirely by the compact
+editorial navigation bar (`.ed-nav.ed-nav--compact`, `40px`) plus the full-viewport x86dbg
+workbench shell (`height: calc(100vh - var(--ed-nav-h))`, `min-height: 560px`). Below the fold,
+scrolling reveals the Editorial Magazine lower deck (overview header, terminal, disk image,
+HYN32 32-bit console, cheat sheet, and colophon footer).
+
+    <div class="ed-backdrop" aria-hidden="true"></div>
+    <nav class="ed-nav ed-nav--compact" aria-label="i486 navigation"> ... </nav>
+    <main id="main">
+      <!-- First viewport (100vh on desktop >= 1100px): x86dbg workbench shell -->
+      <section class="wb wb--x86dbg" id="workbench" data-i486="root">
+        <div class="wb-toolbar" role="toolbar"> ... </div>   compact single-strip machine + execution toolbar
+        <div class="wb-tabs" role="tablist">                 CPU (default) | Editor (.asm) | Log
+          button[data-i486=tab-disasm]  (CPU — default active)
+          button[data-i486=tab-editor]  (Editor .asm)
+          button[data-i486=tab-log]     (Log)
         </div>
-        <div class="wb-col wb-col--side">
-          <section class="wb-panel wb-panel--screen">  VGA canvas + meta
-          <section class="wb-panel wb-panel--regs">    registers + flags + cpu state
-          <section class="wb-panel wb-panel--stack">   stack window
-          <section class="wb-panel wb-panel--mem">     memory dump
+        <div class="wb-stage">
+          <div class="wb-pane" data-i486="pane-disasm">      5-pane x86dbg CPU layout (top 2 + bottom 3):
+            Top-Left    (~64% × ~60%): Disassembly (ol[data-i486=disasm]) + 2-line instruction info strip
+            Top-Right   (~36% × ~60%): Registers, Flags & CPU State (regs, flags, state)
+            Bot-Left    (~47% × ~40%): Memory Dump (mem-follow, mem-base, ol[data-i486=mem])
+            Bot-Middle  (~21% × ~40%): Stack (ol[data-i486=stack])
+            Bot-Right   (~32% × ~40%): VGA Screen (canvas[data-i486=screen] + keyboard capture bar)
+          </div>
+          <div class="wb-pane" data-i486="pane-editor" hidden> full-height assembly IDE + project/source/assemble bar
+          <div class="wb-pane" data-i486="pane-log" hidden>    bounded console log (pre[data-i486=console]) + Clear
         </div>
+        <footer class="wb-statusbar">                        status pill, live context + ↓ lower-deck anchor, telemetry </footer>
+      </section>
+
+      <!-- Below the fold: Editorial Magazine lower deck -->
+      <div class="wrap wb-deck" id="deck">
+        <header class="page-head"> ... </header>             folio 04.2 + reg-bars + editorial title & subtitle
+        <section class="section"> .term terminal (bounded 260px scroll) + command hints </section>
+        <section class="section wb-files"> HYFS disk image controls + file list (bounded) </section>
+        <section class="section wb-panel wb-panel--k32"> HYN32 32-bit microkernel console (after wb-panel--mem in DOM) </section>
+        <section class="section"> cheat sheet grid </section>
+        <footer class="site-foot"> ... </footer>
       </div>
-      <section class="wb-files">                    disk image contents
-    </section>
-    <section class="section"> .term terminal (in-page command shell) + command hints </section>
-    <section class="section"> cheat sheet grid </section>
+    </main>
 
 Required classes: page-head/folio/folio__no/folio__rule/page-head__title/page-head__sub,
 section/section__head/section__title/section__sub, wb, wb-bar, wb-toolbar, wb-grid,
@@ -100,20 +117,58 @@ Files: ul[data-i486=files] rows <li data-name="HELLO.COM"><span class="file__nam
 Terminal: div[data-i486=term] log container, input[data-i486=term-input], and a
   div[data-i486=term-suggest] block of button[data-cmd="..."] shortcuts.
 
-## 3. Theme (i486.css)
+## 3. Theme & Layout Invariants (`editorial-theme.css` + `i486.css`)
 
-CSS custom properties on :root:
-  --bg:#070b07; --bg-deep:#040604; --panel:#0b100b; --panel-2:#0e150f; --line:#1b2a1c;
-  --fg:#c8f7d0; --fg-dim:#6f9c78; --green:#7dfa9a; --green-deep:#2f7a45;
-  --amber:#f2c14e; --red:#ff5f56; --cyan:#62d8ff; --magenta:#d78bff; --blue:#7aa2ff;
-  --mono: "JetBrains Mono","Cascadia Mono","SFMono-Regular",Consolas,"DejaVu Sans Mono",monospace;
-  --radius:2px; --gap:10px;
-Dark only (color-scheme: dark). Background may carry a subtle CRT scanline overlay via
-repeating-linear-gradient at very low alpha; no images, no external fonts, no heavy glow.
-Focus rings must be visible (amber 1px outline).
-Panels use 1px --line borders, square corners, uppercase 11px panel headers with letter-spacing.
-Buttons: mono 12px, 1px border, transparent background, hover inverts (green bg, dark text);
-run/accent buttons use --green or --amber; disabled state 40% opacity.
+### 3.1 Editorial Magazine Nocturne Dark Design System (`i486/editorial-theme.css`)
+Both `i486/index.html` and `i486/dos.html` load `editorial-theme.css` first, followed by their
+page stylesheet (`i486.css` or `dos.css`).
+
+* **Default Theme — Nocturne Carbon Ink (`:root, [data-theme="dark"]`, `color-scheme: dark`)**:
+  - Surfaces: `--paper-0: #13161d`, `--paper-1: #171a22`, `--paper-2: #1e222c`, `--paper-3: #282e3b`,
+    `--paper-glass: rgba(19, 22, 29, 0.88)`, hardware/CRT bezel `--plate: #0d0f14`, code surface `--code-bg: #0d0f14`.
+  - Inks: `--ink-0: #f4f1ea`, `--ink-1: #e0dcd3`, `--ink-2: #a8a39a`, `--ink-3: #77746d`, `--ink-4: #4d4c49`.
+  - Hairlines: `--line-faint: rgba(244,241,234,0.06)`, `--line: rgba(244,241,234,0.16)`,
+    `--line-strong: rgba(244,241,234,0.40)`, `--line-heavy: rgba(244,241,234,0.82)`.
+  - Four Editorial Inks: Bordeaux `--bordeaux: #d95b72`, Miku `--miku: #2cc7c2` / `--miku-vivid: #4ce3de`,
+    Prussian `--prussian: #62a3db`, Ochre `--ochre: #d8af5f`.
+  - Semantic telemetry: `--red: #dc7e8c`, `--green: #58c7b8`, `--blue: #7ab3e3`, `--yellow: #d9ba7c`
+    (with matching `*-rgb` and `*-soft` tokens) and syntax tokens `--syn-*`.
+  - Compatibility aliases (`--bg`, `--bg-deep`, `--panel`, `--panel-2`, `--fg`, `--fg-dim`,
+    `--fg-faint`, `--fg-ghost`, `--amber`, `--cyan`, `--green-deep`, `--mono`, `--radius: 0px`)
+    map cleanly onto the editorial tokens.
+* **Optional Light Theme — Ivory Paper (`[data-theme="light"]`, `color-scheme: light`)**:
+  - Surfaces `--paper-0: #faf8f3`, `--paper-1: #f4f0e8`, `--paper-2: #eae4d8`, `--paper-3: #ddd5c5`,
+    inks `--ink-0: #12100e`..`--ink-4: #a39a8b`, Bordeaux `#800020`, Miku `#137a77`/`#0abab5`,
+    Prussian `#003153`, Ochre `#966b1b`. Hardware CRT bezels remain dark `--plate: #14120f`.
+  - HTML sets `data-theme="dark"` on `<html>` by default. Theme toggling uses `[data-theme-toggle]`
+    and persists `'dark' | 'light'` under `localStorage['i486.theme.v1']` (defaulting to `'dark'`,
+    failing silently if `localStorage` is unavailable).
+* **Dual Typography**:
+  - Editorial Serif (`--font-serif`: `Libre Bodoni` + `Noto Serif SC/TC/JP/KR` + system serif fallbacks)
+    for `.page-head__title`, `.page-head__sub`, `.section__title`, `.ed-nav__brand-name`, `.site-foot__brand`.
+  - Tabular Monospace (`--font-mono`: `Cascadia Mono` + `JetBrains Mono` + system mono fallbacks,
+    `font-variant-numeric: tabular-nums`) for all technical UI chrome, registers, disassembly,
+    editor, stack, memory, console, terminal, and status readouts.
+* **Editorial Chrome & Geometry**:
+  - Strictly square corners (`border-radius: 0`), `1px` hairline borders, Zero Layout Shift (0 CLS:
+    never transition padding/width/border-width on hover).
+  - Subtle fixed `.ed-backdrop` (fine architectural grid + low-opacity diagonal ink ribbons,
+    `pointer-events: none`) behind `.wrap`.
+  - Sticky `.ed-nav` strip with 4-color overprint accent rule, back link to main Labs view,
+    Debugger / DOS Console switcher, issue mark, and dark/light theme toggle.
+  - High-contrast `:focus-visible` (`2px solid var(--focus-ring)`, `outline-offset: 2px`), custom
+    thin scrollbars, and `@media (prefers-reduced-motion: reduce)` support.
+
+### 3.2 Fixed-Height Scrollable Pane & Layout Invariants (Binding)
+* **Bounded Console / Output / Log / Terminal**:
+  - `.wb-panel--console` MUST have a definite bounded height (`flex: 0 0 auto; height: var(--ed-console-h, 176px); max-height: var(--ed-console-max-h, 220px); overflow: hidden;`) — NEVER `flex: 1 1 auto` without a `max-height` — and its inner `pre[data-i486=console]` MUST use `flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain;`.
+  - `.term__body` (`div[data-i486=term]`) and `.dos-log` (`pre[data-dos=log]`) MUST likewise enforce definite `max-height` (`<= 300px` for `.term__body`, `<= 200px` for `.dos-log`), `overflow-y: auto`, and `overscroll-behavior: contain`.
+  - JS log/console/terminal append paths MUST cap retained lines (ring buffer) so thousands of messages neither bloat the DOM nor alter the Y position of downstream sections (`.wb-files`, `.term`, `.cheat`, `.dos-help`).
+* **All Scrollable Technical Panes**:
+  - `.ed`, `.ds-view`, `.stack-view`, `.mem-view`, `.k32__log`, `.k32__tasks`, `.console`, `.term__body`, `.dos-log` MUST carry `min-height: 0; overflow: auto; overscroll-behavior: contain;` (shared utility classes `.ed-scroll-pane`, `.ed-scroll-y`, `.ed-bounded-console`, `.ed-bounded-log`, `.ed-bounded-term`).
+* **Zero Horizontal Document Overflow**:
+  - `body` uses `overflow-x: clip` (preserving `position: sticky` on `.ed-nav` and `.wb-toolbar`).
+  - Both pages collapse cleanly to a single column under `1100px` and stay usable at `380px` with `document.documentElement.scrollWidth <= window.innerWidth`.
 
 ## 4. editor.js API (SH)
 
@@ -138,11 +193,11 @@ Pure and fast (regex-based, no eval), escapes HTML.
 
 ## 6. What the shell must NOT do
 
-* No inline <script> logic beyond a small static boot notice; no network requests.
-* No dependency on ui.js at parse time: the page must look complete and readable with
-  ui.js missing (placeholders are static text).
-* No main-site assets: no styles/tokens.css, no scripts/router.js, no i18n.
-* No <link> to external fonts/CDNs.
+* No inline `<script>` logic beyond a minimal theme-init snippet (reading `localStorage['i486.theme.v1']` before paint to avoid flash) or static boot notice; no runtime network requests (`fetch`/`XHR`).
+* No dependency on `ui.js` at parse time: the page must look complete and readable with
+  `ui.js` missing (placeholders are static text).
+* No main-site assets: no `../styles/tokens.css`, no `../scripts/router.js`, no i18n.
+* Both pages stay self-contained inside `i486/`. `i486/editorial-theme.css` may `@import` Google Fonts matching `styles/tokens.css` with complete local serif/mono fallback stacks so offline and `file://` rendering degrade gracefully with zero layout breakage; `index.html`, `dos.html`, `i486.css`, and `dos.css` themselves must not embed external URLs or CDN `<link>` tags.
 
 ## 7. Script tags order (SH writes them; WR's file is last)
 
@@ -152,13 +207,16 @@ Pure and fast (regex-based, no eval), escapes HTML.
 
 ## 8. Acceptance for the shell
 
-* Opens standalone at http://127.0.0.1:8123/i486/index.html with no console errors other
-  than expected 404s for lib files not yet written.
-* Layout stays aligned at 1440x900, 1100x800 and 390x844; no clipped controls, no
-  horizontal scrolling of the document.
-* All data-i486 nodes exist exactly once; the editor shows a placeholder program and
+* Opens standalone at http://127.0.0.1:8123/i486/index.html with zero console errors.
+* Defaults to the Editorial Nocturne Carbon Ink dark theme (`data-theme="dark"` on `<html>`),
+  with a working dark/light toggle persisted to `localStorage['i486.theme.v1']`.
+* Layout stays aligned at 1440x900, 1100x800 and 380x844; no clipped controls, no
+  horizontal scrolling of the document (`scrollWidth <= innerWidth`).
+* Console (`pre[data-i486=console]`), terminal (`div[data-i486=term]`), and DOS log (`pre[data-dos=log]`)
+  stay strictly bounded under 1,000+ appended lines with zero vertical expansion of downstream sections.
+* All `data-i486` nodes exist exactly once; the editor shows a placeholder program and
   highlights it; breakpoint clicking works on a static sample in demo mode.
-* i486.css is self-contained and under ~1200 lines, readable, with a short comment map at the top.
+* `editorial-theme.css` and `i486.css` are self-contained, readable, with clear section maps at the top.
 ## 9. Automation hook (binding for WR / ui.js)
 
 Headless acceptance is driven by Chrome DevTools Protocol, so the page must expose a small
@@ -310,3 +368,53 @@ windowed, live views over the whole address space.
   error and leaves `cs.sel` unchanged.
 * Select `eax` in the memory follow list: the base equals `(eax & ~15)` and tracks a change of
   EAX; select `ds`: the base equals the DS base; all 16 options exist.
+
+## 12. Revision 5: x86dbg Full-Viewport Shell & Below-the-Fold Lower Deck
+
+This section supersedes Section 10.1 and the panel placement in Section 1 where they differ,
+while keeping every existing `data-i486` hook (exact count = 1) and `I486App` method intact.
+
+### 12.1 First-Viewport `100vh` x86dbg Shell (Desktop `>= 1100px`)
+* The compact editorial nav (`nav.ed-nav.ed-nav--compact`, `40px`, with `body.page--x86dbg` setting
+  `--ed-nav-h: 40px`) sits at the top, immediately followed by the x86dbg workbench shell sized to
+  `height: calc(100vh - var(--ed-nav-h))` (`min-height: 560px`), filling the entire initial viewport
+  with no hero header above it.
+* All five panes inside the CPU view (`pane-disasm`: top 2 + bottom 3 with draggable splitters
+  between Top/Bottom, Disassembly/Registers, Dump/Stack, and Stack/VGA) and sibling view panes
+  (`pane-editor`, `pane-log`) MUST enforce `min-height: 0; min-width: 0; overflow: hidden;` on
+  their containers and internal scrolling (`overflow: auto; overscroll-behavior: contain;`) on
+  their scrollable bodies so no pane can ever expand outside the `100vh` shell or push the lower deck.
+
+### 12.2 Top View Tabs & Shortcuts
+* Three top-level view tabs inside the x86dbg shell:
+  - `CPU` (`[data-i486=tab-disasm]` -> `[data-i486=pane-disasm]`): **default active on fresh load**;
+    houses the 5-pane x86dbg CPU layout:
+    * Top row (~60% height): **Disassembly** (~64% width, + 2-line instruction info strip) | **Registers, Flags & State** (~36% width).
+    * Bottom row (~40% height, split into 3 panes with two vertical draggable splitters):
+      - **Dump** (~47% width, `wb-panel--mem`, `ol[data-i486=mem]` + quick-follow presets + unclipped 10-char `input[data-i486=mem-base]`).
+      - **Stack** (~21% width, `wb-panel--stack`, `ol[data-i486=stack]`).
+      - **VGA Screen** (~32% width, `wb-panel--screen`, live 640×400 `canvas[data-i486=screen]` centered in `--plate` bezel with `aspect-ratio: 640 / 400; object-fit: contain;` + compact mode/cursor/clear header + keyboard capture bar).
+  - `Editor (.asm)` (`[data-i486=tab-editor]` -> `[data-i486=pane-editor]`): full-height assembly IDE
+    with project/source/assemble/run controls; switching to `Editor` calls `editor.refresh()`.
+  - `Log` (`[data-i486=tab-log]` -> `[data-i486=pane-log]`): full-height bounded console log
+    (`pre[data-i486=console]`, ≤ 500-line ring buffer) + Clear button (`[data-i486=console-clear]`) +
+    unread/error badge dot on the tab when errors arrive while another tab is active.
+* Keyboard shortcuts (when capture is off): `Ctrl+1` = CPU (`disasm`), `Ctrl+2` = Editor (`editor`),
+  `Ctrl+3` = Log (`log`).
+* `I486App.setTab(name)` accepts `'disasm'`, `'cpu'` (alias for `'disasm'`), `'editor'`, `'log'`,
+  and gracefully falls back to `'disasm'` if `'vga'` is passed programmatically; returns the
+  normalized active tab name (`'disasm' | 'editor' | 'log'`).
+* Disassembly semantic highlight tokens from `editorial-theme.css`: `--dbg-call` (Miku),
+  `--dbg-jump` (Ochre), `--dbg-term` (Bordeaux), `--dbg-eip-bg`/`--dbg-eip-border`, `--dbg-bp-bg`,
+  `--dbg-changed`, `--dbg-splitter`/`--dbg-splitter-hover`.
+
+### 12.3 Bottom Status Bar & Below-the-Fold Lower Deck
+* A pinned x86dbg bottom status bar terminates the `100vh` workbench: `span[data-i486=status]`
+  (`READY` / `RUNNING` / `IDLE (IRQ)` / `PAUSED` / `HALTED` / `FAULT` / `OFF`), live context +
+  scroll link (`↓ Disk · Terminal · Docs`) to the lower deck, and mode/cycles/cps telemetry.
+* Below the `100vh` fold: Editorial `.page-head`, bounded `.term` terminal (`260px` max height),
+  bounded `.wb-files` HYFS disk panel, `.wb-panel--k32` 32-bit console (kept after `.wb-panel--mem`
+  in DOM order), `.cheat` grid, and `.site-foot`.
+* On `< 1100px` and `380px` mobile viewports, all 5 CPU panes (including the 3 bottom panes
+  Dump / Stack / VGA) and lower-deck sections stack cleanly in a single column with bounded heights
+  and `document.documentElement.scrollWidth <= window.innerWidth`.

@@ -2883,4 +2883,135 @@ suite('cpu opcode presence sweep', function () {
   });
 });
 
+/* ------------------------------------------- security, HLT and DoS guards -- */
+
+suite('cpu security, HLT and DoS guards', function () {
+  test('CLI+HLT stops cpu.step() from advancing cycles', function () {
+    var m = new Machine();
+    var c = m.cpu;
+    m.reset16();
+    m.load([0xFA, 0xF4], 0x100); /* cli; hlt */
+    c.step();
+    c.step();
+    eq(c.halted, true, 'halted');
+    eq(c.getFlag('if'), 0, 'IF=0');
+    var cyc = c.cycles;
+    eq(c.step(), 0, 'dead-halted step returns 0');
+    eq(c.cycles, cyc, 'cycles do not climb when dead-halted');
+  });
+
+  test('CPL=3 cannot execute HLT, MOV CR0 or LGDT/LIDT (#GP)', function () {
+    var ops = [
+      { name: 'HLT', bytes: [0xF4] },
+      { name: 'MOV EAX, CR0', bytes: [0x0F, 0x20, 0xC0] },
+      { name: 'MOV CR0, EAX', bytes: [0x0F, 0x22, 0xC0] },
+      { name: 'LGDT', bytes: [0x0F, 0x01, 0x15, 0x00, 0x20, 0x00, 0x00] },
+      { name: 'LIDT', bytes: [0x0F, 0x01, 0x1D, 0x00, 0x20, 0x00, 0x00] }
+    ];
+    ops.forEach(function (tc) {
+      var m = new Machine();
+      var c = m.cpu;
+      /* GDT: 0x08 ring0 code, 0x10 ring0 data, 0x18 ring3 code, 0x20 ring3 data, 0x28 TSS */
+      m.w32(0x800, 0); m.w32(0x804, 0);
+      m.w32(0x808, 0x0000FFFF); m.w32(0x80C, 0x00CF9A00);
+      m.w32(0x810, 0x0000FFFF); m.w32(0x814, 0x00CF9200);
+      m.w32(0x818, 0x0000FFFF); m.w32(0x81C, 0x00CFFA00);
+      m.w32(0x820, 0x0000FFFF); m.w32(0x824, 0x00CFF200);
+      m.w32(0x828, 0x20000067); m.w32(0x82C, 0x00008900);
+      m.w32(0x2004, 0x9000); m.w16(0x2008, 0x10);
+      /* IDT entry 13 (#GP) -> 0x08:0x4000 */
+      m.w32(0x900 + 13 * 8, 0x00084000);
+      m.w32(0x900 + 13 * 8 + 4, 0x00008E00);
+      c.reset();
+      c.gdtr.base = 0x800; c.gdtr.limit = 0x2F;
+      c.idtr.base = 0x900; c.idtr.limit = 0x7FF;
+      c.setCR(0, 0x00000011);
+      c.setSeg('cs', 0x08); c.setSeg('ds', 0x10); c.setSeg('ss', 0x10);
+      /* LTR 0x28 via step */
+      m.load([0xB8, 0x28, 0x00, 0x00, 0x00, 0x0F, 0x00, 0xD8], 0x1000);
+      c.setReg('eip', 0x1000);
+      c.step(); c.step();
+      /* Drop to ring 3 via IRET frame */
+      c.setReg('esp', 0x7000);
+      m.w32(0x7000, 0x3000); /* EIP */
+      m.w32(0x7004, 0x1B);   /* CS (CPL=3) */
+      m.w32(0x7008, 0x0002); /* EFLAGS */
+      m.w32(0x700C, 0x6000); /* ESP */
+      m.w32(0x7010, 0x23);   /* SS (CPL=3) */
+      m.load([0xCF], 0x1010);
+      c.setReg('eip', 0x1010);
+      c.step();
+      eq(c.cpl, 3, tc.name + ': entered ring 3');
+      m.load(tc.bytes, 0x3000);
+      c.step();
+      eq(c.lastException && c.lastException.vector, 13, tc.name + ': raises #GP(0) in ring 3');
+      eq(c.halted, false, tc.name + ': did not halt CPU');
+      eq(c.eip >>> 0, 0x4000, tc.name + ': vectored to #GP handler');
+    });
+  });
+
+  test('TLB enforces PTE U/S and R/W bits even when PDE allows both', function () {
+    var m = new Machine();
+    var c = m.cpu;
+    m.protFlat();
+    /* Page directory at 0x10000, page table 0 at 0x11000 */
+    m.w32(0x10000, 0x00011007); /* PDE 0: P|RW|US */
+    for (var p = 0; p < 16; p++) m.w32(0x11000 + p * 4, (p << 12) | 0x07);
+    /* Page 5 (0x5000): P|US, RW=0 (read-only user page) */
+    m.w32(0x11000 + 5 * 4, 0x00005005);
+    /* Page 6 (0x6000): P|RW, US=0 (supervisor-only page) */
+    m.w32(0x11000 + 6 * 4, 0x00006003);
+    c.setCR(3, 0x10000);
+    c.setCR(0, 0x80000011);
+
+    /* Prime TLB with supervisor reads */
+    eq(c.translate(0x5000, false, false), 0x5000, 'supervisor read of RO page populates TLB');
+    eq(c.translate(0x6000, false, false), 0x6000, 'supervisor read of kernel page populates TLB');
+
+    /* Subsequent user write to RO page must #PF even on TLB hit */
+    var pfRo = false;
+    try { c.translate(0x5000, true, true); } catch (e) { pfRo = e.vector === 14; }
+    eq(pfRo, true, 'TLB hit blocks user write to read-only PTE');
+
+    /* Subsequent user read of supervisor-only page must #PF even on TLB hit */
+    var pfSup = false;
+    try { c.translate(0x6000, false, true); } catch (e) { pfSup = e.vector === 14; }
+    eq(pfSup, true, 'TLB hit blocks user read of supervisor-only PTE');
+  });
+
+  test('overlong prefix chain (>14 bytes) raises #GP instead of hanging', function () {
+    var m = new Machine();
+    var c = m.cpu;
+    m.reset16();
+    m.w16(13 * 4, 0x0600); m.w16(13 * 4 + 2, 0);
+    var pfx = [];
+    for (var i = 0; i < 20; i++) pfx.push(0x66);
+    pfx.push(0x90);
+    m.load(pfx, 0x100);
+    c.setReg('eip', 0x100);
+    c.step();
+    eq(c.lastException && c.lastException.vector, 13, 'raises #GP on >15-byte instruction');
+    eq(c.eip, 0x0600, 'vectored to #GP handler');
+  });
+
+  test('huge REP STOSB runs in bounded slices per step() and finishes accurately', function () {
+    var m = new Machine();
+    var c = m.cpu;
+    m.protFlat();
+    c.setReg('eax', 0xAB);
+    c.setReg('edi', 0x20000);
+    c.setReg('ecx', 10000);
+    m.load([0xF3, 0xAA, 0xF4], 0x1000); /* rep stosb; hlt */
+    c.setReg('eip', 0x1000);
+    c.step();
+    assert(c.ecx > 0 && c.ecx < 10000, 'first slice made bounded progress, remaining ecx=' + c.ecx);
+    eq(c.eip >>> 0, 0x1000, 'EIP rewinds to resume REP on next step');
+    c.run(20);
+    eq(c.ecx >>> 0, 0, 'ECX reached 0');
+    eq(c.halted, true, 'reached HLT after REP finished');
+    eq(m.r8(0x20000), 0xAB, 'first byte filled');
+    eq(m.r8(0x20000 + 9999), 0xAB, 'last byte filled');
+  });
+});
+
 if (require.main === module) { process.exit(harness.run() ? 1 : 0); }

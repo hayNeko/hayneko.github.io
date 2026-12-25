@@ -59,10 +59,10 @@
 
   var TOKEN_RE = /(;[^\n]*)|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|(\$\$?|0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9][0-9a-fA-F]*[hH]\b|[0-9]+)|([A-Za-z_.$?@][A-Za-z0-9_.$?@]*[ \t]*:)|(%[A-Za-z_][A-Za-z0-9_]*)|(\.[A-Za-z_][A-Za-z0-9_.$?@]*)|([A-Za-z_$?@][A-Za-z0-9_$?@]*)|([\[\](){},:+*/%<>-])/g;
 
-  var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+  var ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
   function esc(text) {
-    return text.replace(/[&<>"]/g, function (ch) {
+    return text.replace(/[&<>"']/g, function (ch) {
       return ENTITIES[ch];
     });
   }

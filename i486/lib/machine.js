@@ -152,11 +152,14 @@
     this.cmos = this.dev.cmos;
     this.vga = this.dev.vga;
     this.ata = this.dev.ata;
+    this.floppy = this.dev.floppy;
     this.serial = this.dev.serial;
 
     this._pendingVector = -1;
     this._cycleAcc = 0;
     this._diskImage = null;
+    this._floppyImage = null;
+    this._bootFloppy = false;
     this._lastFaultKey = '';
     this._lastCpuError = null;
     this._stopped = false;
@@ -185,6 +188,7 @@
     this._writeBootConfig(config);
     this.bus.setROM(BIOS_BASE, this.rom.bytes);
     if (this._diskImage) this.ata.setImage(this._diskImage);
+    this._applyFloppy();
     this.cpu.reset();
     this.instructions = 0;
     this.cycleCount = 0;
@@ -203,6 +207,7 @@
     this._writeBootConfig(config);
     this.bus.setROM(BIOS_BASE, this.rom.bytes);
     if (this._diskImage) this.ata.setImage(this._diskImage);
+    this._applyFloppy();
     this.cpu.reset();
     this.instructions = 0;
     this.cycleCount = 0;
@@ -213,15 +218,60 @@
     return this;
   };
 
+  Machine.prototype._applyFloppy = function () {
+    if (this._floppyImage) {
+      this.floppy.setImage(this._floppyImage);
+      this.floppy.bootRequested = this._bootFloppy === true;
+      this.cmos.ram[0x10] = ((this.floppy.geometry.mediaType & 0x0F) << 4) & 0xFF;
+      this.cmos.ram[0x14] = (this.cmos.ram[0x14] | 0x01) & 0xFF;
+    } else {
+      this.floppy.eject();
+      this.floppy.bootRequested = false;
+      this.cmos.ram[0x10] = 0x00;
+      this.cmos.ram[0x14] = (this.cmos.ram[0x14] & ~0x01) & 0xFF;
+    }
+  };
+
   /* opts.target names 'auto' (the boot menu), 'hy486' or 'hyn32'; a named
      target also sets the fast boot byte so the menu is skipped. */
   Machine.prototype.boot = function (opts) {
     opts = opts || {};
+    this._bootFloppy = false;
+    this.floppy.bootRequested = false;
     if (opts.target !== undefined && opts.target !== null && opts.target !== '') {
       var code = bootTargetCode(opts.target);
       this._writeCmosByte(BOOT_TARGET, code);
       this._writeCmosByte(BOOT_FAST, code === 0 ? 0 : 1);
     }
+    return this.reboot();
+  };
+
+  Machine.prototype.insertFloppy = function (bytes) {
+    var raw = toBytes(bytes);
+    var copy = new Uint8Array(raw.length);
+    copy.set(raw);
+    this._floppyImage = copy;
+    this.floppy.setImage(copy);
+    this.cmos.ram[0x10] = ((this.floppy.geometry.mediaType & 0x0F) << 4) & 0xFF;
+    this.cmos.ram[0x14] = (this.cmos.ram[0x14] | 0x01) & 0xFF;
+    return this.floppy;
+  };
+
+  Machine.prototype.ejectFloppy = function () {
+    this._floppyImage = null;
+    this._bootFloppy = false;
+    this.floppy.eject();
+    this.cmos.ram[0x10] = 0x00;
+    this.cmos.ram[0x14] = (this.cmos.ram[0x14] & ~0x01) & 0xFF;
+    return this;
+  };
+
+  Machine.prototype.bootFloppy = function (bytes) {
+    if (bytes !== undefined && bytes !== null) this.insertFloppy(bytes);
+    if (!this._floppyImage || !this.floppy.inserted) {
+      throw new Error('bootFloppy requires a floppy image');
+    }
+    this._bootFloppy = true;
     return this.reboot();
   };
 
@@ -304,14 +354,20 @@
     }
   };
 
+  /* True when the CPU executed HLT with IF=0: no maskable PIC interrupt can
+     wake it, so the machine must stop retiring idle cycles or advancing PIT. */
+  Machine.prototype.isDeadHalted = function () {
+    return this.cpu.halted === true && (this.cpu.eflags & 0x200) === 0;
+  };
+
   Machine.prototype._pumpIrq = function () {
     var cpu = this.cpu;
     if (cpu.tripleFault) return;
+    if ((cpu.eflags & 0x200) === 0 || cpu.intShadow !== 0) return;
     if (this._pendingVector >= 0) {
       if (this._deliver(this._pendingVector)) this._pendingVector = -1;
       return;
     }
-    if (!(cpu.halted || cpu.canInterrupt())) return;
     /* The 8042 asserts IRQ1 once per byte.  The 8259 runs edge triggered here,
        so a byte that is still queued after the previous one was read needs a
        fresh edge or it would sit in the controller forever. */
@@ -330,16 +386,19 @@
       this._reportFault();
       return 0;
     }
+    if (this.isDeadHalted()) return 0;
     this._pumpIrq();
     var idle = cpu.halted === true;
     var cycles = cpu.step();
-    if (idle) cycles += IDLE_CYCLES;
-    this.instructions++;
-    this.cycleCount += cycles;
-    this._cycleAcc += cycles;
-    if (this._cycleAcc >= CYCLE_BATCH) {
-      this.pit.advance(this._cycleAcc);
-      this._cycleAcc = 0;
+    if (idle && cycles > 0) cycles += IDLE_CYCLES;
+    if (cycles > 0) {
+      this.instructions++;
+      this.cycleCount += cycles;
+      this._cycleAcc += cycles;
+      if (this._cycleAcc >= CYCLE_BATCH) {
+        this.pit.advance(this._cycleAcc);
+        this._cycleAcc = 0;
+      }
     }
     if (cpu.tripleFault) this._reportFault();
     else this._reportException();
@@ -350,7 +409,7 @@
     var executed = 0;
     n = n | 0;
     while (executed < n) {
-      if (this.cpu.tripleFault || this._stopped) break;
+      if (this.cpu.tripleFault || this._stopped || this.isDeadHalted()) break;
       this.step();
       executed++;
     }
@@ -508,6 +567,7 @@
       eflags: cpu.eflags >>> 0,
       if: (cpu.eflags & 0x200) !== 0,
       halted: cpu.halted === true,
+      deadHalted: this.isDeadHalted(),
       stopped: this._stopped === true,
       tripleFault: cpu.tripleFault === true,
       cycles: cpu.cycles >>> 0,
@@ -517,6 +577,8 @@
       pe: pe,
       videoMode: this.vga.mode,
       diskSectors: this.ata.sectors,
+      floppyInserted: this.floppy.inserted === true,
+      floppySectors: this.floppy.sectors,
       pendingVector: this._pendingVector,
       lastException: ex ? { vector: ex.vector, errorCode: ex.errorCode, eip: ex.eip } : null,
       linear: (cpu.cs.base + cpu.eip) >>> 0

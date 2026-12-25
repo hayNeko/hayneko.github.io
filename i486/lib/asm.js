@@ -242,31 +242,36 @@
   BIN_PREC['*'] = 10; BIN_PREC['/'] = 10; BIN_PREC['%'] = 10;
 
   function parseExpr(text, line) {
-    var toks = lexExpr(text, line), pos = 0;
+    var toks = lexExpr(text, line), pos = 0, parseDepth = 0;
 
     function peek() { return pos < toks.length ? toks[pos] : null; }
     function next() { return toks[pos++]; }
 
     function parseUnary() {
-      var t = peek();
-      if (!t) raise(line, 'expression expected');
-      if (t.t === 'op' && (t.v === '-' || t.v === '+' || t.v === '~' || t.v === '!')) {
-        next();
-        return { op: t.v === '+' ? 'u+' : (t.v === '-' ? 'u-' : t.v), a: parseUnary() };
+      if (++parseDepth > 64) raise(line, 'expression nesting too deep');
+      try {
+        var t = peek();
+        if (!t) raise(line, 'expression expected');
+        if (t.t === 'op' && (t.v === '-' || t.v === '+' || t.v === '~' || t.v === '!')) {
+          next();
+          return { op: t.v === '+' ? 'u+' : (t.v === '-' ? 'u-' : t.v), a: parseUnary() };
+        }
+        if (t.t === 'op' && t.v === '(') {
+          next();
+          var inner = parseBinary(0);
+          var close = peek();
+          if (!close || close.t !== 'op' || close.v !== ')') raise(line, 'missing ) in expression');
+          next();
+          return inner;
+        }
+        if (t.t === 'num') { next(); return { num: t.v }; }
+        if (t.t === 'sym') { next(); return { sym: t.v }; }
+        if (t.t === 'here') { next(); return { here: true }; }
+        if (t.t === 'origin') { next(); return { origin: true }; }
+        raise(line, 'unexpected token in expression: ' + (t.v === undefined ? t.t : t.v));
+      } finally {
+        parseDepth--;
       }
-      if (t.t === 'op' && t.v === '(') {
-        next();
-        var inner = parseBinary(0);
-        var close = peek();
-        if (!close || close.t !== 'op' || close.v !== ')') raise(line, 'missing ) in expression');
-        next();
-        return inner;
-      }
-      if (t.t === 'num') { next(); return { num: t.v }; }
-      if (t.t === 'sym') { next(); return { sym: t.v }; }
-      if (t.t === 'here') { next(); return { here: true }; }
-      if (t.t === 'origin') { next(); return { origin: true }; }
-      raise(line, 'unexpected token in expression: ' + (t.v === undefined ? t.t : t.v));
     }
 
     function parseBinary(minPrec) {
@@ -1164,8 +1169,12 @@
     if (st.count) {
       var c = evalExpr(st.count, ctx), n = 1;
       if (!c.known) best.unknown = true;
-      else n = c.value >>> 0;
-      if (n > MAX_OUTPUT) raise(st.line, 'times count too large: ' + n);
+      else {
+        var sn = signedOf(c.value);
+        if (sn < 0) raise(st.line, 'negative times count: ' + sn);
+        n = c.value >>> 0;
+      }
+      if (n > MAX_OUTPUT || n * total.length > MAX_OUTPUT) raise(st.line, 'times count too large: ' + n);
       var all = [];
       for (i = 0; i < n; i++) Array.prototype.push.apply(all, total);
       return { bytes: all, unknown: best.unknown };
@@ -1190,7 +1199,11 @@
     if (st.count) {
       var c = evalExpr(st.count, ctx);
       if (!c.known) unknown = true;
-      else n = c.value >>> 0;
+      else {
+        var sn = signedOf(c.value);
+        if (sn < 0) raise(st.line, 'negative times count: ' + sn);
+        n = c.value >>> 0;
+      }
       if (n > MAX_OUTPUT) raise(st.line, 'times count too large: ' + n);
     }
     for (k = 0; k < n; k++) {
@@ -1211,10 +1224,12 @@
   }
 
   function encodeRes(st, ctx) {
-    var c = evalExpr(st.count, ctx), n;
+    var c = evalExpr(st.count, ctx), n, sn;
     if (!c.known) raise(st.line, 'reservation size is not a constant');
+    sn = signedOf(c.value);
+    if (sn < 0) raise(st.line, 'negative reservation size: ' + sn);
     n = c.value >>> 0;
-    if (n * st.unit > MAX_OUTPUT) raise(st.line, 'reservation too large');
+    if (n > MAX_OUTPUT || n * st.unit > MAX_OUTPUT) raise(st.line, 'reservation too large');
     var out = [];
     for (var i = 0; i < n * st.unit; i++) out.push(0);
     return { bytes: out, unknown: false };
@@ -1706,7 +1721,7 @@
   }
 
   function runPass(program, ctx, final, errors) {
-    var addr = ctx.baseOrigin, i, st, enc, sizes = [], unknown = 0, defined = [], out = [], listing = [];
+    var addr = ctx.baseOrigin, i, st, enc, sizes = [], unknown = 0, defined = [], out = [], listing = [], totalBytes = 0;
     ctx.origin = ctx.baseOrigin;
     ctx.curAddr = addr;
     for (i = 0; i < program.stmts.length; i++) {
@@ -1759,6 +1774,8 @@
           unknown++;
           if (final) pushError(errors, st.line, 'symbol not defined: ' + (ctx.missing[0] || '(expression)'));
         }
+        totalBytes += enc.bytes.length;
+        if (totalBytes > MAX_OUTPUT) raise(st.line, 'output exceeds ' + MAX_OUTPUT + ' bytes');
         sizes.push(enc.bytes.length);
         addr += enc.bytes.length;
         if (final) {

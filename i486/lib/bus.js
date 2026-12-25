@@ -137,7 +137,8 @@
   function Bus(opts) {
     opts = opts || {};
     var ramMB = opts.ramMB === undefined ? 32 : opts.ramMB;
-    if (!(ramMB > 0)) ramMB = 1;
+    if (!isFinite(ramMB) || !(ramMB > 0)) ramMB = 1;
+    if (ramMB > 256) ramMB = 256;
     this.ramMB = ramMB;
     this.ramSize = ramMB * 0x100000;
     this.ram = new Uint8Array(this.ramSize);
@@ -152,6 +153,7 @@
     this.errorLog = [];
     this.unhandledPorts = new Map();
     this._writeLog = Object.create(null);
+    this._writeLogCount = 0;
     this._logCount = 0;
     this.io = new PortSpace(this);
     this.readCount = 0;
@@ -168,6 +170,7 @@
     this.errorLog.length = 0;
     this.unhandledPorts.clear();
     this._writeLog = Object.create(null);
+    this._writeLogCount = 0;
   };
 
   Bus.prototype.setA20 = function (on) {
@@ -268,7 +271,12 @@
   Bus.prototype._logWrite = function (pa, v) {
     var page = (pa >>> 12);
     if (this._writeLog[page] === true) return;
+    if (this._writeLogCount >= 512) {
+      this._writeLog = Object.create(null);
+      this._writeLogCount = 0;
+    }
     this._writeLog[page] = true;
+    this._writeLogCount++;
     this.log('write to unmapped 0x' + hex(pa, 8) + ' = 0x' + hex(v, 2));
   };
 
@@ -435,7 +443,9 @@
 
   Bus.prototype.getBytes = function (pa, len) {
     pa = pa >>> 0;
-    len = len >>> 0;
+    if (!(len > 0)) return new Uint8Array(0);
+    len = Math.min(len | 0, 0x4000000);
+    if (len <= 0) return new Uint8Array(0);
     var out = new Uint8Array(len);
     for (var i = 0; i < len; i++) out[i] = this.read8((pa + i) >>> 0);
     return out;

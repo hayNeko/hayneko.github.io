@@ -428,6 +428,17 @@ harness.suite('disassembler robustness', function () {
       harness.eq(r.length, 1);
     }
   });
+  harness.test('invalid segment/CR/DR/register-only ModR/M encodings become db', function () {
+    function first(hex, bits) {
+      return Disassembler.disassemble(fromHex(hex), { bits: bits, count: 1 }).instrs[0].text;
+    }
+    harness.eq(first('8C F0', 16), 'db 0x8C');
+    harness.eq(first('8E C8', 16), 'db 0x8E');
+    harness.eq(first('8D C0', 32), 'db 0x8D');
+    harness.eq(first('0F 01 D0', 32), 'db 0x0F');
+    harness.eq(first('0F 20 00', 32), 'db 0x0F');
+    harness.eq(first('0F 20 E8', 32), 'db 0x0F');
+  });
   /* Data bytes are only byte-exact when they happen to decode to canonical encodings,
      which is what this corpus is chosen to do; a non-canonical encoding such as
      'push 0x0069' re-assembles to the shorter 'push 0x69'. */
