@@ -27,15 +27,54 @@
         </div>
         <div class="clock-box">
           <span id="clock-datetime" class="mono">2027-01-04 09:30</span>
-          <span id="market-status-pill" class="status-pill open">开市中</span>
+          <span id="market-status-pill" class="status-pill open">股市开盘</span>
         </div>
-        <div class="speed-group" role="group" aria-label="模拟速度">
-          <button type="button" class="speed-btn" id="btn-pause" title="暂停/继续 (空格)">⏸ 暂停</button>
-          <button type="button" class="speed-btn active" data-speed="1">1x</button>
-          <button type="button" class="speed-btn" data-speed="3">3x</button>
-          <button type="button" class="speed-btn" data-speed="10">10x</button>
-          <button type="button" class="speed-btn" data-speed="30">30x</button>
-          <button type="button" class="speed-btn speed-eod" id="btn-fast-eod" title="快进至当日收盘">⏭ 收盘</button>
+        <div class="speed-control-wrap" id="speed-control-wrap">
+          <div class="speed-group" role="group" aria-label="模拟速度">
+            <button type="button" class="speed-btn" id="btn-pause" title="暂停/继续 (空格)">⏸ 暂停</button>
+            <button type="button" class="speed-btn speed-step-btn" id="btn-speed-down" title="减速 ([)">−</button>
+            <button type="button" class="speed-btn speed-picker-btn active mono" id="btn-speed-picker" title="点击选择模拟时间速度 (或滚轮 / [ ] 切换)">
+              <span id="speed-picker-label">10m</span><span class="speed-unit">/s ▾</span>
+            </button>
+            <button type="button" class="speed-btn speed-step-btn" id="btn-speed-up" title="加速 (])">+</button>
+            <button type="button" class="speed-btn speed-eod" id="btn-fast-eod" title="快进至股市闭市 (16:30) / 开盘 (09:30)">⏭ 闭市</button>
+          </div>
+          <div id="speed-popover" class="speed-popover hidden" role="dialog" aria-label="模拟时间档位">
+            <div class="sp-header">
+              <span>模拟时间速度</span>
+              <span class="sp-hint">每秒模拟时长 · 快捷键 [ ]</span>
+            </div>
+            <div class="sp-row">
+              <span class="sp-group-label">秒级</span>
+              <div class="sp-grid sp-grid-3">
+                <button type="button" class="sp-opt mono" data-speed-id="1s" title="每秒 1 模拟秒（实时）">1s</button>
+                <button type="button" class="sp-opt mono" data-speed-id="5s" title="每秒 5 模拟秒">5s</button>
+                <button type="button" class="sp-opt mono" data-speed-id="30s" title="每秒 30 模拟秒">30s</button>
+              </div>
+            </div>
+            <div class="sp-row">
+              <span class="sp-group-label">分 / 时</span>
+              <div class="sp-grid sp-grid-7">
+                <button type="button" class="sp-opt mono" data-speed-id="1m" title="每秒 1 模拟分钟">1m</button>
+                <button type="button" class="sp-opt mono" data-speed-id="5m" title="每秒 5 模拟分钟">5m</button>
+                <button type="button" class="sp-opt mono active" data-speed-id="10m" title="每秒 10 模拟分钟（默认）">10m</button>
+                <button type="button" class="sp-opt mono" data-speed-id="30m" title="每秒 30 模拟分钟">30m</button>
+                <button type="button" class="sp-opt mono" data-speed-id="1h" title="每秒 1 模拟小时">1h</button>
+                <button type="button" class="sp-opt mono" data-speed-id="4h" title="每秒 4 模拟小时">4h</button>
+                <button type="button" class="sp-opt mono" data-speed-id="12h" title="每秒 12 模拟小时">12h</button>
+              </div>
+            </div>
+            <div class="sp-row">
+              <span class="sp-group-label">日级</span>
+              <div class="sp-grid sp-grid-5">
+                <button type="button" class="sp-opt mono" data-speed-id="1d" title="每秒 1 个模拟日 (24h)">1d</button>
+                <button type="button" class="sp-opt mono" data-speed-id="5d" title="每秒 5 个交易日（约1周）">5d</button>
+                <button type="button" class="sp-opt mono" data-speed-id="15d" title="每秒 15 个交易日">15d</button>
+                <button type="button" class="sp-opt mono" data-speed-id="30d" title="每秒 30 个交易日">30d</button>
+                <button type="button" class="sp-opt mono" data-speed-id="60d" title="每秒 60 个交易日（约1季）">60d</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -62,43 +101,55 @@
             <div id="hdr-margin-bar" class="margin-bar-fill" style="width: 100%"></div>
           </div>
         </div>
-        <div class="metric-item frx-item" title="由各大指数实时波动率推导的市场恐慌情绪指标">
-          <span class="metric-label">恐慌指数 FRX</span>
+        <div class="metric-item frx-item" title="由全球主要股指实时波动率推导的恐慌情绪指标及当前宏观周期">
+          <div class="frx-top">
+            <span class="metric-label">恐慌 FRX</span>
+            <span id="hdr-regime" class="regime-pill bull">牛市</span>
+          </div>
           <span id="hdr-frx" class="metric-val mono frx-calm">16.50</span>
         </div>
       </div>
 
       <div class="topbar-right">
+        <button type="button" id="btn-market-board" class="top-action-btn market-board-btn" title="展开/收起半屏行情与个股估值面板 (快捷键 M)">📊 展开行情</button>
         <button type="button" id="btn-help" class="top-action-btn" title="玩法说明、市场特性与免责声明">ℹ 说明</button>
         <button type="button" id="btn-settings" class="top-action-btn" title="终端设置">⚙ 设置</button>
         <button type="button" id="btn-newgame" class="top-action-btn primary" title="开启新模拟">＋ 新游戏</button>
       </div>
     </header>
 
-    <!-- 3. 主三栏工作区 -->
+    <!-- 3. 主工作区（左侧精简代号+走势图栏，点击展开半屏完整行情与估值 + 主K线图 + 右侧盘口/下单） -->
     <main id="workspace">
-      <!-- 左侧：紧凑自选行情表格 -->
-      <aside id="watchlist-pane">
-        <div class="pane-header">
-          <span class="pane-title">自选行情</span>
-          <button type="button" class="mini-tab active" id="btn-wl-group" title="按板块分组/平铺切换">分组</button>
+      <aside id="watchlist-pane" class="wl-compact">
+        <div class="pane-header wl-header">
+          <span class="pane-title">行情</span>
+          <div class="wl-header-actions">
+            <input type="text" id="wl-search" class="wl-search wl-exp-only" placeholder="搜索代码/名称..." autocomplete="off" />
+            <button type="button" class="mini-tab active wl-exp-only" id="btn-wl-group" title="按板块分组/平铺切换">分组</button>
+            <button type="button" class="mini-tab wl-expand-btn" id="btn-wl-expand" title="展开/收起半屏完整行情与估值 (M)">展开 »</button>
+          </div>
         </div>
-        <div class="wl-filter-row" id="wl-filter-row">
+        <div class="wl-filter-row wl-exp-only" id="wl-filter-row">
           <button type="button" class="mini-tab active" data-wl-filter="all">全部</button>
-          <button type="button" class="mini-tab" data-wl-filter="index">指数</button>
-          <button type="button" class="mini-tab" data-wl-filter="stock">个股</button>
-          <button type="button" class="mini-tab" data-wl-filter="fx">外汇</button>
-          <button type="button" class="mini-tab" data-wl-filter="crypto">加密</button>
+          <button type="button" class="mini-tab" data-wl-filter="index">指数 (10)</button>
+          <button type="button" class="mini-tab" data-wl-filter="stock">个股 (27)</button>
+          <button type="button" class="mini-tab" data-wl-filter="fx">外汇 (11)</button>
+          <button type="button" class="mini-tab" data-wl-filter="crypto">加密 (5)</button>
         </div>
         <div class="wl-table-wrap">
           <table class="data-table wl-table" id="watchlist-table">
             <thead>
               <tr>
-                <th data-sort="symbol" class="col-left sortable">代码/名称</th>
-                <th data-sort="price" class="col-right sortable">最新价</th>
-                <th data-sort="change" class="col-right sortable">涨跌</th>
-                <th data-sort="changePct" class="col-right sortable">涨跌幅</th>
-                <th data-sort="dayVolume" class="col-right sortable">成交量</th>
+                <th data-sort="symbol" class="col-left sortable">代码</th>
+                <th data-sort="name" class="col-left sortable wl-exp-only">名称</th>
+                <th class="col-center">走势</th>
+                <th data-sort="price" class="col-right sortable wl-exp-only">最新价</th>
+                <th data-sort="change" class="col-right sortable wl-exp-only">涨跌</th>
+                <th data-sort="changePct" class="col-right sortable wl-exp-only">涨跌幅</th>
+                <th data-sort="dayVolume" class="col-right sortable wl-exp-only">成交量</th>
+                <th data-sort="marketCapB" class="col-right sortable wl-exp-only">总市值</th>
+                <th data-sort="pe" class="col-right sortable wl-exp-only">PE</th>
+                <th data-sort="valRank" class="col-center sortable wl-exp-only">估值</th>
               </tr>
             </thead>
             <tbody id="watchlist-body"></tbody>
@@ -111,15 +162,22 @@
         <div id="quote-header">
           <div class="quote-main">
             <div class="quote-title-row">
-              <span id="q-symbol" class="q-symbol mono">NQX</span>
-              <span id="q-name" class="q-name">星港科技综合指数</span>
+              <button type="button" id="btn-quote-switch" class="quote-switch-btn" title="点击展开/收起半屏行情面板 (M)">
+                <span id="q-symbol" class="q-symbol mono">NQX</span>
+                <span id="q-name" class="q-name">星港科技综合指数</span>
+                <span class="q-switch-caret">▾</span>
+              </button>
               <span id="q-tag" class="q-tag">指数 · US</span>
+              <span id="q-limit-tag" class="q-tag q-limit-tag hidden">无涨跌幅限制</span>
+              <span id="q-secular-badge" class="secular-pill hidden"></span>
+              <span id="q-val-badge" class="val-pill hidden">合理</span>
               <span id="q-halt-badge" class="halt-badge hidden">熔断停牌</span>
             </div>
             <div class="quote-price-row">
               <span id="q-price" class="q-price mono">--</span>
               <span id="q-change" class="q-change mono">--</span>
               <span id="q-changepct" class="q-changepct mono">--</span>
+              <span id="q-val-summary" class="q-val-summary mono hidden"></span>
             </div>
             <div id="q-traits" class="q-traits" title=""></div>
           </div>
@@ -135,15 +193,24 @@
 
         <div id="chart-toolbar">
           <div class="tb-left">
-            <div class="tf-group">
-              <button class="tf-btn" data-tf="intraday">分时</button>
-              <button class="tf-btn" data-tf="5m">5分钟</button>
-              <button class="tf-btn active" data-tf="1d">日K</button>
+            <div class="tf-group" role="group" aria-label="K线周期">
+              <button type="button" class="tf-btn" data-tf="intraday">分时</button>
+              <button type="button" class="tf-btn" data-tf="1m">1分</button>
+              <button type="button" class="tf-btn" data-tf="5m">5分</button>
+              <button type="button" class="tf-btn" data-tf="15m">15分</button>
+              <button type="button" class="tf-btn" data-tf="60m">1时</button>
+              <span class="tf-subsep"></span>
+              <button type="button" class="tf-btn active" data-tf="1d">日K</button>
+              <button type="button" class="tf-btn" data-tf="1w">周K</button>
+              <button type="button" class="tf-btn" data-tf="1M">月K</button>
+              <button type="button" class="tf-btn" data-tf="1Y">年K</button>
+              <button type="button" class="tf-btn" data-tf="all" title="全历史周期总览">全部</button>
             </div>
             <div class="tb-sep"></div>
             <div class="ind-group">
               <button type="button" class="ind-btn active" id="ind-ma">MA5/20</button>
               <button type="button" class="ind-btn active" id="ind-vol">VOL</button>
+              <button type="button" class="ind-btn" id="ind-log" title="切换对数坐标（适合长周期月K/年K/全部历史）">对数</button>
               <button type="button" class="ind-btn active" id="ind-pos">持仓线</button>
               <button type="button" class="ind-btn active" id="ind-news">新闻点</button>
               <button type="button" class="ind-btn" id="btn-chart-reset" title="重置缩放并回到最新K线 (或双击图表)">⟲ 最新</button>
@@ -157,6 +224,8 @@
         <div id="chart-container">
           <canvas id="main-chart"></canvas>
           <div id="chart-news-tooltip" class="chart-news-tooltip hidden"></div>
+          <!-- 突发新闻与熔断 Toast 容器（固定在主图顶部居中，永不遮挡右侧下单面板） -->
+          <div id="toast-container"></div>
         </div>
       </section>
 
@@ -393,16 +462,13 @@
       <div class="sb-center mono">
         <span>种子: <strong id="sb-seed">--</strong></span>
         <span class="sb-sep">|</span>
-        <span>速度: <strong id="sb-speed">1x</strong></span>
+        <span>速度: <strong id="sb-speed">10m/s</strong></span>
       </div>
       <div class="sb-right">
-        <span>快捷键: <kbd>Space</kbd> 暂停/继续 &nbsp;<kbd>B</kbd> 快速做多 &nbsp;<kbd>S</kbd> 快速做空 &nbsp;滚轮缩放图表</span>
+        <span>快捷键: <kbd>M</kbd> 展开/收起行情 &nbsp;<kbd>Space</kbd> 暂停 &nbsp;<kbd>[</kbd><kbd>]</kbd> 调速 &nbsp;<kbd>B</kbd> 做多 &nbsp;<kbd>S</kbd> 做空</span>
       </div>
     </footer>
   </div>
-
-  <!-- 突发新闻 Toast 容器 -->
-  <div id="toast-container"></div>
 
   <!-- 玩法说明 / 市场特性 / 免责声明弹窗 -->
   <div id="help-modal" class="modal-backdrop hidden">
@@ -419,11 +485,11 @@
       <div class="modal-body help-body">
         <div class="htab-pane active" id="hpane-guide">
           <div class="help-section">
-            <h4>1. 三大交易板块与交易机制</h4>
+            <h4>1. 三大交易板块与交易时段</h4>
             <ul>
-              <li><strong>股指与个股</strong>：5 大虚构全球指数 + 16 只成分股，含市场状态切换与波动聚集；指数单日跌 <strong>7% / 13% / 20%</strong> 触发熔断停牌（15分钟 / 15分钟 / 当日停牌）。</li>
-              <li><strong>外汇大盘</strong>：联邦元指数及 4 组主要货币对，低波动、均值回归、点差与手续费极低（0.01%），含避险货币与联系汇率窄幅区间机制，<strong>无熔断</strong>。</li>
-              <li><strong>加密货币</strong>：加密综合指数及 4 大虚构币种，模拟 7×24 独立牛熊周期（狂热牛/平稳/熊市/寒冬）、趋势动量、肥尾跳跃与 Meme 暴拉回吐，最高 10x–20x 杠杆，<strong>无熔断</strong>。</li>
+              <li><strong>股指与个股（每日 09:30–16:30 开盘）</strong>：覆盖美/欧/亚 <strong>10 大虚构全球指数</strong> + 27 只成分股；闭市时段（16:30–次日 09:30）行情休市、无法开仓或平仓，且挂单/止盈止损暂停触发；兼具全球 6 态周期与<strong>单市场跨十年结构周期</strong>；<strong>美股、港股、欧股个股无涨跌幅限制</strong>，沪申主板 ±10% / 创业板 ±20%、日股 ±20%、韩股 ±30% 涨跌停板；指数支持下跌（-7%/-13%/-20%）与暴涨（+8%/+15%）双向熔断。</li>
+              <li><strong>外汇大盘（全日 24 小时开放）</strong>：联邦元指数及 <strong>10 组主要货币与交叉盘</strong>（欧罗、银镑、东瀛円、香江元联汇、汉城圜、离岸人明币、瑞朗、澳联元、枫叶元、欧罗/东瀛円），股市闭市期间照常实时跳价与交易，低波动、均值回归、点差与手续费极低（0.01%），<strong>无熔断</strong>。</li>
+              <li><strong>加密货币（7×24 全日开放）</strong>：加密综合指数及 4 大虚构币种，全天候不间断行情与交易，独立牛熊周期（狂热牛/平稳/熊市/寒冬）、趋势动量、肥尾跳跃与 Meme 暴拉回吐，最高 10x–20x 杠杆，<strong>无熔断</strong>。</li>
             </ul>
           </div>
           <div class="help-section">
@@ -438,8 +504,8 @@
           <div class="help-section">
             <h4>3. 快捷操作</h4>
             <ul>
-              <li><kbd>Space</kbd> 暂停 / 继续时钟；<kbd>B</kbd> 快速买入做多当前标的；<kbd>S</kbd> 快速卖出做空当前标的。</li>
-              <li>图表区支持鼠标滚轮缩放、左键拖拽平移、悬停查看 OHLC 与新闻标记、双击或点击 <code>⟲ 最新</code> 复位视图。</li>
+              <li><kbd>Space</kbd> 暂停 / 继续时钟；<kbd>[</kbd> / <kbd>]</kbd> 逐档调节模拟时间速度（共 15 档：<code>1s / 5s / 30s / 1m / 5m / 10m / 30m / 1h / 4h / 12h / 1d / 5d / 15d / 30d / 60d</code> 每秒）；<kbd>B</kbd> 快速买入做多当前标的；<kbd>S</kbd> 快速卖出做空当前标的。</li>
+              <li>图表区支持多周期 K 线切换（分时、1分、5分、15分、1时、日K、周K、月K、年K、全部历史）及对数坐标，支持鼠标滚轮缩放、左键拖拽平移、悬停查看 OHLC 与历史重大新闻标记、双击或点击 <code>⟲ 最新</code> 复位视图。</li>
             </ul>
           </div>
         </div>
@@ -448,11 +514,11 @@
           <div class="help-board-summary">
             <div class="hbs-card">
               <div class="hbs-title">股指与个股</div>
-              <div class="hbs-desc">4 态马尔可夫链 + GARCH(1,1) + 全球/区域因子；指数最高 100x、个股 50x，手续费 0.05%，有三级熔断。</div>
+              <div class="hbs-desc">6 态马尔可夫链（含小概率泡沫/股灾）+ GARCH(1,1) + 欧美亚三区域因子；指数最高 100x、个股 50x，手续费 0.05%，支持下跌(-7/-13/-20%)与暴涨(+8/+15%)双向熔断。</div>
             </div>
             <div class="hbs-card">
               <div class="hbs-title">外汇大盘</div>
-              <div class="hbs-desc">联邦元因子 + 缓慢公允值均值回归 + 避险东瀛円套息平仓 + 香江元 [7.75, 7.85] 联汇；最高 100x，手续费 0.01%，无熔断。</div>
+              <div class="hbs-desc">联邦元因子 + 避险瑞朗/东瀛円 + 商品澳联元/枫叶元 + 汉城圜/离岸人明币 + 香江元 [7.75, 7.85] 联汇；最高 100x，手续费 0.01%，无熔断。</div>
             </div>
             <div class="hbs-card">
               <div class="hbs-title">加密货币</div>
@@ -557,10 +623,19 @@
             <button type="button" class="cap-btn" data-cap="1000000">1,000,000</button>
           </div>
         </div>
+        <div class="ng-field">
+          <label>开盘前历史跨度（支持月K / 年K / 全部历史预览）</label>
+          <div class="hist-options">
+            <button type="button" class="hist-btn" data-years="5">5年</button>
+            <button type="button" class="hist-btn" data-years="10">10年</button>
+            <button type="button" class="hist-btn active" data-years="20">20年</button>
+            <button type="button" class="hist-btn" data-years="30">30年</button>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close="newgame-modal">取消</button>
-        <button id="btn-start-newgame" class="btn-primary">生成250日历史并开盘</button>
+        <button id="btn-start-newgame" class="btn-primary">生成20年历史并开盘</button>
       </div>
     </div>
   </div>

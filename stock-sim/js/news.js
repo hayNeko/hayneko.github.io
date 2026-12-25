@@ -981,6 +981,335 @@
       coinShock: -0.180,
       headline: '链上预警：{coinName}({coinSym})基金会多签地址疑似大额抛售跑路',
       body: '恐慌性抛盘在薄弱深度下迅速击穿买盘支撑，市场紧急核查项目方钱包动向。'
+    },
+
+    // === 11. 全球新增区域市场（韩国 / 英国 / 德法欧洲 / 沪申 / 扩展外汇）与泡沫/股灾/救市暴涨 ===
+    {
+      id: 'kr_chip_boom',
+      cat: '汉城市场',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.16,
+      impacts: { KSX: 0.018, NQX: 0.006, TKX: 0.005, tech_semi: 0.024, 'FDU/HNW': -0.007 },
+      headline: '汉城半导体与高带宽存储出口同比大增{pctBig}%，芯片权重股全线爆发',
+      body: '外资大幅净买入高丽科技龙头，汉城综合指数领涨亚太市场，汉城圜同步走强。'
+    },
+    {
+      id: 'kr_geo_shock',
+      cat: '半岛局势',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.42,
+      impacts: { KSX: -0.042, TKX: -0.015, HSX: -0.012, SHX: -0.009, 'FDU/HNW': 0.018, 'FDU/SWF': -0.007, 'FDU/TKY': -0.008 },
+      headline: '突发：朝鲜半岛海域摩擦骤然升级，汉城股市遭遇外资恐慌性抛售',
+      body: '地缘风险触发程序化止损与杠杆平仓，汉城综合指数重挫逼近熔断阈值，汉城圜急贬。'
+    },
+    {
+      id: 'kr_shortsell_squeeze',
+      cat: '汉城市场',
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 35,
+      volBoost: 0.35,
+      impacts: { KSX: 0.052, tech_semi: 0.032, 'FDU/HNW': -0.009 },
+      headline: '汉城金融监管部门宣布临时全面禁止卖空，高丽股市上演暴力逼空行情',
+      body: '空头被迫集中回补推升指数急速拉升，汉城综合指数盘中暴涨并逼近向上熔断线。'
+    },
+    {
+      id: 'uk_boe_surprise_cut',
+      cat: '英伦央行',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 26,
+      volBoost: 0.14,
+      impacts: { FTS: 0.014, DXG: 0.006, PRX: 0.006, 'SLP/FDU': -0.009 },
+      headline: '英伦银行意外提前降息{bps}个基点，伦城蓝筹与跨国出口股走强',
+      body: '宽松信号压低银镑汇率，海外营收占比较高的伦城富时100权重股普遍获益上涨。'
+    },
+    {
+      id: 'uk_gilt_crisis',
+      cat: '英伦市场',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 42,
+      volBoost: 0.38,
+      impacts: { FTS: -0.028, DXG: -0.014, PRX: -0.014, SPR: -0.008, 'SLP/FDU': -0.022, 'FDU/SWF': -0.008 },
+      headline: '突发：伦城激进减税预算引爆国债抛售潮，养老金面临追加保证金压力',
+      body: '长端英债收益率飙升引发流动性警报，银镑闪崩、伦城富时100与欧股联动下挫。'
+    },
+    {
+      id: 'eu_ecb_dovish',
+      cat: '欧洲央行',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.15,
+      impacts: { DXG: 0.015, PRX: 0.014, FTS: 0.008, 'ERO/FDU': -0.007, 'ERO/TKY': -0.006 },
+      headline: '欧洲央行释放加速降息与定向再融资信号，德法股市联袂大涨',
+      body: '制造业融资成本预期下降提振莱茵工业与欧陆消费板块，德意志40与巴黎40领涨欧洲。'
+    },
+    {
+      id: 'eu_energy_crunch',
+      cat: '欧洲宏观',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 48,
+      volBoost: 0.40,
+      impacts: { DXG: -0.032, PRX: -0.026, FTS: -0.012, energy: 0.028, 'ERO/FDU': -0.014, 'FDU/SWF': -0.010, 'ERO/TKY': -0.016 },
+      headline: '突发：欧陆天然气主干管道意外中断，欧洲工业电力成本飙升',
+      body: '市场担忧莱茵重工业面临停产减产风险，德意志40与巴黎40大幅跳水，瑞朗避险飙升。'
+    },
+    {
+      id: 'cn_mega_stimulus',
+      cat: '亚太政策',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.45,
+      regimeBias: { BULL: 0.0018, BUBBLE: 0.0010 },
+      impacts: { SHX: 0.058, HSX: 0.048, KSX: 0.018, TKX: 0.012, FTS: 0.010, 'FDU/RMN': -0.011, 'AOD/FDU': 0.014, energy: 0.016 },
+      headline: '重磅：内陆出台超预期降准降息与万亿财政刺激组合拳，亚太资产沸腾',
+      body: '流动性预期全面逆转引发踏空资金蜂拥入场，沪申300与香江恒升暴力拉升，澳联元与离岸人明币同步走强。'
+    },
+    {
+      id: 'cn_property_stress',
+      cat: '亚太宏观',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 46,
+      volBoost: 0.36,
+      impacts: { SHX: -0.036, HSX: -0.034, KSX: -0.014, FTS: -0.010, 'FDU/RMN': 0.010, 'AOD/FDU': -0.015 },
+      headline: '内陆头部地产商债务重组方案受挫，信用风险担忧波及亚太与商品市场',
+      body: '沪申300与香江恒升承压下挫，铁矿石需求预期转弱拖累澳联元与矿业蓝筹。'
+    },
+    {
+      id: 'fx_snb_intervention',
+      cat: '外汇动态',
+      board: 'fx',
+      severity: 4,
+      sentiment: 0,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 32,
+      volBoost: 0.14,
+      impacts: { 'FDU/SWF': 0.018, 'ERO/FDU': 0.005 },
+      headline: '瑞朗央行意外入市抛售瑞朗并下调政策利率，打击过度升值投机盘',
+      body: '联邦元/瑞朗盘中直线拉升逾1.5%，欧系货币波动率短线放大。'
+    },
+    {
+      id: 'fx_aud_commodity_surge',
+      cat: '外汇动态',
+      board: 'fx',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 26,
+      volBoost: 0.08,
+      impacts: { 'AOD/FDU': 0.012, 'FDU/MPD': -0.006 },
+      headline: '全球工业金属与铁矿石期货全线走高，商品货币澳联元强势突破',
+      body: '亚太补库需求超预期支撑资源出口国汇率，澳联元/联邦元与枫叶元同步走强。'
+    },
+    {
+      id: 'fx_cad_oil_shock',
+      cat: '外汇动态',
+      board: 'fx',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 26,
+      volBoost: 0.08,
+      impacts: { 'FDU/MPD': -0.011, 'AOD/FDU': 0.004 },
+      headline: '国际原油供应意外收紧大涨逾5%，北美能源货币枫叶元强劲升值',
+      body: '贸易条件改善推动买盘涌入枫叶元，联邦元/枫叶元跌穿关键均线支撑。'
+    },
+    {
+      id: 'fx_eurjpy_carry_unwind',
+      cat: '外汇突发',
+      board: 'fx',
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 36,
+      volBoost: 0.18,
+      impacts: { 'ERO/TKY': -0.026, 'FDU/TKY': -0.018, 'FDU/SWF': -0.010, 'FDU/HNW': 0.010 },
+      headline: '突发：全球高息套息交易遭遇连锁平仓，欧罗/东瀛円盘中闪崩',
+      body: '风险资产剧烈震荡迫使宏观对冲基金紧急回补东瀛円与瑞朗融资空头，避险货币全线暴涨。'
+    },
+    {
+      id: 'global_bubble_mania',
+      cat: '市场狂热',
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 55,
+      volBoost: 0.35,
+      regimeBias: { BULL: 0.0030, BUBBLE: 0.0080 },
+      impacts: { NQX: 0.034, SPR: 0.020, DJW: 0.016, KSX: 0.030, SHX: 0.032, HSX: 0.026, DXG: 0.020, PRX: 0.018, TKX: 0.022, FTS: 0.012, CRYPTO: 0.060, 'AOD/FDU': 0.010 },
+      headline: '【非理性繁荣】全球散户开户与融资余额创历史峰值，科技与成长股掀逼空狂潮',
+      body: '颠覆性技术叙事叠加热钱涌入令多国股指加速脱离基本面，市场估值进入高波动泡沫敏感区。'
+    },
+    {
+      id: 'global_liquidity_crash',
+      cat: '系统性股灾',
+      severity: 5,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 80,
+      volBoost: 1.15,
+      regimeBias: { CRISIS: 0.0080, CRASH: 0.0180 },
+      impacts: { NQX: -0.064, SPR: -0.056, DJW: -0.052, FTS: -0.046, DXG: -0.056, PRX: -0.054, TKX: -0.060, KSX: -0.066, HSX: -0.064, SHX: -0.058, finance: -0.075, FX_USD: 0.014, 'FDU/TKY': -0.024, 'FDU/SWF': -0.018, 'FDU/HNW': 0.024, 'AOD/FDU': -0.022, 'ERO/TKY': -0.028, CRYPTO: -0.100 },
+      headline: '黑天鹅：全球大型金融清算机构爆发流动性挤兑，多国股市面临熔断冲击',
+      body: '跨市场杠杆连环平仓引发无差别抛售，欧美亚主要股指集体暴跌，避险资金疯狂涌入联邦元、东瀛円与瑞朗。'
+    },
+    {
+      id: 'global_cb_rescue_meltup',
+      cat: '联合救市',
+      severity: 5,
+      sentiment: 1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 65,
+      volBoost: 0.90,
+      regimeBias: { BULL: 0.0035, SIDEWAYS: 0.0040, CRISIS: -0.0040, CRASH: -0.0080 },
+      impacts: { NQX: 0.068, SPR: 0.058, DJW: 0.054, FTS: 0.046, DXG: 0.056, PRX: 0.054, TKX: 0.062, KSX: 0.066, HSX: 0.064, SHX: 0.060, FX_USD: -0.012, 'AOD/FDU': 0.018, 'FDU/HNW': -0.018, 'ERO/TKY': 0.020, CRYPTO: 0.095 },
+      headline: '史诗级救市：全球六大央行紧急宣布联合降息与无限流动性互换，全球股市暴力逼空',
+      body: '空头仓位遭遇历史性轧空踩踏，欧美亚各大股指盘中垂直拉升，多个市场触及或逼近向上暴涨熔断线。'
+    },
+
+    // === 12. 个股极端催化剂（单日飙升 / 急挫 — 无涨跌幅市场可暴力波动，有涨跌停市场直封涨跌停）===
+    {
+      id: 'stock_ext_buyout',
+      cat: '个股并购',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 30,
+      volBoost: 0.08,
+      stockShock: 0.40,
+      headline: '重磅并购：{stockName}({stockSym})获行业巨头高溢价现金收购要约，股价直线飙升',
+      body: '收购方提出较前收盘溢价近五成的私有化方案，买盘瞬间扫空卖单，无涨跌幅限制市场大幅跳空暴涨。'
+    },
+    {
+      id: 'stock_ext_breakthrough',
+      cat: '个股突破',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 35,
+      volBoost: 0.08,
+      stockShock: 0.45,
+      headline: '突发利好：{stockName}({stockSym})核心产品获颠覆性突破并斩获百亿级超级大单',
+      body: '多家顶级投行紧急上调目标价逾一倍，资金蜂拥抢筹推动该股单日罕见暴涨。'
+    },
+    {
+      id: 'stock_ext_squeeze',
+      cat: '个股逼空',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.10,
+      stockShock: 0.52,
+      headline: '史诗级逼空：{stockName}({stockSym})空头仓位过高引发散户与量化合力轧空暴涨',
+      body: '高额融券空头被迫不计成本平仓止损，成交量放大十倍以上，该股盘中垂直拉升。'
+    },
+    {
+      id: 'stock_ext_blowout',
+      cat: '个股业绩',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 32,
+      volBoost: 0.06,
+      stockShock: 0.30,
+      headline: '业绩狂飙：{stockName}({stockSym})季报营收与净利润双双翻倍，大幅上调全年指引',
+      body: '核心业务毛利率远超市场最乐观预期，机构资金大举扫货推升估值重估。'
+    },
+    {
+      id: 'stock_ext_fraud_report',
+      cat: '做空狙击',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 40,
+      volBoost: 0.10,
+      stockShock: -0.46,
+      headline: '突发做空：知名做空机构发布长篇报告指控{stockName}({stockSym})涉嫌系统性财务造假',
+      body: '报告直指公司虚增海外营收与关联交易，市场信任瞬间崩塌引发恐慌性踩踏急挫。'
+    },
+    {
+      id: 'stock_ext_product_fail',
+      cat: '重大利空',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 38,
+      volBoost: 0.09,
+      stockShock: -0.44,
+      headline: '重大黑天鹅：{stockName}({stockSym})拳头产品曝严重缺陷遭监管禁售/核心试验宣告失败',
+      body: '未来三年业绩增长逻辑遭遇毁灭性打击，卖盘涌出导致该股单日断崖式暴跌。'
+    },
+    {
+      id: 'stock_ext_earnings_bomb',
+      cat: '业绩爆雷',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      halfLife: 34,
+      volBoost: 0.07,
+      stockShock: -0.34,
+      headline: '业绩爆雷：{stockName}({stockSym})突发巨额商誉减值并由盈转亏，下调全年盈利指引',
+      body: '主营业务订单断崖下滑远逊预期，多家机构紧急下调评级引发集中抛售。'
+    },
+    {
+      id: 'stock_ext_default_probe',
+      cat: '信用危机',
+      stockSpecific: true,
+      stockExtreme: true,
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 42,
+      volBoost: 0.10,
+      stockShock: -0.52,
+      headline: '突发警报：{stockName}({stockSym})实控人涉嫌违规被立案调查且美元债触发交叉违约',
+      body: '银行紧急收紧授信额度引发流动性危机担忧，该股遭遇无差别恐慌抛售重挫。'
     }
   ];
 
@@ -991,7 +1320,7 @@
       title: '联邦储备委员会利率决议',
       intervalDays: 30,
       offsetDays: 14,
-      tickOfDay: 270, // 14:00
+      tickOfDay: 840, // 14:00
       importance: 5,
       outcomes: [
         {
@@ -1025,7 +1354,7 @@
       title: '联邦月度非农就业报告',
       intervalDays: 21,
       offsetDays: 4,
-      tickOfDay: 30, // 10:00
+      tickOfDay: 600, // 10:00
       importance: 4,
       outcomes: [
         {
@@ -1059,7 +1388,7 @@
       title: '联邦月度CPI通胀数据',
       intervalDays: 21,
       offsetDays: 11,
-      tickOfDay: 30, // 10:00
+      tickOfDay: 600, // 10:00
       importance: 4,
       outcomes: [
         {
@@ -1093,7 +1422,7 @@
       title: '东瀛央行货币政策会议',
       intervalDays: 35,
       offsetDays: 20,
-      tickOfDay: 60, // 10:30
+      tickOfDay: 630, // 10:30
       importance: 4,
       outcomes: [
         {
@@ -1127,7 +1456,7 @@
       title: '欧罗央行利率决议',
       intervalDays: 30,
       offsetDays: 7,
-      tickOfDay: 270, // 14:00
+      tickOfDay: 840, // 14:00
       importance: 4,
       board: 'fx',
       useAltRng: true,
@@ -1163,7 +1492,7 @@
       title: '加密资产监管听证会',
       intervalDays: 45,
       offsetDays: 25,
-      tickOfDay: 60, // 10:30
+      tickOfDay: 630, // 10:30
       importance: 4,
       board: 'crypto',
       useAltRng: true,
@@ -1200,6 +1529,7 @@
     constructor(rng, instruments) {
       this.rng = rng;
       this.altRng = new SIM.RNG(String(rng.seed) + ':news_alt');
+      this.stockExtRng = new SIM.RNG(String(rng.seed) + ':stock_ext');
       this.instruments = instruments || [];
       this.stocks = this.instruments.filter(function (ins) {
         return ins.type === 'stock';
@@ -1210,10 +1540,12 @@
       this._nextId = 1;
       this.history = []; // most recent last, capped to keep memory bounded
       this.maxHistory = 600;
+      this.majorHistory = []; // severity >= 4 events across full multi-year history
+      this.maxMajorHistory = 600;
       this.activeDrifts = []; // { keys, vals, rawVals, decay, volBoost, volDecay, board, ... }
       this.pendingRumors = []; // { resolveTick, template, extra, rumorImpacts, targetSymbol, useAltRng }
       this.calendar = []; // generated dynamically for a rolling window
-      this.regimeBias = { BULL: 0, SIDEWAYS: 0, BEAR: 0, CRISIS: 0 };
+      this.regimeBias = { BULL: 0, SIDEWAYS: 0, BEAR: 0, CRISIS: 0, BUBBLE: 0, CRASH: 0 };
 
       // Keep original equity pools strictly unchanged
       const isEquityTpl = function (t) {
@@ -1229,7 +1561,10 @@
         return isEquityTpl(t) && !t.stockSpecific && t.severity === 5;
       });
       this._stockTemplates = NEWS_TEMPLATES.filter(function (t) {
-        return isEquityTpl(t) && !!t.stockSpecific;
+        return isEquityTpl(t) && !!t.stockSpecific && !t.stockExtreme;
+      });
+      this._stockExtremeTemplates = NEWS_TEMPLATES.filter(function (t) {
+        return !!t.stockExtreme;
       });
 
       // Separate FX & Crypto pools (major sev>=4 isolated from daily small news)
@@ -1248,6 +1583,77 @@
       this._coinTemplates = NEWS_TEMPLATES.filter(function (t) {
         return !!t.coinSpecific && t.severity <= 3;
       });
+
+      this._dailyCompensator = this._computeDailyCompensator();
+    }
+
+    _computeDailyCompensator() {
+      const comp = Object.create(null);
+      const addPool = function (pool, ratePerDay, scaleMean) {
+        if (!pool || pool.length === 0) return;
+        const w = ratePerDay / pool.length;
+        for (let i = 0; i < pool.length; i++) {
+          const tpl = pool[i];
+          const netFactor = tpl.overshoot ? 0.78 : 0.92;
+          const mult = w * scaleMean * netFactor;
+          if (tpl.impacts) {
+            for (const k in tpl.impacts) {
+              if (Object.prototype.hasOwnProperty.call(tpl.impacts, k)) {
+                comp[k] = (comp[k] || 0) + tpl.impacts[k] * mult;
+              }
+            }
+          }
+        }
+      };
+      // Match exact stepDaily arrival rates & scale means (range(0.78,1.28) => mean 1.03; small range(0.70,1.20)*0.85 => 0.8075)
+      addPool(this._swanTemplates, 1 / 180, 1.03);
+      addPool(this._majorTemplates, 1 / 22 + 0.015, 1.03);
+      // Small templates do not apply netFactor in stepDaily (already multiplied by 0.85)
+      if (this._smallTemplates.length > 0) {
+        const wSmall = (2 / this._smallTemplates.length) * 0.95 * 0.85;
+        for (let i = 0; i < this._smallTemplates.length; i++) {
+          const imp = this._smallTemplates[i].impacts;
+          if (!imp) continue;
+          for (const k in imp) {
+            if (Object.prototype.hasOwnProperty.call(imp, k)) {
+              comp[k] = (comp[k] || 0) + imp[k] * wSmall;
+            }
+          }
+        }
+      }
+      addPool(this._fxMajorTemplates, 1 / 45, 1.03);
+      addPool(this._cryptoMajorTemplates, 1 / 28, 1.03);
+      // Stock-specific template mean (stepDaily draws 0.75/day across all stocks)
+      if (this._stockTemplates.length > 0 && this.stocks.length > 0) {
+        let sumStock = 0;
+        for (let i = 0; i < this._stockTemplates.length; i++) {
+          sumStock += this._stockTemplates[i].stockShock || 0;
+        }
+        const avgPerStock = (sumStock / this._stockTemplates.length) * (0.75 / this.stocks.length) * 0.95 * 0.85;
+        for (let i = 0; i < this.stocks.length; i++) {
+          const sym = this.stocks[i].symbol;
+          comp[sym] = (comp[sym] || 0) + avgPerStock;
+        }
+      }
+      // Extreme single-stock catalyst compensator (stepDaily draws 1/14 per day across all stocks)
+      if (this._stockExtremeTemplates.length > 0 && this.stocks.length > 0) {
+        let sumExt = 0;
+        for (let i = 0; i < this._stockExtremeTemplates.length; i++) {
+          const tpl = this._stockExtremeTemplates[i];
+          const nf = tpl.overshoot ? 0.78 : 0.92;
+          sumExt += (tpl.stockShock || 0) * nf;
+        }
+        const avgExt = (sumExt / this._stockExtremeTemplates.length) * (1 / (14 * this.stocks.length)) * 1.03;
+        for (let i = 0; i < this.stocks.length; i++) {
+          const sym = this.stocks[i].symbol;
+          comp[sym] = (comp[sym] || 0) + avgExt;
+        }
+      }
+      return comp;
+    }
+
+    getDailyCompensator() {
+      return this._dailyCompensator;
     }
 
     static getTemplateCount() {
@@ -1268,8 +1674,8 @@
         for (let i = 0; i < CALENDAR_DEFS.length; i++) {
           const def = CALENDAR_DEFS[i];
           if (d >= def.offsetDays && (d - def.offsetDays) % def.intervalDays === 0) {
-            const hh = Math.floor((9 * 60 + 30 + def.tickOfDay) / 60);
-            const mm = (9 * 60 + 30 + def.tickOfDay) % 60;
+            const hh = Math.floor(def.tickOfDay / 60);
+            const mm = def.tickOfDay % 60;
             const timeStr = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
             this.calendar.push({
               id: 'cal_' + def.key + '_' + d,
@@ -1293,6 +1699,33 @@
       }
     }
 
+    syncCalendarAfterFastDays(currentDayIndex) {
+      this.calendar = [];
+      this._lastCalendarGenDay = currentDayIndex - 1;
+      this._ensureCalendarUpTo(currentDayIndex + 65);
+    }
+
+    getChartNews(timeframe) {
+      if (timeframe === '1w' || timeframe === '1M' || timeframe === '1Y' || timeframe === 'all') {
+        return this.majorHistory;
+      }
+      if (timeframe === '1d') {
+        if (this.majorHistory.length === 0) return this.history;
+        if (this.history.length === 0) return this.majorHistory;
+        const firstHistId = this.history[0].id;
+        const merged = [];
+        for (let i = 0; i < this.majorHistory.length; i++) {
+          const m = this.majorHistory[i];
+          if (m.id < firstHistId) merged.push(m);
+        }
+        for (let i = 0; i < this.history.length; i++) {
+          merged.push(this.history[i]);
+        }
+        return merged;
+      }
+      return this.history;
+    }
+
     getCalendar(currentDayIndex) {
       this._ensureCalendarUpTo(currentDayIndex + 60);
       return this.calendar.filter(function (ev) {
@@ -1305,6 +1738,125 @@
       this.regimeBias.SIDEWAYS *= 0.45;
       this.regimeBias.BEAR *= 0.45;
       this.regimeBias.CRISIS *= 0.45;
+      this.regimeBias.BUBBLE *= 0.45;
+      this.regimeBias.CRASH *= 0.45;
+    }
+
+    emitRegimeNews(newRegimeName, prevRegimeName, clock, recordInFeed) {
+      let headline = null;
+      let body = null;
+      let severity = 4;
+      let sentiment = 0;
+      let tags = ['宏观周期'];
+
+      if (newRegimeName === 'BUBBLE') {
+        headline = '【泡沫形成】全球风险偏好步入非理性繁荣，多地股指估值与杠杆率急剧攀升';
+        body = '增量资金与投机情绪全面升温，高弹性指数易出现急拉逼空行情，同时尾部崩盘风险正在悄然积聚。';
+        sentiment = 1;
+        tags.push('泡沫', '突发');
+      } else if (newRegimeName === 'CRASH') {
+        severity = 5;
+        sentiment = -1;
+        headline =
+          prevRegimeName === 'BUBBLE'
+            ? '【泡沫破裂·股灾】高估值资产连锁踩踏，全球主要股指陷入系统性流动性股灾'
+            : '【系统性股灾】恐慌抛售演变为跨市场流动性危机，多国指数熔断风险急剧上升';
+        body = '保证金追缴与程序化止损形成负反馈螺旋，市场极易出现单日剧烈跳水熔断以及暴力反抽逼空。';
+        tags.push('股灾', '突发');
+      } else if (newRegimeName === 'CRISIS' && prevRegimeName !== 'CRASH') {
+        headline = '【经济危机警报】宏观衰退与信用收缩信号叠加，全球市场转入高波动危机状态';
+        body = '恐慌指数 FRX 明显抬升，风险资产抛压加重，避险货币走强且股指盘中熔断概率显著提高。';
+        sentiment = -1;
+        tags.push('危机', '突发');
+      } else {
+        return null;
+      }
+
+      const item = {
+        id: this._nextId++,
+        time: clock.totalTicks,
+        dateStr: clock.dateStr,
+        timeStr: clock.timeStr,
+        dayIndex: clock.dayIndex,
+        tickOfDay: clock.tickOfDay,
+        headline: headline,
+        body: body,
+        severity: severity,
+        sentiment: sentiment,
+        tags: tags,
+        impacts: { NQX: sentiment * 0.01, SPR: sentiment * 0.01, KSX: sentiment * 0.01, FTS: sentiment * 0.01, SHX: sentiment * 0.01 },
+        isBreaking: true,
+        isRumor: false,
+        targetSymbol: null
+      };
+      this._recordNews(item, !recordInFeed);
+      return item;
+    }
+
+    // Emit regional/index-specific historic secular bubble / collapse / lost-decade / break-even milestone news
+    emitSecularCycleNews(indexMeta, phaseName, details, clock, recordInFeed) {
+      if (!indexMeta) return null;
+      const name = indexMeta.name;
+      const sym = indexMeta.symbol;
+      let headline = null;
+      let body = null;
+      let severity = 4;
+      let sentiment = 0;
+      const tags = ['历史周期', sym];
+
+      if (phaseName === 'MEGA_BUBBLE') {
+        headline = '【超级泡沫】' + name + '(' + sym + ')在信贷与投机狂潮推动下加速暴涨，进入历史级资产泡沫期';
+        body = '增量资金持续涌入推动指数脱离基本面翻倍上行，市场狂热情绪空前高涨，长期崩盘隐患不断累积。';
+        sentiment = 1;
+        tags.push('超级泡沫', '突发');
+      } else if (phaseName === 'BUBBLE_COLLAPSE') {
+        severity = 5;
+        sentiment = -1;
+        headline = '【世纪泡沫破裂】' + name + '(' + sym + ')超级泡沫轰然崩塌，高杠杆出清引发深幅持续股灾';
+        body = '资产价格泡沫破裂触发连锁去杠杆与信用收缩，该市场从历史峰值深度回撤并面临多年阵痛。';
+        tags.push('泡沫破裂', '突发');
+      } else if (phaseName === 'LOST_DECADE') {
+        headline = '【长期套牢期】' + name + '(' + sym + ')步入漫长去杠杆与低迷盘整周期，历史高位恐需十年以上消化';
+        body = '泡沫清算后实体资产负债表修复缓慢，指数长期运行于历史峰值下方，呈典型「失落的十年」格局。';
+        sentiment = -1;
+        tags.push('去杠杆');
+      } else if (phaseName === 'SECULAR_RECOVERY') {
+        headline = '【结构性复苏】历经漫长出清与盈利修复，' + name + '(' + sym + ')开启多年牛市剑指历史前高';
+        body = '估值与企业治理重塑吸引全球长期配置资金回流，市场步入持续性重估与解套周期。';
+        sentiment = 1;
+        tags.push('结构复苏');
+      } else if (phaseName === 'BREAK_EVEN') {
+        severity = 5;
+        sentiment = 1;
+        const yrs = details && details.yearsUnderwater ? details.yearsUnderwater.toFixed(1) : '多';
+        headline = '【世纪解套】' + name + '(' + sym + ')历经 ' + yrs + ' 年漫长套牢后，今日终于重返并突破历史泡沫峰值！';
+        body = '跨越完整经济与世代周期后，该指数正式刷新多年前超级泡沫创下的历史最高纪录，载入金融史册。';
+        tags.push('世纪解套', '突发');
+      } else {
+        return null;
+      }
+
+      const impacts = {};
+      impacts[sym] = sentiment * 0.012;
+      const item = {
+        id: this._nextId++,
+        time: clock.totalTicks,
+        dateStr: clock.dateStr,
+        timeStr: clock.timeStr,
+        dayIndex: clock.dayIndex,
+        tickOfDay: clock.tickOfDay,
+        headline: headline,
+        body: body,
+        severity: severity,
+        sentiment: sentiment,
+        tags: tags,
+        impacts: impacts,
+        isBreaking: severity >= 4,
+        isRumor: false,
+        targetSymbol: sym
+      };
+      this._recordNews(item, !recordInFeed);
+      return item;
     }
 
     getRegimeBias() {
@@ -1344,17 +1896,181 @@
       return immediate;
     }
 
-    _recordNews(item) {
-      this.history.push(item);
-      if (this.history.length > this.maxHistory) {
-        this.history.shift();
+    _recordNews(item, majorOnly) {
+      if (!majorOnly) {
+        this.history.push(item);
+        if (this.history.length > this.maxHistory) {
+          this.history.shift();
+        }
       }
+      if (item.severity >= 4) {
+        this.majorHistory.push(item);
+        if (this.majorHistory.length > this.maxMajorHistory) {
+          this.majorHistory.shift();
+        }
+      }
+    }
+
+    _emitDailyMajor(tpl, clock, useAltRng, recordInFeed, customRng) {
+      const rng = customRng || (useAltRng ? this.altRng : this.rng);
+      const extra = {};
+      let targetSymbol = null;
+      const impacts = {};
+      const scale = rng.range(0.78, 1.28);
+
+      if (tpl.stockSpecific && this.stocks.length > 0) {
+        const stock = rng.pick(this.stocks);
+        extra.stockName = stock.name;
+        extra.stockSym = stock.symbol;
+        targetSymbol = stock.symbol;
+        impacts[stock.symbol] = tpl.stockShock * scale;
+      } else if (tpl.coinSpecific && this.coins.length > 0) {
+        const coin = rng.pick(this.coins);
+        extra.coinName = coin.name;
+        extra.coinSym = coin.symbol;
+        targetSymbol = coin.symbol;
+        impacts[coin.symbol] = tpl.coinShock * scale;
+      } else {
+        for (const k in tpl.impacts) {
+          if (Object.prototype.hasOwnProperty.call(tpl.impacts, k)) {
+            impacts[k] = tpl.impacts[k] * scale;
+          }
+        }
+      }
+
+      const headline = fillTemplate(tpl.headline, rng, extra);
+      const body = fillTemplate(tpl.body, rng, extra);
+      const item = {
+        id: this._nextId++,
+        time: clock.totalTicks,
+        dateStr: clock.dateStr,
+        timeStr: clock.timeStr,
+        dayIndex: clock.dayIndex,
+        tickOfDay: clock.tickOfDay,
+        headline: headline,
+        body: body,
+        severity: tpl.severity,
+        sentiment: tpl.sentiment,
+        tags: [tpl.cat].concat(tpl.severity >= 4 ? ['突发'] : []).concat(targetSymbol ? [targetSymbol] : Object.keys(impacts).slice(0, 3)),
+        impacts: impacts,
+        isBreaking: tpl.severity >= 4,
+        isRumor: false,
+        targetSymbol: targetSymbol
+      };
+      this._recordNews(item, !recordInFeed);
+
+      if (tpl.regimeBias && !useAltRng) {
+        for (const rk in tpl.regimeBias) {
+          if (Object.prototype.hasOwnProperty.call(this.regimeBias, rk)) {
+            this.regimeBias[rk] += tpl.regimeBias[rk];
+          }
+        }
+      }
+
+      // Net daily shock (accounting for immediate + decaying drift - partial overshoot)
+      const netFactor = tpl.overshoot ? 0.78 : 0.92;
+      const netShock = {};
+      for (const k in impacts) {
+        netShock[k] = impacts[k] * netFactor;
+      }
+      return {
+        item: item,
+        shock: netShock,
+        volBoost: tpl.volBoost || 0.35
+      };
+    }
+
+    // Fast 1-day news step used during multi-year historical pregeneration & fast-day live speeds
+    stepDaily(clock, recordInFeed) {
+      let shockMap = null;
+      let newsItems = null;
+      let volBoost = 0;
+      let fxVolBoost = 0;
+      let cryptoVolBoost = 0;
+      const rng = this.rng;
+      const arng = this.altRng;
+
+      const addShock = function (map) {
+        if (!shockMap) shockMap = Object.create(null);
+        for (const k in map) {
+          shockMap[k] = (shockMap[k] || 0) + map[k];
+        }
+      };
+
+      // 1. Equity swan / major news (matches daily arrival rate of stepTick + stepOvernight)
+      const pSwan = 1 / 180;
+      const pMajor = 1 / 22 + 0.015;
+      const uEq = rng.uniform();
+      if (uEq < pSwan + pMajor) {
+        const tpl = uEq < pSwan ? rng.pick(this._swanTemplates) : rng.pick(this._majorTemplates);
+        if (tpl) {
+          const res = this._emitDailyMajor(tpl, clock, false, recordInFeed);
+          addShock(res.shock);
+          volBoost += res.volBoost;
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+        }
+      }
+
+      // Lightweight numeric-only small-news shocks (preserves daily variance without generating 20k unused strings)
+      const smallDraws = 2;
+      for (let s = 0; s < smallDraws; s++) {
+        if (this._smallTemplates.length > 0) {
+          const tpl = rng.pick(this._smallTemplates);
+          if (tpl && tpl.impacts) {
+            const scale = rng.range(0.70, 1.20) * 0.85;
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in tpl.impacts) {
+              shockMap[k] = (shockMap[k] || 0) + tpl.impacts[k] * scale;
+            }
+          }
+        }
+      }
+      if (this.stocks.length > 0 && this._stockTemplates.length > 0 && rng.chance(0.75)) {
+        const st = rng.pick(this.stocks);
+        const tpl = rng.pick(this._stockTemplates);
+        if (st && tpl) {
+          if (!shockMap) shockMap = Object.create(null);
+          shockMap[st.symbol] = (shockMap[st.symbol] || 0) + tpl.stockShock * rng.range(0.70, 1.20) * 0.85;
+        }
+      }
+
+      // 2. FX major news (altRng)
+      if (this._fxMajorTemplates.length > 0 && arng.chance(1 / 45)) {
+        const tpl = arng.pick(this._fxMajorTemplates);
+        const res = this._emitDailyMajor(tpl, clock, true, recordInFeed);
+        addShock(res.shock);
+        fxVolBoost += res.volBoost;
+        if (!newsItems) newsItems = [];
+        newsItems.push(res.item);
+      }
+
+      // 3. Crypto major news (altRng)
+      if (this._cryptoMajorTemplates.length > 0 && arng.chance(1 / 28)) {
+        const tpl = arng.pick(this._cryptoMajorTemplates);
+        const res = this._emitDailyMajor(tpl, clock, true, recordInFeed);
+        addShock(res.shock);
+        cryptoVolBoost += res.volBoost;
+        if (!newsItems) newsItems = [];
+        newsItems.push(res.item);
+      }
+
+      // 4. Dramatic single-stock extreme catalyst (buyout/squeeze/fraud/product failure) via isolated stockExtRng
+      if (this.stocks.length > 0 && this._stockExtremeTemplates.length > 0 && this.stockExtRng.chance(1 / 14)) {
+        const tpl = this.stockExtRng.pick(this._stockExtremeTemplates);
+        const res = this._emitDailyMajor(tpl, clock, false, recordInFeed, this.stockExtRng);
+        addShock(res.shock);
+        if (!newsItems) newsItems = [];
+        newsItems.push(res.item);
+      }
+
+      return { shockMap: shockMap, newsItems: newsItems, volBoost: volBoost, fxVolBoost: fxVolBoost, cryptoVolBoost: cryptoVolBoost };
     }
 
     _emitFromTemplate(tpl, clock, options) {
       const opts = options || {};
       const useAlt = !!opts.useAltRng || !!tpl.board || !!tpl.coinSpecific;
-      const rng = useAlt ? this.altRng : this.rng;
+      const rng = opts.customRng || (useAlt ? this.altRng : this.rng);
       const boardTag = tpl.board || 'equity';
       const extra = {};
       let targetSymbol = null;
@@ -1513,13 +2229,14 @@
       return { item: item, immediate: immediate };
     }
 
-    // Called at market open for potential overnight news shock
+    // Called at equity market open (09:30) for potential overnight equity news shock
+    // (FX & Crypto trade 24h continuously via stepTick, so they do not inject extra overnight jumps here)
     stepOvernight(clock) {
       const newsItems = [];
       const shockMap = {};
       const rng = this.rng;
 
-      // ~32% chance of small overnight news, ~1.5% chance of major overnight news
+      // ~30% chance of small overnight news, ~1.5% chance of major overnight news
       if (rng.chance(0.015)) {
         const tpl = rng.pick(this._majorTemplates);
         const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true });
@@ -1533,26 +2250,10 @@
         for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
       }
 
-      // Independent overnight FX (10%) & Crypto (25%) news using altRng
-      const arng = this.altRng;
-      if (this._fxTemplates.length > 0 && arng.chance(0.10)) {
-        const tpl = arng.pick(this._fxTemplates);
-        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true, useAltRng: true });
-        newsItems.push(res.item);
-        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
-      }
-      if (this._cryptoTemplates.length > 0 && arng.chance(0.15)) {
-        const useCoin = this.coins.length > 0 && this._coinTemplates.length > 0 && arng.chance(0.40);
-        const tpl = arng.pick(useCoin ? this._coinTemplates : this._cryptoTemplates);
-        const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true, useAltRng: true });
-        newsItems.push(res.item);
-        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
-      }
-
       return { newsItems: newsItems, shockMap: shockMap };
     }
 
-    // Called every tick during trading hours
+    // Called every tick (00:00..23:59). Equity news/drifts run during 09:30..16:30; FX & Crypto run 24h.
     stepTick(clock) {
       let newsItems = null;
       let shockMap = null;
@@ -1561,10 +2262,11 @@
       let cryptoVolBoost = 0;
       const rng = this.rng;
       const arng = this.altRng;
+      const equityOpen = clock.isEquityOpen !== false;
 
-      // 1. Check scheduled calendar events ONLY on scheduled ticks (30, 60, 270)
+      // 1. Check scheduled calendar events ONLY on scheduled ticks (10:00=600, 10:30=630, 14:00=840)
       const tk = clock.tickOfDay;
-      if (tk === 30 || tk === 60 || tk === 270) {
+      if (tk === 600 || tk === 630 || tk === 840) {
         if (this._lastCalendarGenDay < clock.dayIndex + 10) {
           this._ensureCalendarUpTo(clock.dayIndex + 60);
         }
@@ -1613,11 +2315,14 @@
         }
       }
 
-      // 2. Check pending rumors due to resolve
+      // 2. Check pending rumors due to resolve (equity rumors wait for stock market open)
       if (this.pendingRumors.length > 0) {
         for (let i = this.pendingRumors.length - 1; i >= 0; i--) {
-          if (this.pendingRumors[i].resolveTick <= clock.totalTicks) {
-            const r = this.pendingRumors.splice(i, 1)[0];
+          const r = this.pendingRumors[i];
+          const isAltRumor = r.boardTag === 'fx' || r.boardTag === 'crypto';
+          if (!equityOpen && !isAltRumor) continue;
+          if (r.resolveTick <= clock.totalTicks) {
+            this.pendingRumors.splice(i, 1);
             const res = this._resolveRumor(r, clock);
             if (!newsItems) newsItems = [];
             newsItems.push(res.item);
@@ -1627,32 +2332,46 @@
         }
       }
 
-      // 3. Poisson random news arrivals (equity — original stream preserved!)
-      const pSwan = 1 / (180 * 390);
-      const pMajor = 1 / (22 * 390);
-      const pSmall = 4.0 / 390;
+      // 3. Poisson random news arrivals (equity only during 09:30..16:30 = 420 ticks/day)
+      if (equityOpen) {
+        const EQ_TICKS = 420;
+        const pSwan = 1 / (180 * EQ_TICKS);
+        const pMajor = 1 / (22 * EQ_TICKS);
+        const pSmall = 4.0 / EQ_TICKS;
 
-      const uNews = rng.uniform();
-      if (uNews < pSwan + pMajor + pSmall) {
-        let tpl;
-        if (uNews < pSwan) {
-          tpl = rng.pick(this._swanTemplates);
-        } else if (uNews < pSwan + pMajor) {
-          tpl = rng.pick(this._majorTemplates);
-        } else {
-          const useStock = this.stocks.length > 0 && rng.chance(0.45);
-          tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
+        const uNews = rng.uniform();
+        if (uNews < pSwan + pMajor + pSmall) {
+          let tpl;
+          if (uNews < pSwan) {
+            tpl = rng.pick(this._swanTemplates);
+          } else if (uNews < pSwan + pMajor) {
+            tpl = rng.pick(this._majorTemplates);
+          } else {
+            const useStock = this.stocks.length > 0 && rng.chance(0.45);
+            tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
+          }
+          const res = this._emitFromTemplate(tpl, clock);
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+          if (!shockMap) shockMap = Object.create(null);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
         }
-        const res = this._emitFromTemplate(tpl, clock);
-        if (!newsItems) newsItems = [];
-        newsItems.push(res.item);
-        if (!shockMap) shockMap = Object.create(null);
-        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+
+        // Rare dramatic single-stock extreme catalyst (buyout / short squeeze / fraud / trial fail)
+        if (this.stocks.length > 0 && this._stockExtremeTemplates.length > 0 && this.stockExtRng.chance(1 / (14 * EQ_TICKS))) {
+          const tpl = this.stockExtRng.pick(this._stockExtremeTemplates);
+          const res = this._emitFromTemplate(tpl, clock, { forceReal: true, customRng: this.stockExtRng });
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+          if (!shockMap) shockMap = Object.create(null);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        }
       }
 
-      // 3b. Independent FX Poisson (0.65/390 small + 1/(45*390) major) & Crypto Poisson (1.5/390 small + 1/(30*390) major) via altRng
-      const pFxMajor = 1 / (45 * 390);
-      const pFxSmall = 0.65 / 390;
+      // 3b. Independent 24h FX Poisson & Crypto Poisson (all 1440 ticks/day) via altRng
+      const FULL_TICKS = 1440;
+      const pFxMajor = 1 / (45 * FULL_TICKS);
+      const pFxSmall = 0.75 / FULL_TICKS;
       const uFx = arng.uniform();
       if (uFx < pFxMajor + pFxSmall) {
         const tpl =
@@ -1669,8 +2388,8 @@
           for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
         }
       }
-      const pCryptoMajor = 1 / (28 * 390);
-      const pCryptoSmall = 0.85 / 390;
+      const pCryptoMajor = 1 / (28 * FULL_TICKS);
+      const pCryptoSmall = 1.00 / FULL_TICKS;
       const uCrypto = arng.uniform();
       if (uCrypto < pCryptoMajor + pCryptoSmall) {
         let tpl = null;
@@ -1689,12 +2408,14 @@
         }
       }
 
-      // 4. Accumulate persistent decaying drifts & short-term volatility boost (fast array loop, no for..in)
+      // 4. Accumulate persistent decaying drifts & short-term volatility boost (pause equity drifts when stock market closed)
       const dLen = this.activeDrifts.length;
       if (dLen > 0) {
-        if (!shockMap) shockMap = Object.create(null);
         for (let i = dLen - 1; i >= 0; i--) {
           const d = this.activeDrifts[i];
+          const isAltBoard = d.board === 'fx' || d.board === 'crypto';
+          if (!equityOpen && !isAltBoard) continue;
+          if (!shockMap) shockMap = Object.create(null);
           d.age++;
           const keys = d.keys;
           const vals = d.vals;

@@ -40,6 +40,7 @@
       this.showVol = true;
       this.showPositions = true;
       this.showNews = true;
+      this.logScale = false;
 
       this.bars = [];
       this.prevClose = null;
@@ -49,8 +50,9 @@
       this.symbolMeta = null;
 
       // View window (for zoom & pan)
-      this.visibleCount = 90;
+      this.visibleCount = 110;
       this.rightOffset = 0; // 0 = pinned to latest bar
+      this._userZoomedAll = false;
 
       // Interaction state
       this.mouseX = -1;
@@ -82,9 +84,11 @@
         if (self.isDragging && self.timeframe !== 'intraday') {
           const dx = x - self.dragStartX;
           const plotW = Math.max(100, self.width - 78);
-          const barStep = plotW / Math.max(10, self.visibleCount);
+          const vis = Math.min(self.bars.length, self.visibleCount);
+          const barStep = plotW / Math.max(5, vis);
           const shiftBars = Math.round(dx / barStep);
-          const maxOffset = Math.max(0, self.bars.length - 15);
+          const minAnchor = Math.min(self.bars.length, Math.min(vis, 15));
+          const maxOffset = Math.max(0, self.bars.length - minAnchor);
           self.rightOffset = Math.max(0, Math.min(maxOffset, self.dragStartOffset + shiftBars));
         }
         self.render();
@@ -124,8 +128,22 @@
           if (self.timeframe === 'intraday') return;
           e.preventDefault();
           const factor = e.deltaY > 0 ? 1.15 : 0.87;
-          const next = Math.round(self.visibleCount * factor);
-          self.visibleCount = Math.max(20, Math.min(300, next));
+          const minVis = self.timeframe === '1Y' ? 5 : 15;
+          const maxVis =
+            self.timeframe === 'all'
+              ? Math.max(20, self.bars.length)
+              : Math.min(600, Math.max(360, self.bars.length));
+          const baseVis = Math.min(maxVis, Math.max(minVis, self.visibleCount));
+          const next = Math.round(baseVis * factor);
+          self.visibleCount = Math.max(minVis, Math.min(maxVis, next));
+          if (self.timeframe === 'all') {
+            if (self.visibleCount >= self.bars.length) {
+              self._userZoomedAll = false;
+              self.rightOffset = 0;
+            } else {
+              self._userZoomedAll = true;
+            }
+          }
           self.render();
         },
         { passive: false }
@@ -160,18 +178,31 @@
       this.canvas.style.height = h + 'px';
     }
 
+    _defaultVisibleCount(tf, barLen) {
+      if (tf === '1m') return 120;
+      if (tf === '5m') return 84;
+      if (tf === '15m') return 78;
+      if (tf === '60m') return 70;
+      if (tf === '1d') return 110;
+      if (tf === '1w') return 104;
+      if (tf === '1M') return 72;
+      if (tf === '1Y') return Math.max(12, barLen || 24);
+      if (tf === 'all') return Math.max(20, barLen || 240);
+      return 110;
+    }
+
     setTimeframe(tf) {
       this.timeframe = tf;
       this.rightOffset = 0;
-      if (tf === '1d') this.visibleCount = 100;
-      else if (tf === '5m') this.visibleCount = 84;
+      this._userZoomedAll = false;
+      this.visibleCount = this._defaultVisibleCount(tf, this.bars.length);
       this.render();
     }
 
     resetView() {
       this.rightOffset = 0;
-      if (this.timeframe === '1d') this.visibleCount = 100;
-      else if (this.timeframe === '5m') this.visibleCount = 84;
+      this._userZoomedAll = false;
+      this.visibleCount = this._defaultVisibleCount(this.timeframe, this.bars.length);
       this.render();
     }
 
@@ -182,6 +213,12 @@
       this.prevClose = payload.prevClose;
       this.positions = payload.positions || [];
       this.newsItems = payload.newsItems || [];
+      if (this.timeframe === 'all' && !this._userZoomedAll) {
+        this.visibleCount = Math.max(20, this.bars.length);
+        this.rightOffset = 0;
+      } else if (this.timeframe === '1Y' && this.rightOffset === 0 && this.visibleCount < this.bars.length && this.bars.length <= 40) {
+        this.visibleCount = Math.max(12, this.bars.length);
+      }
     }
 
     _getColors() {
@@ -206,12 +243,14 @@
     _showNewsTooltip(marker) {
       if (!this.tooltipEl) return;
       const n = marker.news;
+      const extraNote = marker.count > 1 ? ' · 本周期共' + marker.count + '条' : '';
       this.tooltipEl.innerHTML =
         '<div class="cnt-time">' +
         n.dateStr +
         ' ' +
         n.timeStr +
         (n.isBreaking ? ' · 突发' : '') +
+        extraNote +
         '</div><div class="cnt-head">' +
         n.headline +
         '</div>';
@@ -294,7 +333,8 @@
       }
 
       const sliceLen = endIdx - startIdx;
-      const slotCount = this.timeframe === 'intraday' ? Math.max(390, sliceLen) : Math.max(1, sliceLen);
+      const daySlots = this.symbolMeta && this.symbolMeta.board === 'equity' ? 420 : 1440;
+      const slotCount = this.timeframe === 'intraday' ? Math.max(daySlots, sliceLen) : Math.max(1, sliceLen);
 
       // Compute price & volume bounds
       let minP = Infinity;
@@ -336,12 +376,35 @@
         ctx.restore();
         return;
       }
-      const pSpan = Math.max(maxP - minP, maxP * 0.002, 0.02);
-      minP -= pSpan * 0.08;
-      maxP += pSpan * 0.08;
+
+      const useLog = this.logScale && minP > 0 && maxP > 0;
+      let lnMin = 0;
+      let lnMax = 1;
+      if (useLog) {
+        lnMin = Math.log(Math.max(minP, 1e-9));
+        lnMax = Math.log(Math.max(maxP, 1e-9));
+        const lnSpan = Math.max(lnMax - lnMin, 0.004);
+        lnMin -= lnSpan * 0.08;
+        lnMax += lnSpan * 0.08;
+      } else {
+        const pSpan = Math.max(maxP - minP, maxP * 0.002, 0.0002);
+        minP -= pSpan * 0.08;
+        maxP += pSpan * 0.08;
+      }
 
       function priceToY(p) {
+        if (useLog) {
+          const lp = Math.log(Math.max(p, 1e-9));
+          return priceTop + ((lnMax - lp) / (lnMax - lnMin)) * priceH;
+        }
         return priceTop + ((maxP - p) / (maxP - minP)) * priceH;
+      }
+      function yToPrice(y) {
+        const frac = (y - priceTop) / priceH;
+        if (useLog) {
+          return Math.exp(lnMax - frac * (lnMax - lnMin));
+        }
+        return maxP - frac * (maxP - minP);
       }
       function idxToX(localIdx) {
         return padLeft + ((localIdx + 0.5) / slotCount) * plotW;
@@ -356,7 +419,9 @@
       const gridRows = 5;
       for (let g = 0; g <= gridRows; g++) {
         const y = Math.round(priceTop + (priceH * g) / gridRows) + 0.5;
-        const val = maxP - ((maxP - minP) * g) / gridRows;
+        const val = useLog
+          ? Math.exp(lnMax - ((lnMax - lnMin) * g) / gridRows)
+          : maxP - ((maxP - minP) * g) / gridRows;
         ctx.beginPath();
         ctx.moveTo(padLeft, y);
         ctx.lineTo(w - padRight, y);
@@ -421,7 +486,7 @@
       }
 
       // Draw candles or intraday line + volume bars
-      const candleW = Math.max(1.5, Math.min(14, (plotW / slotCount) * 0.68));
+      const candleW = Math.max(1.4, Math.min(26, (plotW / slotCount) * 0.68));
 
       if (this.timeframe === 'intraday') {
         // Area + crisp line for 分时
@@ -559,47 +624,82 @@
 
       // Draw news markers along bottom of price pane
       this._newsMarkers = [];
-      if (this.showNews) {
+      if (this.showNews && sliceLen > 0) {
         const relNews = this._filterRelevantNews();
-        const usedBuckets = Object.create(null);
+        const isMultiDay =
+          this.timeframe === '1d' ||
+          this.timeframe === '1w' ||
+          this.timeframe === '1M' ||
+          this.timeframe === '1Y' ||
+          this.timeframe === 'all';
+        const firstVis = bars[startIdx];
+        const lastVis = bars[endIdx - 1];
+        const visMinDay = firstVis.startDayIndex !== undefined ? firstVis.startDayIndex : firstVis.dayIndex;
+        const visMaxDay = lastVis.endDayIndex !== undefined ? lastVis.endDayIndex : lastVis.dayIndex;
+
+        // Collect best (highest severity, then latest) news per visible bar slot
+        const bucketMap = Object.create(null);
         for (let i = relNews.length - 1; i >= 0; i--) {
           const n = relNews[i];
+          if (n.dayIndex < visMinDay || n.dayIndex > visMaxDay) continue;
           let matchLocal = -1;
-          for (let local = sliceLen - 1; local >= 0; local--) {
-            const b = bars[startIdx + local];
-            if (this.timeframe === '1d') {
-              if (b.dayIndex === n.dayIndex) {
-                matchLocal = local;
+          if (isMultiDay) {
+            // Binary search visible bars by [startDayIndex, endDayIndex]
+            let lo = 0;
+            let hi = sliceLen - 1;
+            while (lo <= hi) {
+              const mid = (lo + hi) >> 1;
+              const b = bars[startIdx + mid];
+              const sDay = b.startDayIndex !== undefined ? b.startDayIndex : b.dayIndex;
+              const eDay = b.endDayIndex !== undefined ? b.endDayIndex : b.dayIndex;
+              if (n.dayIndex < sDay) hi = mid - 1;
+              else if (n.dayIndex > eDay) lo = mid + 1;
+              else {
+                matchLocal = mid;
                 break;
               }
-            } else if (this.timeframe === 'intraday') {
-              if (b.dayIndex === n.dayIndex && b.tickOfDay === n.tickOfDay) {
-                matchLocal = local;
-                break;
-              }
-            } else {
-              // 5m
-              if (b.dayIndex === n.dayIndex && Math.floor(n.tickOfDay / 5) * 5 === b.tickOfDay) {
+            }
+          } else {
+            // Intraday / 1m / 5m / 15m / 60m
+            for (let local = sliceLen - 1; local >= 0; local--) {
+              const b = bars[startIdx + local];
+              if (b.dayIndex !== n.dayIndex) continue;
+              const stepM = b.bucketMinutes || 1;
+              if (n.tickOfDay >= b.tickOfDay && n.tickOfDay < b.tickOfDay + stepM) {
                 matchLocal = local;
                 break;
               }
             }
           }
-          if (matchLocal >= 0 && !usedBuckets[matchLocal]) {
-            usedBuckets[matchLocal] = true;
-            const mx = idxToX(matchLocal);
-            const my = priceBottom - 9;
-            this._newsMarkers.push({ x: mx, y: my, news: n });
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(mx, my, n.isBreaking ? 5 : 3.5, 0, Math.PI * 2);
-            ctx.fillStyle = n.isBreaking ? '#ef4444' : n.sentiment >= 0 ? '#f59e0b' : '#a855f7';
-            ctx.fill();
-            ctx.strokeStyle = '#0b0e14';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-            ctx.restore();
+          if (matchLocal >= 0) {
+            const existing = bucketMap[matchLocal];
+            if (!existing) {
+              bucketMap[matchLocal] = { local: matchLocal, news: n, count: 1 };
+            } else {
+              existing.count++;
+              if (n.severity > existing.news.severity) {
+                existing.news = n;
+              }
+            }
           }
+        }
+
+        const keys = Object.keys(bucketMap);
+        for (let k = 0; k < keys.length; k++) {
+          const entry = bucketMap[keys[k]];
+          const n = entry.news;
+          const mx = idxToX(entry.local);
+          const my = priceBottom - 9;
+          this._newsMarkers.push({ x: mx, y: my, news: n, count: entry.count });
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(mx, my, n.isBreaking ? 4.8 : 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = n.isBreaking ? '#ef4444' : n.sentiment >= 0 ? '#f59e0b' : '#a855f7';
+          ctx.fill();
+          ctx.strokeStyle = '#0b0e14';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.restore();
         }
       }
 
@@ -629,6 +729,7 @@
 
       // Draw Crosshair & check news marker hover
       let hoveredBar = null;
+      let hoveredIdx = -1;
       let hoveredMA5 = null;
       let hoveredMA20 = null;
       let hitMarker = null;
@@ -649,9 +750,10 @@
         const localIdx = Math.max(0, Math.min(sliceLen - 1, Math.round(localFloat)));
         const snapX = Math.round(idxToX(localIdx)) + 0.5;
         const snapY = Math.round(this.mouseY) + 0.5;
-        hoveredBar = bars[startIdx + localIdx];
-        hoveredMA5 = ma5All ? ma5All[startIdx + localIdx] : null;
-        hoveredMA20 = ma20All ? ma20All[startIdx + localIdx] : null;
+        hoveredIdx = startIdx + localIdx;
+        hoveredBar = bars[hoveredIdx];
+        hoveredMA5 = ma5All ? ma5All[hoveredIdx] : null;
+        hoveredMA20 = ma20All ? ma20All[hoveredIdx] : null;
 
         ctx.save();
         ctx.strokeStyle = colors.crosshair;
@@ -667,7 +769,7 @@
 
         // Price pill on Y axis
         if (this.mouseY <= priceBottom) {
-          const hoverPrice = maxP - ((this.mouseY - priceTop) / priceH) * (maxP - minP);
+          const hoverPrice = yToPrice(this.mouseY);
           ctx.fillStyle = '#334155';
           ctx.fillRect(w - padRight + 1, snapY - 8, padRight - 2, 16);
           ctx.fillStyle = '#fff';
@@ -695,11 +797,17 @@
 
       if (this.callbacks.onHoverBar) {
         const displayBar = hoveredBar || lastBar;
-        const displayIdx = hoveredBar ? bars.indexOf(hoveredBar) : bars.length - 1;
+        const displayIdx = hoveredBar ? hoveredIdx : bars.length - 1;
         this.callbacks.onHoverBar(
           displayBar,
           ma5All && displayIdx >= 0 ? ma5All[displayIdx] : hoveredMA5,
-          ma20All && displayIdx >= 0 ? ma20All[displayIdx] : hoveredMA20
+          ma20All && displayIdx >= 0 ? ma20All[displayIdx] : hoveredMA20,
+          {
+            timeframe: this.timeframe,
+            firstBar: bars[0],
+            lastBar: lastBar,
+            barCount: bars.length
+          }
         );
       }
 

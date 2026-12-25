@@ -156,6 +156,9 @@
       if (this.liquidated) {
         valid = false;
         reason = '账户已爆仓，模拟已结束';
+      } else if (q.marketClosed) {
+        valid = false;
+        reason = '股市已闭市（每日 09:30–16:30 开盘），暂无法交易';
       } else if (q.halted) {
         valid = false;
         reason = '该标的处于熔断停牌状态，暂停交易';
@@ -192,6 +195,7 @@
       }
       const q = market.getQuote(params.symbol);
       if (!q) return { ok: false, error: '未知标的' };
+      if (q.marketClosed) return { ok: false, error: '股市已闭市（每日 09:30–16:30 开盘），指数与个股暂无法交易' };
       if (q.halted) return { ok: false, error: '该标的当前处于熔断停牌状态，暂停交易' };
 
       const side = params.side === 'short' ? 'short' : 'long';
@@ -287,7 +291,9 @@
 
     _executeOpen(market, spec) {
       const q = market.getQuote(spec.symbol);
-      if (!q || q.halted) return { ok: false, error: '标的不可交易' };
+      if (!q || q.marketClosed || q.halted) {
+        return { ok: false, error: q && q.marketClosed ? '股市已闭市（每日 09:30–16:30 开盘），暂无法交易' : '标的不可交易' };
+      }
       const feeRate = q.feeRate !== undefined ? q.feeRate : COMMISSION_RATE;
       const notional = spec.execPrice * spec.qty;
       const initialMargin = notional / spec.leverage;
@@ -353,6 +359,9 @@
       const pos = this.positions[idx];
       const q = market.getQuote(pos.symbol);
       if (!q) return { ok: false, error: '无法获取报价' };
+      if (q.marketClosed && !forceOnHalt) {
+        return { ok: false, error: '股市已闭市（每日 09:30–16:30 开盘），暂无法平仓' };
+      }
       if (q.halted && !forceOnHalt) {
         return { ok: false, error: '该标的当前处于熔断停牌状态，无法平仓' };
       }
@@ -456,7 +465,7 @@
       for (let i = this.orders.length - 1; i >= 0; i--) {
         const ord = this.orders[i];
         const q = market.getQuote(ord.symbol);
-        if (!q || q.halted) continue;
+        if (!q || q.marketClosed || q.halted) continue;
         const triggered =
           (ord.side === 'long' && q.ask <= ord.limitPrice) ||
           (ord.side === 'short' && q.bid >= ord.limitPrice);
@@ -485,7 +494,7 @@
       for (let i = this.positions.length - 1; i >= 0; i--) {
         const pos = this.positions[i];
         const q = market.getQuote(pos.symbol);
-        if (!q || q.halted) continue;
+        if (!q || q.marketClosed || q.halted) continue;
         let triggerReason = null;
         if (pos.side === 'long') {
           if (pos.stopLoss !== null && q.bid <= pos.stopLoss) triggerReason = '止损平多';

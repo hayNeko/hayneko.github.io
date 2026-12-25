@@ -22,6 +22,21 @@
     return String(Math.round(v));
   }
 
+  function fmtMarketCap(capB) {
+    if (capB === null || capB === undefined || !Number.isFinite(capB) || capB <= 0) return '--';
+    if (capB >= 1000) return (capB / 1000).toFixed(2) + 'T';
+    if (capB >= 1) return capB.toFixed(1) + 'B';
+    return (capB * 1000).toFixed(0) + 'M';
+  }
+
+  function valRank(valCode) {
+    if (valCode === 'under') return 1;
+    if (valCode === 'fair') return 2;
+    if (valCode === 'high') return 3;
+    if (valCode === 'bubble') return 4;
+    return 99;
+  }
+
   function fmtSign(v, decimals) {
     if (!Number.isFinite(v)) return '--';
     const d = decimals === undefined ? 2 : decimals;
@@ -44,16 +59,32 @@
       if (c > max) max = c;
     }
     const span = Math.max(max - min, 1e-6);
+    const W = 56;
+    const H = 18;
+    const padX = 2;
+    const padY = 2;
+    const innerW = W - padX * 2 - 2;
+    const innerH = H - padY * 2;
     const coords = [];
+    let lastX = padX;
+    let lastY = H / 2;
+    let baseY = H / 2;
     for (let i = 0; i < pts.length; i++) {
-      const x = ((i / (pts.length - 1)) * 30 + 1).toFixed(1);
-      const y = (13 - ((pts[i].close - min) / span) * 11).toFixed(1);
-      coords.push(x + ',' + y);
+      const x = padX + (i / (pts.length - 1)) * innerW;
+      const y = padY + innerH - ((pts[i].close - min) / span) * innerH;
+      if (i === 0) baseY = y;
+      lastX = x;
+      lastY = y;
+      coords.push(x.toFixed(1) + ',' + y.toFixed(1));
     }
     const stroke = colorClass === 'up' ? 'var(--up)' : colorClass === 'down' ? 'var(--down)' : 'var(--text-2)';
+    const areaPts = padX.toFixed(1) + ',' + (H - 1) + ' ' + coords.join(' ') + ' ' + lastX.toFixed(1) + ',' + (H - 1);
     return (
-      '<svg class="wl-spark" viewBox="0 0 32 14" preserveAspectRatio="none">' +
-      '<polyline fill="none" stroke="' + stroke + '" stroke-width="1.2" points="' + coords.join(' ') + '" />' +
+      '<svg class="wl-spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<line x1="1" y1="' + baseY.toFixed(1) + '" x2="' + (W - 2) + '" y2="' + baseY.toFixed(1) + '" stroke="rgba(148,163,184,0.28)" stroke-width="0.8" stroke-dasharray="2,2" />' +
+      '<polygon fill="' + stroke + '" fill-opacity="0.20" points="' + areaPts + '" />' +
+      '<polyline fill="none" stroke="' + stroke + '" stroke-width="1.35" stroke-linejoin="round" points="' + coords.join(' ') + '" />' +
+      '<circle cx="' + lastX.toFixed(1) + '" cy="' + lastY.toFixed(1) + '" r="1.7" fill="' + stroke + '" />' +
       '</svg>'
     );
   }
@@ -68,12 +99,14 @@
       this.qtyMode = 'notional';
       this.leverage = 5;
 
-      // Watchlist state
+      // Watchlist state (Compact Symbol+Sparkline Rail -> Click button to expand Half-Screen)
       this.wlFilter = 'all';
+      this.wlSearch = '';
       this.wlGrouped = true;
       this.wlSortKey = null;
       this.wlSortDir = -1;
       this._wlHovering = false;
+      this._wlExpanded = false;
 
       // Bottom panel state
       this.activeBottomTab = 'positions';
@@ -83,6 +116,7 @@
       this.colorScheme = 'western'; // 'cn' (红涨绿跌) | 'western' (绿涨红跌)
       this.autoPauseBreaking = false;
       this._selectedCapital = 100000;
+      this._selectedHistoryYears = 20;
       this._disclaimerForced = false;
       this._helpMarketsBuilt = false;
 
@@ -156,6 +190,12 @@
         clockDatetime: $('clock-datetime'),
         marketStatusPill: $('market-status-pill'),
         btnPause: $('btn-pause'),
+        btnSpeedDown: $('btn-speed-down'),
+        btnSpeedPicker: $('btn-speed-picker'),
+        speedPickerLabel: $('speed-picker-label'),
+        btnSpeedUp: $('btn-speed-up'),
+        speedControlWrap: $('speed-control-wrap'),
+        speedPopover: $('speed-popover'),
         btnFastEod: $('btn-fast-eod'),
         hdrEquity: $('hdr-equity'),
         hdrAvail: $('hdr-avail'),
@@ -164,12 +204,22 @@
         hdrMarginBar: $('hdr-margin-bar'),
         marginAlertBadge: $('margin-alert-badge'),
         hdrFrx: $('hdr-frx'),
+        hdrRegime: $('hdr-regime'),
+        btnMarketBoard: $('btn-market-board'),
+        btnQuoteSwitch: $('btn-quote-switch'),
+        watchlistPane: $('watchlist-pane'),
+        btnWlExpand: $('btn-wl-expand'),
+        wlSearch: $('wl-search'),
         watchlistBody: $('watchlist-body'),
         btnWlGroup: $('btn-wl-group'),
 
         qSymbol: $('q-symbol'),
         qName: $('q-name'),
         qTag: $('q-tag'),
+        qLimitTag: $('q-limit-tag'),
+        qSecularBadge: $('q-secular-badge'),
+        qValBadge: $('q-val-badge'),
+        qValSummary: $('q-val-summary'),
         qHaltBadge: $('q-halt-badge'),
         qPrice: $('q-price'),
         qChange: $('q-change'),
@@ -240,6 +290,7 @@
         settingsModal: $('settings-modal'),
         newgameModal: $('newgame-modal'),
         ngSeed: $('ng-seed'),
+        btnStartNewgame: $('btn-start-newgame'),
         setAutopause: $('set-autopause'),
         setColorCn: $('set-color-cn'),
         setColorWest: $('set-color-west'),
@@ -254,8 +305,20 @@
 
     _initChart() {
       const self = this;
+      const tfLabels = {
+        intraday: '分时',
+        '1m': '1分K',
+        '5m': '5分K',
+        '15m': '15分K',
+        '60m': '1时K',
+        '1d': '日K',
+        '1w': '周K',
+        '1M': '月K',
+        '1Y': '年K',
+        all: '全部历史'
+      };
       this.chart = new SIM.TerminalChart(this.el.chartCanvas, this.el.chartNewsTooltip, {
-        onHoverBar: function (bar, ma5, ma20) {
+        onHoverBar: function (bar, ma5, ma20, info) {
           if (!bar) {
             self.el.chartOhlcReadout.innerHTML = '';
             return;
@@ -263,7 +326,19 @@
           const dec = self.getDecimals(self.selectedSymbol);
           const chg = bar.open > 0 ? ((bar.close - bar.open) / bar.open) * 100 : 0;
           const dc = clsDir(bar.close - bar.open);
+          const tfTag = info && info.timeframe ? (tfLabels[info.timeframe] || info.timeframe) : '';
+          let spanPrefix = '';
+          if (info && info.timeframe === 'all' && info.firstBar && info.lastBar && info.firstBar.open > 0) {
+            const totalPct = ((info.lastBar.close - info.firstBar.open) / info.firstBar.open) * 100;
+            const tdc = clsDir(totalPct);
+            spanPrefix =
+              '<span style="color:#93c5fd">' + tfTag + ' ' + info.firstBar.label + '~' + info.lastBar.label +
+              '</span> (<b class="' + tdc + '">' + fmtSign(totalPct, 1) + '%</b>) · ';
+          } else if (tfTag) {
+            spanPrefix = '<span style="color:#93c5fd">' + tfTag + '</span> ';
+          }
           let html =
+            spanPrefix +
             '<span>' + (bar.label || '') + '</span> ' +
             '开:<b class="' + dc + '">' + fmtPrice(bar.open, dec) + '</b> ' +
             '高:<b class="' + dc + '">' + fmtPrice(bar.high, dec) + '</b> ' +
@@ -272,6 +347,7 @@
             '(' + fmtSign(chg, 2) + '%) 量:' + fmtVol(bar.volume);
           if (ma5 !== null && ma5 !== undefined) html += ' <span style="color:#f59e0b">MA5:' + fmtPrice(ma5, dec) + '</span>';
           if (ma20 !== null && ma20 !== undefined) html += ' <span style="color:#06b6d4">MA20:' + fmtPrice(ma20, dec) + '</span>';
+          if (self.chart.logScale) html += ' <span style="color:#c084fc">[LOG]</span>';
           self.el.chartOhlcReadout.innerHTML = html;
         }
       });
@@ -380,17 +456,42 @@
     _bindUIEvents() {
       const self = this;
 
-      // Speed controls & Pause/Resume toggle
+      // Speed controls: Pause, -, Speed Picker Popover (15 presets), +, Fast EOD
       this.el.btnPause.addEventListener('click', function () {
         self.ctrl.togglePause();
       });
-      document.querySelectorAll('.speed-btn[data-speed]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          const spd = Number(btn.getAttribute('data-speed'));
-          self.ctrl.setSpeed(spd);
-        });
+      this.el.btnSpeedDown.addEventListener('click', function () {
+        self.ctrl.stepSpeed(-1);
+      });
+      this.el.btnSpeedUp.addEventListener('click', function () {
+        self.ctrl.stepSpeed(1);
+      });
+      this.el.btnSpeedPicker.addEventListener('click', function (e) {
+        e.stopPropagation();
+        self.el.speedPopover.classList.toggle('hidden');
+      });
+      this.el.btnSpeedPicker.addEventListener(
+        'wheel',
+        function (e) {
+          e.preventDefault();
+          self.ctrl.stepSpeed(e.deltaY < 0 ? 1 : -1);
+        },
+        { passive: false }
+      );
+      this.el.speedPopover.addEventListener('click', function (e) {
+        const opt = e.target.closest('.sp-opt[data-speed-id]');
+        if (!opt || opt.disabled) return;
+        const sid = opt.getAttribute('data-speed-id');
+        self.ctrl.setSpeed(sid);
+        self.el.speedPopover.classList.add('hidden');
+      });
+      document.addEventListener('click', function (e) {
+        if (!self.el.speedPopover.classList.contains('hidden') && !self.el.speedControlWrap.contains(e.target)) {
+          self.el.speedPopover.classList.add('hidden');
+        }
       });
       this.el.btnFastEod.addEventListener('click', function () {
+        self.el.speedPopover.classList.add('hidden');
         self.ctrl.fastForwardToClose();
       });
 
@@ -415,12 +516,38 @@
         self._wlHovering = false;
       });
 
-      // Delegated click for watchlist rows
+      // Half-Screen Watchlist expand/collapse toggle & search
+      if (this.el.btnMarketBoard) {
+        this.el.btnMarketBoard.addEventListener('click', function () {
+          self.toggleWatchlistExpanded();
+        });
+      }
+      if (this.el.btnQuoteSwitch) {
+        this.el.btnQuoteSwitch.addEventListener('click', function () {
+          self.toggleWatchlistExpanded();
+        });
+      }
+      if (this.el.btnWlExpand) {
+        this.el.btnWlExpand.addEventListener('click', function () {
+          self.toggleWatchlistExpanded();
+        });
+      }
+      if (this.el.wlSearch) {
+        this.el.wlSearch.addEventListener('input', function () {
+          self.wlSearch = self.el.wlSearch.value.trim().toLowerCase();
+          self._wlOrderKey = '';
+          self.renderWatchlist(true);
+        });
+      }
+
+      // Delegated click for watchlist rows -> select symbol immediately while keeping panel state so switching stocks is effortless
       this.el.watchlistBody.addEventListener('click', function (e) {
         const tr = e.target.closest('tr[data-sym]');
         if (!tr) return;
         const sym = tr.getAttribute('data-sym');
-        if (sym) self.selectSymbol(sym);
+        if (sym) {
+          self.selectSymbol(sym);
+        }
       });
 
       // Watchlist filters & grouping
@@ -457,7 +584,7 @@
             self.wlSortDir *= -1;
           } else {
             self.wlSortKey = key;
-            self.wlSortDir = key === 'symbol' ? 1 : -1;
+            self.wlSortDir = (key === 'symbol' || key === 'name') ? 1 : -1;
           }
           document.querySelectorAll('#watchlist-table th').forEach(function (h) {
             h.classList.remove('sort-asc', 'sort-desc');
@@ -509,6 +636,14 @@
         e.currentTarget.classList.toggle('active', self.chart.showVol);
         self.chart.render();
       });
+      const btnLog = document.getElementById('ind-log');
+      if (btnLog) {
+        btnLog.addEventListener('click', function (e) {
+          self.chart.logScale = !self.chart.logScale;
+          e.currentTarget.classList.toggle('active', self.chart.logScale);
+          self.chart.render();
+        });
+      }
       document.getElementById('ind-pos').addEventListener('click', function (e) {
         self.chart.showPositions = !self.chart.showPositions;
         e.currentTarget.classList.toggle('active', self.chart.showPositions);
@@ -699,12 +834,12 @@
         const res = self.ctrl.account.closeAllPositions(self.ctrl.market, '一键平仓');
         if (res.ok && res.closedCount > 0) {
           const msg = res.closedCount < totalPos
-            ? '已平仓 ' + res.closedCount + ' 笔（其余标的处于熔断停牌）'
+            ? '已平仓 ' + res.closedCount + ' 笔（其余标的处于闭市或熔断停牌）'
             : '已平仓全部 ' + res.closedCount + ' 笔持仓';
           self.showOrderFeedback(msg, true);
           self.renderAll();
         } else {
-          self.showOrderFeedback('当前持仓标的处于熔断停牌，暂无法平仓', false);
+          self.showOrderFeedback('当前持仓标的处于闭市或熔断停牌，暂无法平仓', false);
         }
       });
 
@@ -743,6 +878,13 @@
       // New Game modal
       document.getElementById('btn-newgame').addEventListener('click', function () {
         self.el.ngSeed.value = String(self.ctrl.seed);
+        self._selectedHistoryYears = self.ctrl.historyYears || 20;
+        document.querySelectorAll('.hist-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.getAttribute('data-years')) === self._selectedHistoryYears);
+        });
+        if (self.el.btnStartNewgame) {
+          self.el.btnStartNewgame.textContent = '生成' + self._selectedHistoryYears + '年历史并开盘';
+        }
         self.el.newgameModal.classList.remove('hidden');
       });
       document.getElementById('btn-rand-seed').addEventListener('click', function () {
@@ -755,11 +897,21 @@
           self._selectedCapital = Number(btn.getAttribute('data-cap'));
         });
       });
+      document.querySelectorAll('.hist-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.hist-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          self._selectedHistoryYears = Number(btn.getAttribute('data-years')) || 20;
+          if (self.el.btnStartNewgame) {
+            self.el.btnStartNewgame.textContent = '生成' + self._selectedHistoryYears + '年历史并开盘';
+          }
+        });
+      });
       document.getElementById('btn-start-newgame').addEventListener('click', function () {
         const rawSeed = self.el.ngSeed.value.trim();
         const seed = rawSeed === '' ? Math.floor(100000 + Math.random() * 89999999) : rawSeed;
         self.el.newgameModal.classList.add('hidden');
-        self.ctrl.startNewGame(seed, self._selectedCapital);
+        self.ctrl.startNewGame(seed, self._selectedCapital, self._selectedHistoryYears);
       });
 
       // Close modal buttons & backdrop click
@@ -783,17 +935,23 @@
       document.getElementById('btn-liq-newseed').addEventListener('click', function () {
         self.el.liqOverlay.classList.add('hidden');
         const newSeed = Math.floor(100000 + Math.random() * 89999999);
-        self.ctrl.startNewGame(newSeed, self.ctrl.initialCash);
+        self.ctrl.startNewGame(newSeed, self.ctrl.initialCash, self.ctrl.historyYears);
       });
       document.getElementById('btn-liq-sameseed').addEventListener('click', function () {
         self.el.liqOverlay.classList.add('hidden');
-        self.ctrl.startNewGame(self.ctrl.seed, self.ctrl.initialCash);
+        self.ctrl.startNewGame(self.ctrl.seed, self.ctrl.initialCash, self.ctrl.historyYears);
       });
 
-      // Keyboard shortcuts: Space pause, B quick buy, S quick sell
+      // Keyboard shortcuts: M toggle half-screen watchlist, Space pause, [ ] speed, B quick buy, S quick sell
       window.addEventListener('keydown', function (e) {
         const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+          if (e.key === 'Escape' && self._wlExpanded) {
+            self.setWatchlistExpanded(false);
+            e.target.blur();
+          }
+          return;
+        }
         const anyModalOpen =
           !self.el.settingsModal.classList.contains('hidden') ||
           !self.el.newgameModal.classList.contains('hidden') ||
@@ -806,9 +964,22 @@
           }
           return;
         }
-        if (e.code === 'Space') {
+        if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          self.toggleWatchlistExpanded();
+        } else if (e.key === 'Escape' && self._wlExpanded) {
+          self.setWatchlistExpanded(false);
+        } else if (e.code === 'Space') {
           e.preventDefault();
           self.ctrl.togglePause();
+        } else if (e.key === '[' || e.key === '【') {
+          e.preventDefault();
+          self.ctrl.stepSpeed(-1);
+        } else if (e.key === ']' || e.key === '】') {
+          e.preventDefault();
+          self.ctrl.stepSpeed(1);
+        } else if (e.key === 'Escape' && !self.el.speedPopover.classList.contains('hidden')) {
+          self.el.speedPopover.classList.add('hidden');
         } else if (e.key === 'b' || e.key === 'B') {
           e.preventDefault();
           self.setOrderSide('long');
@@ -971,6 +1142,7 @@
       this.el.inpSl.value = '';
       this.el.inpTp.value = '';
       this.chart.rightOffset = 0;
+      this.chart._userZoomedAll = false;
       this.syncLeverageCap(true);
       if (this.newsFilter === 'symbol') this._lastNewsSig = null;
       this.renderAll();
@@ -1048,26 +1220,39 @@
       if (resumeBtn) {
         resumeBtn.addEventListener('click', function () {
           removeFn();
-          if (self.ctrl.speed === 0) self.ctrl.togglePause();
+          if (self.ctrl.paused) self.ctrl.togglePause();
         });
       }
+      const isFastDay = !!(this.ctrl && this.ctrl.getSpeedPreset && this.ctrl.getSpeedPreset().mode === 'fastDay');
+      const maxToasts = isFastDay && !pausedAutomatically ? 1 : 2;
       this.el.toastContainer.appendChild(box);
-      while (this.el.toastContainer.children.length > 3) {
+      while (this.el.toastContainer.children.length > maxToasts) {
         this.el.toastContainer.removeChild(this.el.toastContainer.firstChild);
       }
-      setTimeout(removeFn, pausedAutomatically ? 14000 : 7500);
+      setTimeout(removeFn, pausedAutomatically ? 14000 : isFastDay ? 3200 : 6000);
     }
 
     showCircuitBreakerToast(ev) {
       const box = document.createElement('div');
-      box.className = 'toast-banner';
-      const msg =
-        ev.level === 3
-          ? ev.name + '(' + ev.symbol + ') 单日跌幅达 20%，触发三级熔断，当日剩余时间停牌！'
-          : ev.name + '(' + ev.symbol + ') 单日跌幅达 ' + (ev.level === 2 ? '13%' : '7%') + '，触发' + (ev.level === 2 ? '二' : '一') + '级熔断，暂停交易 ' + ev.haltTicks + ' 分钟！';
+      const isUp = ev.direction === 'up';
+      box.className = 'toast-banner' + (isUp ? ' cb-up' : '');
+      const pctText = (ev.changePct >= 0 ? '+' : '') + (ev.changePct * 100).toFixed(2) + '%';
+      const ctxTag = ev.regimeLabel ? ' [' + ev.regimeLabel + ']' : '';
+      let msg;
+      if (isUp) {
+        msg =
+          ev.name + '(' + ev.symbol + ') 暴力拉升达 ' + pctText + '（≥+' + (ev.level === 2 ? '15%' : '8%') + '），触发' +
+          (ev.level === 2 ? '二' : '一') + '级向上暴涨熔断，暂停交易 ' + ev.haltTicks + ' 分钟！';
+      } else {
+        msg =
+          ev.level === 3
+            ? ev.name + '(' + ev.symbol + ') 单日暴跌 ' + pctText + '（≤-20%），触发三级下跌熔断，当日剩余时间停牌！'
+            : ev.name + '(' + ev.symbol + ') 单日跌幅达 ' + pctText + '（≤-' + (ev.level === 2 ? '13%' : '7%') + '），触发' +
+              (ev.level === 2 ? '二' : '一') + '级下跌熔断，暂停交易 ' + ev.haltTicks + ' 分钟！';
+      }
       box.innerHTML =
         '<div class="toast-top">' +
-        '<span class="toast-tag">🛑 熔断触发</span>' +
+        '<span class="toast-tag">' + (isUp ? '🚀 暴涨熔断' : '🛑 下跌熔断') + ctxTag + '</span>' +
         '<button type="button" class="toast-close">✕</button>' +
         '</div>' +
         '<div class="toast-headline">' + msg + '</div>';
@@ -1075,8 +1260,13 @@
         if (box.parentNode) box.parentNode.removeChild(box);
       };
       box.querySelector('.toast-close').addEventListener('click', removeFn);
+      const isFastDay = !!(this.ctrl && this.ctrl.getSpeedPreset && this.ctrl.getSpeedPreset().mode === 'fastDay');
+      const maxToasts = isFastDay ? 1 : 2;
       this.el.toastContainer.appendChild(box);
-      setTimeout(removeFn, 8000);
+      while (this.el.toastContainer.children.length > maxToasts) {
+        this.el.toastContainer.removeChild(this.el.toastContainer.firstChild);
+      }
+      setTimeout(removeFn, isFastDay ? 3500 : 6500);
     }
 
     showLiquidationOverlay() {
@@ -1111,19 +1301,75 @@
       this.el.liqOverlay.classList.remove('hidden');
     }
 
-    updateSpeedUI(speed, fastForwarding) {
-      const ff = !!fastForwarding;
-      const paused = speed === 0 && !ff;
-      this.el.btnPause.textContent = paused ? '▶ 继续' : '⏸ 暂停';
-      this.el.btnPause.classList.toggle('active', paused);
-      this.el.btnPause.classList.toggle('paused-active', paused);
+    setWatchlistExpanded(expanded) {
+      this._wlExpanded = !!expanded;
+      if (this.el.watchlistPane) {
+        this.el.watchlistPane.classList.toggle('expanded', this._wlExpanded);
+        this.el.watchlistPane.classList.toggle('wl-compact', !this._wlExpanded);
+      }
+      if (this.el.btnWlExpand) {
+        this.el.btnWlExpand.textContent = this._wlExpanded ? '« 收起' : '展开 »';
+      }
+      if (this.el.btnMarketBoard) {
+        this.el.btnMarketBoard.textContent = this._wlExpanded ? '📊 收起行情' : '📊 展开行情';
+        this.el.btnMarketBoard.classList.toggle('active', this._wlExpanded);
+      }
+      this._lastSparkDay = -1;
+      this.renderWatchlist(true);
+      const self = this;
+      setTimeout(function () {
+        if (self.chart) {
+          self.chart.resize();
+          self.chart.render();
+        }
+      }, 220);
+    }
 
-      document.querySelectorAll('.speed-btn[data-speed]').forEach(function (btn) {
-        const s = Number(btn.getAttribute('data-speed'));
-        btn.classList.toggle('active', !ff && speed === s);
+    toggleWatchlistExpanded() {
+      this.setWatchlistExpanded(!this._wlExpanded);
+    }
+
+    updateSpeedUI(speedId, paused, fastForwarding) {
+      const ff = !!fastForwarding;
+      const isPaused = !!paused && !ff;
+      const sid = speedId || this.ctrl.speedId || '10m';
+      const isLiq = !!(this.ctrl && this.ctrl.account && this.ctrl.account.liquidated);
+
+      this.el.btnPause.textContent = isPaused ? '▶ 继续' : '⏸ 暂停';
+      this.el.btnPause.classList.toggle('active', isPaused);
+      this.el.btnPause.classList.toggle('paused-active', isPaused);
+      this.el.btnPause.disabled = isLiq;
+
+      if (this.el.speedPickerLabel) {
+        this.el.speedPickerLabel.textContent = sid;
+      }
+      if (this.el.btnSpeedPicker) {
+        this.el.btnSpeedPicker.classList.toggle('active', !ff && !isPaused);
+        this.el.btnSpeedPicker.disabled = isLiq;
+      }
+
+      const presets = SIM.SimController ? SIM.SimController.SPEED_PRESETS : [];
+      const idx = presets.findIndex(function (p) { return p.id === sid; });
+      if (this.el.btnSpeedDown) this.el.btnSpeedDown.disabled = isLiq || idx === 0;
+      if (this.el.btnSpeedUp) this.el.btnSpeedUp.disabled = isLiq || (idx >= 0 && idx === presets.length - 1);
+
+      document.querySelectorAll('.sp-opt[data-speed-id]').forEach(function (btn) {
+        const match = btn.getAttribute('data-speed-id') === sid;
+        btn.classList.toggle('active', match);
+        btn.disabled = isLiq;
       });
       this.el.btnFastEod.classList.toggle('active', ff);
-      this.el.sbSpeed.textContent = ff ? '快进至收盘...' : paused ? '已暂停' : speed + 'x';
+      this.el.btnFastEod.disabled = isLiq;
+      const eqOpen = !!(this.ctrl && this.ctrl.market && this.ctrl.market.isEquityOpen());
+      this.el.btnFastEod.textContent = eqOpen ? '⏭ 闭市' : '⏭ 开盘';
+      this.el.btnFastEod.title = eqOpen ? '快进至股市闭市 (16:30)' : '快进至股市开盘 (09:30)';
+      this.el.sbSpeed.textContent = ff
+        ? this.ctrl._fastForwardTarget === 'open'
+          ? '快进至股市开盘...'
+          : '快进至股市闭市...'
+        : isPaused
+        ? '已暂停 (' + sid + '/s)'
+        : sid + '/s';
     }
 
     renderAll() {
@@ -1144,7 +1390,7 @@
       const sum = acc.getSummary(m);
 
       // Persistent index/FX/crypto ticker chips (updated in place — never loses clicks!)
-      const tickerSyms = ['NQX', 'DJW', 'SPR', 'TKX', 'HSX', 'FDX', 'FDU/TKY', 'CRX', 'BTX'];
+      const tickerSyms = ['NQX', 'DJW', 'SPR', 'FTS', 'DXG', 'TKX', 'KSX', 'HSX', 'SHX', 'FDX', 'FDU/TKY', 'FDU/HNW', 'CRX', 'BTX'];
       for (let i = 0; i < tickerSyms.length; i++) {
         const sym = tickerSyms[i];
         const q = m.getQuote(sym);
@@ -1174,7 +1420,16 @@
         node.priceEl.className = 'tc-price ' + dc;
         node.pctEl.textContent = fmtSign(q.changePct * 100, 2) + '%';
         node.pctEl.className = 'tc-pct ' + dc;
-        node.haltEl.classList.toggle('hidden', !q.halted);
+        const showChipBadge = q.halted || q.marketClosed;
+        node.haltEl.classList.toggle('hidden', !showChipBadge);
+        node.haltEl.classList.remove('up-halt', 'closed-badge');
+        if (q.halted) {
+          node.haltEl.textContent = q.cbDir > 0 ? '涨熔' : '跌熔';
+          node.haltEl.classList.toggle('up-halt', q.cbDir > 0);
+        } else if (q.marketClosed) {
+          node.haltEl.textContent = '闭市';
+          node.haltEl.classList.add('closed-badge');
+        }
       }
 
       // Marquee latest news (only update when latest ID changes)
@@ -1191,22 +1446,46 @@
       }
 
       // Clock & market status
-      this.el.clockDatetime.textContent = clock.dateStr + ' ' + clock.timeStr;
+      const showSecs = (this.ctrl.isSubMinuteSpeed && this.ctrl.isSubMinuteSpeed()) || clock.subSeconds > 0;
+      const clockText = clock.dateStr + ' ' + (showSecs && clock.timeStrFull ? clock.timeStrFull : clock.timeStr);
+      this.el.clockDatetime.textContent = clockText;
       if (acc.liquidated) {
         this.el.marketStatusPill.textContent = '已爆仓';
         this.el.marketStatusPill.className = 'status-pill liq';
-      } else if (this.ctrl.speed === 0 && !this.ctrl._fastForwardingEOD) {
-        this.el.marketStatusPill.textContent = '已暂停';
+        this.el.marketStatusPill.title = '账户已爆仓，模拟永久停止';
+      } else if (this.ctrl.paused && !this.ctrl._fastForwardingEOD) {
+        this.el.marketStatusPill.textContent = clock.equityOpen ? '已暂停' : '暂停·闭市';
         this.el.marketStatusPill.className = 'status-pill paused';
-      } else {
-        this.el.marketStatusPill.textContent = '开市中';
+        this.el.marketStatusPill.title = clock.equityOpen ? '模拟时钟已暂停' : '模拟时钟已暂停（股市当前处于闭市时段，外汇/加密可 24h 交易）';
+      } else if (clock.equityOpen) {
+        this.el.marketStatusPill.textContent = '股市开盘';
         this.el.marketStatusPill.className = 'status-pill open';
+        this.el.marketStatusPill.title = '指数与个股开盘时段（每日 09:30–16:30）；外汇与加密货币全日开放';
+      } else {
+        this.el.marketStatusPill.textContent = '股市闭市';
+        this.el.marketStatusPill.className = 'status-pill closed';
+        this.el.marketStatusPill.title = '股市已闭市（每日 09:30–16:30 开盘），指数与个股暂无法交易；外汇与加密货币可照常 24h 交易';
+      }
+      if (this.el.btnFastEod) {
+        this.el.btnFastEod.textContent = clock.equityOpen ? '⏭ 闭市' : '⏭ 开盘';
+        this.el.btnFastEod.title = clock.equityOpen ? '快进至股市闭市 (16:30)' : '快进至股市开盘 (09:30)';
       }
 
-      // Disable speed controls when liquidated
-      document.querySelectorAll('.speed-btn').forEach(function (b) {
-        b.disabled = !!acc.liquidated;
+      // Sync speed controls disabled state cleanly (re-enables after New Game / Restart!)
+      const isLiq = !!acc.liquidated;
+      const presets = SIM.SimController ? SIM.SimController.SPEED_PRESETS : [];
+      const curIdx = presets.findIndex((p) => p.id === this.ctrl.speedId);
+      if (this.el.btnPause) this.el.btnPause.disabled = isLiq;
+      if (this.el.btnSpeedPicker) this.el.btnSpeedPicker.disabled = isLiq;
+      if (this.el.btnFastEod) this.el.btnFastEod.disabled = isLiq;
+      if (this.el.btnSpeedDown) this.el.btnSpeedDown.disabled = isLiq || curIdx === 0;
+      if (this.el.btnSpeedUp) this.el.btnSpeedUp.disabled = isLiq || (curIdx >= 0 && curIdx === presets.length - 1);
+      document.querySelectorAll('.sp-opt').forEach(function (b) {
+        b.disabled = isLiq;
       });
+      if (isLiq && this.el.speedPopover) {
+        this.el.speedPopover.classList.add('hidden');
+      }
 
       // Account metrics
       this.el.hdrEquity.textContent = fmtMoney(sum.equity);
@@ -1244,7 +1523,7 @@
         }
       }
 
-      // Fear Index FRX
+      // Fear Index FRX & Macro Regime Pill
       const frx = m.getFearIndex();
       this.el.hdrFrx.textContent = frx.toFixed(2);
       let frxCls = 'frx-calm';
@@ -1252,6 +1531,11 @@
       else if (frx >= 30) frxCls = 'frx-high';
       else if (frx >= 21) frxCls = 'frx-elevated';
       this.el.hdrFrx.className = 'metric-val mono ' + frxCls;
+      if (this.el.hdrRegime && m.getRegimeInfo) {
+        const reg = m.getRegimeInfo();
+        this.el.hdrRegime.textContent = reg.label;
+        this.el.hdrRegime.className = 'regime-pill ' + reg.name.toLowerCase();
+      }
     }
 
     _getOrCreateWatchlistNode(meta) {
@@ -1259,21 +1543,23 @@
       if (node) return node;
       const tr = document.createElement('tr');
       tr.setAttribute('data-sym', meta.symbol);
+      tr.title = meta.symbol + ' · ' + meta.name;
       if (meta.isBoardHead) tr.classList.add('wl-index-row');
       tr.innerHTML =
         '<td class="col-left"><div class="wl-sym-cell">' +
         '<span class="wl-indent hidden">└</span>' +
-        '<div class="wl-sym-main">' +
         '<div class="wl-code-line"><span class="wl-code">' + meta.symbol + '</span>' +
         '<span class="halt-badge hidden">熔断</span></div>' +
-        '<span class="wl-name" title="' + meta.name + '">' + meta.name + '</span>' +
-        '</div>' +
-        '<span class="wl-spark-wrap"></span>' +
         '</div></td>' +
-        '<td class="col-right mono wl-price-td">--</td>' +
-        '<td class="col-right mono wl-chg-td">--</td>' +
-        '<td class="col-right mono wl-pct-td">--</td>' +
-        '<td class="col-right mono wl-vol-td">--</td>';
+        '<td class="col-left wl-fullname-td wl-exp-only" title="' + meta.name + '">' + meta.name + '</td>' +
+        '<td class="col-center wl-spark-td"><span class="wl-spark-wrap"></span></td>' +
+        '<td class="col-right mono wl-price-td wl-exp-only">--</td>' +
+        '<td class="col-right mono wl-chg-td wl-exp-only">--</td>' +
+        '<td class="col-right mono wl-pct-td wl-exp-only">--</td>' +
+        '<td class="col-right mono wl-vol-td wl-exp-only">--</td>' +
+        '<td class="col-right mono wl-mcap-td wl-exp-only">--</td>' +
+        '<td class="col-right mono wl-pe-td wl-exp-only">--</td>' +
+        '<td class="col-center wl-val-td wl-exp-only">--</td>';
       node = {
         tr: tr,
         indentEl: tr.querySelector('.wl-indent'),
@@ -1282,7 +1568,10 @@
         priceTd: tr.querySelector('.wl-price-td'),
         chgTd: tr.querySelector('.wl-chg-td'),
         pctTd: tr.querySelector('.wl-pct-td'),
-        volTd: tr.querySelector('.wl-vol-td')
+        volTd: tr.querySelector('.wl-vol-td'),
+        mcapTd: tr.querySelector('.wl-mcap-td'),
+        peTd: tr.querySelector('.wl-pe-td'),
+        valTd: tr.querySelector('.wl-val-td')
       };
       this._wlNodes[meta.symbol] = node;
       return node;
@@ -1290,10 +1579,15 @@
 
     _getOrCreateBoardRow(key, label) {
       let tr = this._wlBoardRows[key];
-      if (tr) return tr;
+      if (tr) {
+        if (tr.firstChild && tr.firstChild.textContent !== label) {
+          tr.firstChild.textContent = label;
+        }
+        return tr;
+      }
       tr = document.createElement('tr');
       tr.className = 'wl-board-row';
-      tr.innerHTML = '<td colspan="5">' + label + '</td>';
+      tr.innerHTML = '<td colspan="10">' + label + '</td>';
       this._wlBoardRows[key] = tr;
       return tr;
     }
@@ -1314,7 +1608,14 @@
         items = items.filter(function (x) { return x.meta.type === 'crypto'; });
       }
 
-      const showGrouped = this.wlGrouped && (this.wlFilter === 'all' || this.wlFilter === 'fx' || this.wlFilter === 'crypto');
+      if (this.wlSearch) {
+        const kw = this.wlSearch;
+        items = items.filter(function (x) {
+          return x.meta.symbol.toLowerCase().includes(kw) || x.meta.name.toLowerCase().includes(kw);
+        });
+      }
+
+      const showGrouped = this.wlGrouped && !this.wlSearch && (this.wlFilter === 'all' || this.wlFilter === 'fx' || this.wlFilter === 'crypto');
       const rowsPlan = []; // { kind: 'board', key, label } | { kind: 'item', item, indent }
 
       if (showGrouped) {
@@ -1343,9 +1644,10 @@
         };
 
         if (this.wlFilter === 'all') {
-          appendBoardGroup('equity', '股票指数与成分股', items.filter(function (x) { return x.meta.board === 'equity'; }));
-          appendBoardGroup('fx', '外汇大盘 · 24h 低波动', items.filter(function (x) { return x.meta.board === 'fx'; }));
-          appendBoardGroup('crypto', '加密货币 · 7×24 高波动', items.filter(function (x) { return x.meta.board === 'crypto'; }));
+          const eqLabel = m.isEquityOpen() ? '股票指数与成分股 · 09:30-16:30 开盘' : '股票指数与成分股 · 09:30-16:30 闭市';
+          appendBoardGroup('equity', eqLabel, items.filter(function (x) { return x.meta.board === 'equity'; }));
+          appendBoardGroup('fx', '外汇大盘 · 24h 全日开放', items.filter(function (x) { return x.meta.board === 'fx'; }));
+          appendBoardGroup('crypto', '加密货币 · 7×24 全日开放', items.filter(function (x) { return x.meta.board === 'crypto'; }));
         } else {
           appendBoardGroup(this.wlFilter, null, items);
         }
@@ -1355,6 +1657,20 @@
           const dir = this.wlSortDir;
           items.sort(function (a, b) {
             if (key === 'symbol') return a.meta.symbol.localeCompare(b.meta.symbol) * dir;
+            if (key === 'name') return a.meta.name.localeCompare(b.meta.name, 'zh-CN') * dir;
+            if (key === 'marketCapB') {
+              const av = a.q.marketCapB !== null ? a.q.marketCapB : -1;
+              const bv = b.q.marketCapB !== null ? b.q.marketCapB : -1;
+              return (av - bv) * dir;
+            }
+            if (key === 'pe') {
+              const av = a.q.pe !== null ? a.q.pe : -1;
+              const bv = b.q.pe !== null ? b.q.pe : -1;
+              return (av - bv) * dir;
+            }
+            if (key === 'valRank') {
+              return (valRank(a.q.valCode) - valRank(b.q.valCode)) * dir;
+            }
             return (a.q[key] - b.q[key]) * dir;
           });
         }
@@ -1384,10 +1700,18 @@
       }
 
       const now = Date.now();
-      const refreshSparks = forceLayout || m.dayIndex !== this._lastSparkDay || now - this._lastSparkTime > 1500;
+      const refreshSparks = forceLayout || (now - this._lastSparkTime > 220 && (m.dayIndex !== this._lastSparkDay || now - this._lastSparkTime > 1500));
       if (refreshSparks) {
         this._lastSparkDay = m.dayIndex;
         this._lastSparkTime = now;
+      }
+
+      // Keep board header labels up to date even when row order didn't change
+      if (this._wlBoardRows.equity && this._wlBoardRows.equity.firstChild) {
+        const eqLabel = m.isEquityOpen() ? '股票指数与成分股 · 09:30-16:30 开盘' : '股票指数与成分股 · 09:30-16:30 闭市';
+        if (this._wlBoardRows.equity.firstChild.textContent !== eqLabel) {
+          this._wlBoardRows.equity.firstChild.textContent = eqLabel;
+        }
       }
 
       // Patch cell contents in place (never destroys rows!)
@@ -1399,7 +1723,23 @@
         const dec = meta.decimals;
 
         node.tr.classList.toggle('selected', meta.symbol === this.selectedSymbol);
-        node.haltEl.classList.toggle('hidden', !q.halted);
+        node.tr.classList.toggle('wl-closed', !!q.marketClosed);
+        const showBadge = q.halted || q.marketClosed || !!q.limitState;
+        node.haltEl.classList.toggle('hidden', !showBadge);
+        node.haltEl.classList.remove('up-halt', 'lim-up', 'lim-down', 'closed-badge');
+        if (q.halted) {
+          node.haltEl.textContent = q.cbDir > 0 ? '涨熔' : '熔断';
+          node.haltEl.classList.toggle('up-halt', q.cbDir > 0);
+        } else if (q.marketClosed) {
+          node.haltEl.textContent = '闭市';
+          node.haltEl.classList.add('closed-badge');
+        } else if (q.limitState === 'up') {
+          node.haltEl.textContent = '涨停';
+          node.haltEl.classList.add('lim-up');
+        } else if (q.limitState === 'down') {
+          node.haltEl.textContent = '跌停';
+          node.haltEl.classList.add('lim-down');
+        }
 
         const prevP = this._prevPrices[meta.symbol];
         let flashCls = '';
@@ -1412,26 +1752,35 @@
         }
         this._prevPrices[meta.symbol] = q.price;
 
-        node.priceTd.textContent = fmtPrice(q.price, dec);
-        if (flashCls) {
-          node.priceTd.className = 'col-right mono wl-price-td ' + dc;
-          void node.priceTd.offsetWidth;
-          node.priceTd.className = 'col-right mono wl-price-td ' + dc + flashCls;
-        } else {
-          node.priceTd.classList.remove('up', 'down', 'flat');
-          node.priceTd.classList.add(dc);
+        if (this._wlExpanded || forceLayout) {
+          node.priceTd.textContent = fmtPrice(q.price, dec);
+          if (flashCls) {
+            node.priceTd.className = 'col-right mono wl-price-td wl-exp-only ' + dc;
+            void node.priceTd.offsetWidth;
+            node.priceTd.className = 'col-right mono wl-price-td wl-exp-only ' + dc + flashCls;
+          } else {
+            node.priceTd.classList.remove('up', 'down', 'flat');
+            node.priceTd.classList.add(dc);
+          }
+
+          node.chgTd.textContent = fmtSign(q.change, dec);
+          node.chgTd.className = 'col-right mono wl-chg-td wl-exp-only ' + dc;
+
+          node.pctTd.textContent = fmtSign(q.changePct * 100, 2) + '%';
+          node.pctTd.className = 'col-right mono wl-pct-td wl-exp-only ' + dc;
+
+          node.volTd.textContent = fmtVol(q.dayVolume);
+          node.mcapTd.textContent = fmtMarketCap(q.marketCapB);
+          node.peTd.textContent = q.pe !== null && Number.isFinite(q.pe) ? q.pe.toFixed(1) + 'x' : '--';
+          if (q.valLabel && q.valCode) {
+            node.valTd.innerHTML = '<span class="val-pill ' + q.valCode + '">' + q.valLabel + '</span>';
+          } else {
+            node.valTd.textContent = '--';
+          }
         }
 
-        node.chgTd.textContent = fmtSign(q.change, dec);
-        node.chgTd.className = 'col-right mono wl-chg-td ' + dc;
-
-        node.pctTd.textContent = fmtSign(q.changePct * 100, 2) + '%';
-        node.pctTd.className = 'col-right mono wl-pct-td ' + dc;
-
-        node.volTd.textContent = fmtVol(q.dayVolume);
-
         if (refreshSparks) {
-          const hist = m.history(meta.symbol, '1d');
+          const hist = m.getRecentDailyTail ? m.getRecentDailyTail(meta.symbol, 24) : m.history(meta.symbol, '1d');
           node.sparkWrap.innerHTML = buildSparklineSVG(hist, dc);
         }
       }
@@ -1448,13 +1797,13 @@
       this.el.qSymbol.textContent = q.symbol;
       this.el.qName.textContent = q.name;
       if (meta.type === 'index') {
-        this.el.qTag.textContent = '指数 · ' + meta.region;
+        this.el.qTag.textContent = '指数 · ' + meta.region + ' · 09:30-16:30';
       } else if (meta.type === 'stock') {
-        this.el.qTag.textContent = '个股 · 所属 ' + meta.parentIndex;
+        this.el.qTag.textContent = '个股 · ' + meta.parentIndex + ' · 09:30-16:30';
       } else if (meta.type === 'fx') {
-        this.el.qTag.textContent = '外汇 · 24h 低波动';
+        this.el.qTag.textContent = '外汇 · 24h 全日开放';
       } else {
-        this.el.qTag.textContent = '加密 · 7×24 高波动';
+        this.el.qTag.textContent = '加密 · 7×24 全日开放';
       }
       this.el.qTag.title = meta.traits || '';
       if (this.el.qTraits) {
@@ -1462,9 +1811,63 @@
         this.el.qTraits.title = meta.traits || '';
       }
 
-      this.el.qHaltBadge.classList.toggle('hidden', !q.halted);
+      if (this.el.qLimitTag) {
+        if (meta.type === 'stock') {
+          if (q.dailyLimit) {
+            this.el.qLimitTag.textContent = '涨跌停 ±' + Math.round(q.dailyLimit * 100) + '%';
+            this.el.qLimitTag.className = 'q-tag q-limit-tag';
+          } else {
+            this.el.qLimitTag.textContent = '无涨跌幅限制';
+            this.el.qLimitTag.className = 'q-tag q-limit-tag uncapped';
+          }
+        } else {
+          this.el.qLimitTag.className = 'q-tag q-limit-tag hidden';
+        }
+      }
+      if (this.el.qSecularBadge) {
+        if (q.secularPhase > 0 && q.secularLabel) {
+          this.el.qSecularBadge.textContent = q.secularLabel;
+          this.el.qSecularBadge.className = 'secular-pill s' + q.secularPhase;
+        } else {
+          this.el.qSecularBadge.className = 'secular-pill hidden';
+        }
+      }
+      if (this.el.qValBadge) {
+        if (q.valLabel && q.valCode) {
+          this.el.qValBadge.textContent = q.valLabel;
+          this.el.qValBadge.className = 'val-pill ' + q.valCode;
+        } else {
+          this.el.qValBadge.className = 'val-pill hidden';
+        }
+      }
+      if (this.el.qValSummary) {
+        if (q.marketCapB !== null && q.pe !== null) {
+          this.el.qValSummary.textContent = '市值 ' + fmtMarketCap(q.marketCapB) + ' · PE ' + q.pe.toFixed(1) + 'x';
+          this.el.qValSummary.classList.remove('hidden');
+        } else if (q.marketCapB !== null) {
+          this.el.qValSummary.textContent = '市值 ' + fmtMarketCap(q.marketCapB);
+          this.el.qValSummary.classList.remove('hidden');
+        } else {
+          this.el.qValSummary.classList.add('hidden');
+        }
+      }
+
+      const showQuoteBadge = q.halted || q.marketClosed || !!q.limitState;
+      this.el.qHaltBadge.classList.toggle('hidden', !showQuoteBadge);
+      this.el.qHaltBadge.classList.remove('up-halt', 'lim-up', 'lim-down', 'closed-badge');
       if (q.halted) {
-        this.el.qHaltBadge.textContent = '熔断停牌 (剩余 ' + q.haltTicksRemaining + 'm)';
+        const upHalt = q.cbDir > 0;
+        this.el.qHaltBadge.textContent = (upHalt ? '暴涨熔断' : '下跌熔断') + ' (剩余 ' + q.haltTicksRemaining + 'm)';
+        this.el.qHaltBadge.classList.toggle('up-halt', upHalt);
+      } else if (q.marketClosed) {
+        this.el.qHaltBadge.textContent = '已闭市 (09:30-16:30 开盘)';
+        this.el.qHaltBadge.classList.add('closed-badge');
+      } else if (q.limitState === 'up') {
+        this.el.qHaltBadge.textContent = '涨停板 (+' + Math.round(q.dailyLimit * 100) + '%)';
+        this.el.qHaltBadge.classList.add('lim-up');
+      } else if (q.limitState === 'down') {
+        this.el.qHaltBadge.textContent = '跌停板 (-' + Math.round(q.dailyLimit * 100) + '%)';
+        this.el.qHaltBadge.classList.add('lim-down');
       }
 
       this.el.qPrice.textContent = fmtPrice(q.price, dec);
@@ -1496,7 +1899,7 @@
         bars: bars,
         prevClose: q ? q.prevClose : null,
         positions: posForSym,
-        newsItems: m.getNews()
+        newsItems: m.getChartNews ? m.getChartNews(this.timeframe) : m.getNews()
       });
       this.chart.render();
     }
@@ -1528,8 +1931,16 @@
           bidNode.size.textContent = fmtVol(bidData.size);
         }
 
-        this.el.obMid.textContent = q.halted ? '熔断停牌' : fmtPrice(q.price, dec);
-        this.el.obMid.className = 'ob-mid mono ' + (q.halted ? 'warn-txt' : clsDir(q.change));
+        if (q.halted) {
+          this.el.obMid.textContent = q.cbDir > 0 ? '暴涨熔断停牌' : '下跌熔断停牌';
+          this.el.obMid.className = 'ob-mid mono warn-txt';
+        } else if (q.marketClosed) {
+          this.el.obMid.textContent = fmtPrice(q.price, dec) + ' · 股市闭市';
+          this.el.obMid.className = 'ob-mid mono flat';
+        } else {
+          this.el.obMid.textContent = fmtPrice(q.price, dec);
+          this.el.obMid.className = 'ob-mid mono ' + clsDir(q.change);
+        }
       }
 
       // Update persistent Time & Sales tape pool in place
@@ -1582,7 +1993,7 @@
       }
 
       const isLiq = !!acc.liquidated;
-      const disabled = isLiq || (q && q.halted);
+      const disabled = isLiq || (q && (q.halted || q.marketClosed));
       this.el.btnSubmitOrder.disabled = !!disabled;
       this.el.btnCloseAll.disabled = isLiq || acc.positions.length === 0;
       [this.el.inpAmount, this.el.inpLimitPrice, this.el.inpSl, this.el.inpTp, this.el.inpLevSlider].forEach(function (inp) {
@@ -1598,6 +2009,8 @@
 
       if (isLiq) {
         this.el.btnSubmitOrder.textContent = '账户已爆仓 · 交易已锁定';
+      } else if (q && q.marketClosed) {
+        this.el.btnSubmitOrder.textContent = this.selectedSymbol + ' 股市闭市 (09:30-16:30)';
       } else if (q && q.halted) {
         this.el.btnSubmitOrder.textContent = this.selectedSymbol + ' 熔断停牌中';
       } else {
@@ -1683,7 +2096,10 @@
           this._posNodes.set(p.id, node);
         }
 
-        node.haltEl.classList.toggle('hidden', !q.halted);
+        const showPosBadge = q.halted || q.marketClosed;
+        node.haltEl.classList.toggle('hidden', !showPosBadge);
+        node.haltEl.classList.toggle('closed-badge', !q.halted && !!q.marketClosed);
+        node.haltEl.textContent = q.halted ? '熔断' : '闭市';
         node.markTd.textContent = fmtPrice(mark, pDec);
         node.pnlTd.textContent = fmtSign(pnl, 2);
         node.pnlTd.className = 'col-right mono pos-pnl ' + dc;
@@ -1691,7 +2107,8 @@
         node.roiTd.className = 'col-right mono pos-roi ' + dc;
         node.liqTd.textContent = liqP === null || !Number.isFinite(liqP) ? '--' : liqP <= 0 ? '无强平' : fmtPrice(liqP, pDec);
         node.sltpTd.textContent = sltp;
-        node.closeBtn.disabled = !!(q.halted || acc.liquidated);
+        node.closeBtn.disabled = !!(q.halted || q.marketClosed || acc.liquidated);
+        node.closeBtn.title = q.marketClosed ? '股市闭市期间暂无法平仓（09:30–16:30 开盘）' : q.halted ? '标的熔断停牌中' : '';
       }
 
       // Remove rows of closed positions
@@ -1893,7 +2310,8 @@
     renderStatusBar() {
       const clock = this.ctrl.market.getClock();
       const acc = this.ctrl.account;
-      this.el.sbClock.textContent = clock.dateStr + ' ' + clock.timeStr;
+      const showSecs = (this.ctrl.isSubMinuteSpeed && this.ctrl.isSubMinuteSpeed()) || clock.subSeconds > 0;
+      this.el.sbClock.textContent = clock.dateStr + ' ' + (showSecs && clock.timeStrFull ? clock.timeStrFull : clock.timeStr);
       this.el.sbDay.textContent = '存活交易日: ' + acc.daysSurvived;
       this.el.sbSeed.textContent = String(this.ctrl.seed);
       this.el.sbConnDot.classList.toggle('stopped', acc.liquidated);
