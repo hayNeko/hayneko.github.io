@@ -1162,7 +1162,7 @@
       halfLife: 55,
       volBoost: 0.35,
       regimeBias: { BULL: 0.0030, BUBBLE: 0.0080 },
-      impacts: { NQX: 0.034, SPR: 0.020, DJW: 0.016, KSX: 0.030, SHX: 0.032, HSX: 0.026, DXG: 0.020, PRX: 0.018, TKX: 0.022, FTS: 0.012, CRYPTO: 0.060, 'AOD/FDU': 0.010 },
+      impacts: { NQX: 0.034, SPR: 0.020, DJW: 0.016, KSX: 0.030, SHX: 0.032, HSX: 0.026, DXG: 0.020, PRX: 0.018, TKX: 0.022, FTS: 0.012, VNX: 0.038, CRYPTO: 0.060, 'AOD/FDU': 0.010 },
       headline: '【非理性繁荣】全球散户开户与融资余额创历史峰值，科技与成长股掀逼空狂潮',
       body: '颠覆性技术叙事叠加热钱涌入令多国股指加速脱离基本面，市场估值进入高波动泡沫敏感区。'
     },
@@ -1176,7 +1176,7 @@
       halfLife: 80,
       volBoost: 1.15,
       regimeBias: { CRISIS: 0.0080, CRASH: 0.0180 },
-      impacts: { NQX: -0.064, SPR: -0.056, DJW: -0.052, FTS: -0.046, DXG: -0.056, PRX: -0.054, TKX: -0.060, KSX: -0.066, HSX: -0.064, SHX: -0.058, finance: -0.075, FX_USD: 0.014, 'FDU/TKY': -0.024, 'FDU/SWF': -0.018, 'FDU/HNW': 0.024, 'AOD/FDU': -0.022, 'ERO/TKY': -0.028, CRYPTO: -0.100 },
+      impacts: { NQX: -0.064, SPR: -0.056, DJW: -0.052, FTS: -0.046, DXG: -0.056, PRX: -0.054, TKX: -0.060, KSX: -0.066, HSX: -0.064, SHX: -0.058, VNX: -0.068, finance: -0.075, FX_USD: 0.014, 'FDU/TKY': -0.024, 'FDU/SWF': -0.018, 'FDU/HNW': 0.024, 'AOD/FDU': -0.022, 'ERO/TKY': -0.028, CRYPTO: -0.100 },
       headline: '黑天鹅：全球大型金融清算机构爆发流动性挤兑，多国股市面临熔断冲击',
       body: '跨市场杠杆连环平仓引发无差别抛售，欧美亚主要股指集体暴跌，避险资金疯狂涌入联邦元、东瀛円与瑞朗。'
     },
@@ -1190,7 +1190,7 @@
       halfLife: 65,
       volBoost: 0.90,
       regimeBias: { BULL: 0.0035, SIDEWAYS: 0.0040, CRISIS: -0.0040, CRASH: -0.0080 },
-      impacts: { NQX: 0.068, SPR: 0.058, DJW: 0.054, FTS: 0.046, DXG: 0.056, PRX: 0.054, TKX: 0.062, KSX: 0.066, HSX: 0.064, SHX: 0.060, FX_USD: -0.012, 'AOD/FDU': 0.018, 'FDU/HNW': -0.018, 'ERO/TKY': 0.020, CRYPTO: 0.095 },
+      impacts: { NQX: 0.068, SPR: 0.058, DJW: 0.054, FTS: 0.046, DXG: 0.056, PRX: 0.054, TKX: 0.062, KSX: 0.066, HSX: 0.064, SHX: 0.060, VNX: 0.070, FX_USD: -0.012, 'AOD/FDU': 0.018, 'FDU/HNW': -0.018, 'ERO/TKY': 0.020, CRYPTO: 0.095 },
       headline: '史诗级救市：全球六大央行紧急宣布联合降息与无限流动性互换，全球股市暴力逼空',
       body: '空头仓位遭遇历史性轧空踩踏，欧美亚各大股指盘中垂直拉升，多个市场触及或逼近向上暴涨熔断线。'
     },
@@ -1310,6 +1310,149 @@
       stockShock: -0.52,
       headline: '突发警报：{stockName}({stockSym})实控人涉嫌违规被立案调查且美元债触发交叉违约',
       body: '银行紧急收紧授信额度引发流动性危机担忧，该股遭遇无差别恐慌抛售重挫。'
+    },
+
+    // === 15. 幻界综合指数 (VNX / VIRTUAL) 与虚构板块专属催化剂 ===
+    {
+      id: 'vnx_orbital_breakthrough',
+      cat: '幻界前沿',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 42,
+      volBoost: 0.36,
+      impacts: { VNX: 0.036, virtual_space: 0.062, virtual_energy: 0.028 },
+      headline: '重磅突破：同步轨道天梯主缆载荷测试超预期，星际基建概念引爆幻界市场',
+      body: '近地轨道运输单位成本有望下降七成，幻界综合指数(VNX)与航天能源板块强势飙升。'
+    },
+    {
+      id: 'vnx_fusion_commercial',
+      cat: '幻界能源',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 32,
+      volBoost: 0.18,
+      impacts: { VNX: 0.018, virtual_energy: 0.048, energy: 0.010 },
+      headline: '商业紧凑型核聚变堆实现连续千小时净能量输出，幻界能源股全线大涨',
+      body: '高密度清洁能源商业化提前落地，大幅打开算力中心与星际制造的长期成长天花板。'
+    },
+    {
+      id: 'vnx_quantum_chip_era',
+      cat: '幻界科技',
+      severity: 4,
+      sentiment: 1,
+      rumorable: true,
+      halfLife: 40,
+      volBoost: 0.34,
+      impacts: { VNX: 0.030, virtual_quantum: 0.058, tech_semi: 0.018, NQX: 0.008 },
+      headline: '突发利好：常温容错万比特量子晶圆实现量产良率突破，量子算力板块沸腾',
+      body: '多国科研机构与云巨头竞相签署采购长单，幻界综合指数与量子安全概念领涨全场。'
+    },
+    {
+      id: 'vnx_bio_ethics_clampdown',
+      cat: '幻界监管',
+      severity: 4,
+      sentiment: -1,
+      rumorable: true,
+      overshoot: true,
+      halfLife: 42,
+      volBoost: 0.38,
+      impacts: { VNX: -0.032, virtual_bio: -0.060, virtual_media: -0.022 },
+      headline: '突发：跨国前沿科技理事会宣布暂停高侵入脑机接口与合成生物商业审批',
+      body: '伦理审查与安全规范骤然趋严，幻界生物算力与前沿医疗板块遭遇集中抛售。'
+    },
+    {
+      id: 'vnx_orbital_incident',
+      cat: '幻界突发',
+      severity: 4,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 45,
+      volBoost: 0.44,
+      impacts: { VNX: -0.038, virtual_space: -0.065, virtual_energy: -0.025, defense: 0.012 },
+      headline: '黑天鹅预警：低轨星际通信中继阵列遭太阳风暴损毁，多艘货运舱被迫延迟发射',
+      body: '保险赔付与在轨维修成本飙升，幻界航天与星际地产板块盘中急挫。'
+    },
+    {
+      id: 'vnx_holo_consumer_boom',
+      cat: '幻界消费',
+      severity: 2,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 22,
+      volBoost: 0.10,
+      impacts: { VNX: 0.012, virtual_media: 0.035, virtual_quantum: 0.014 },
+      headline: '新一代无穿戴全息娱乐终端全球预售破千万台，幻界传媒板块走强',
+      body: '沉浸式内容生态带动硬件与算力双轮共振，幻界综合指数温和走高。'
+    },
+    {
+      id: 'vnx_leverage_cooling',
+      cat: '幻界监管',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 28,
+      volBoost: 0.22,
+      impacts: { VNX: -0.022, virtual_index: -0.025, virtual_space: -0.028, virtual_quantum: -0.026 },
+      headline: '幻界交易所宣布上调高波动成长股融资保证金比例，市场高位震荡回调',
+      body: '杠杆资金阶段性降仓令高弹性前沿概念股普遍回吐近期涨幅。'
+    },
+    {
+      id: 'fx_virtual_atl_turmoil',
+      cat: '虚构外汇',
+      board: 'fx',
+      severity: 3,
+      sentiment: -1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 26,
+      volBoost: 0.08,
+      impacts: { 'FDU/ATL': 0.015, 'FDU/AUR': 0.014, 'SLR/TKY': -0.016, fx_virtual: 0.008 },
+      headline: '亚特兰群岛与极光航道海运关税突变，高息虚构货币承压走弱',
+      body: '套息资金回撤令亚特兰盾与极光币短线急贬，星环元/东瀛円同步回落。'
+    },
+    {
+      id: 'fx_virtual_nvs_haven',
+      cat: '虚构外汇',
+      board: 'fx',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 24,
+      volBoost: 0.07,
+      impacts: { 'NVS/FDU': 0.012, 'FDU/CLD': -0.008, fx_virtual: -0.005 },
+      headline: '新星经济体公布创纪录科技贸易顺差，新星克朗与云海弗罗林联袂走强',
+      body: '主权财富基金增配避险科技货币，新星克朗/联邦元突破月度阻力位。'
+    },
+    {
+      id: 'crypto_virtual_qntx_upgrade',
+      cat: '虚构加密',
+      board: 'crypto',
+      severity: 3,
+      sentiment: 1,
+      rumorable: false,
+      halfLife: 28,
+      volBoost: 0.06,
+      impacts: { QNTX: 0.055, VOID: 0.045, ASTR: 0.048, DRKM: 0.040, CRYPTO: 0.018 },
+      headline: '量子熵币(QNTX)与虚空协议(VOID)完成抗量子零知识跨链主网升级',
+      body: '链上锁仓量单日激增四成，虚构公链生态代币全线大涨。'
+    },
+    {
+      id: 'crypto_virtual_neko_frenzy',
+      cat: '虚构加密',
+      board: 'crypto',
+      severity: 4,
+      sentiment: 1,
+      rumorable: false,
+      overshoot: true,
+      halfLife: 22,
+      volBoost: 0.07,
+      impacts: { NEKO: 0.240, CRYPTO: 0.015 },
+      headline: '招财猫币(NEKO)登顶社交热搜榜首，社区买盘涌入引发盘中暴力拉升',
+      body: '高弹性虚构 Meme 币成交额井喷，多空剧烈博弈导致日内振幅急剧放大。'
     }
   ];
 
@@ -1706,7 +1849,7 @@
     }
 
     getChartNews(timeframe) {
-      if (timeframe === '1w' || timeframe === '1M' || timeframe === '1Y' || timeframe === 'all') {
+      if (timeframe === '1w' || timeframe === '1M' || timeframe === '3M' || timeframe === '1Y' || timeframe === 'all') {
         return this.majorHistory;
       }
       if (timeframe === '1d') {
@@ -1784,7 +1927,7 @@
         severity: severity,
         sentiment: sentiment,
         tags: tags,
-        impacts: { NQX: sentiment * 0.01, SPR: sentiment * 0.01, KSX: sentiment * 0.01, FTS: sentiment * 0.01, SHX: sentiment * 0.01 },
+        impacts: { NQX: sentiment * 0.01, SPR: sentiment * 0.01, KSX: sentiment * 0.01, FTS: sentiment * 0.01, SHX: sentiment * 0.01, VNX: sentiment * 0.01 },
         isBreaking: true,
         isRumor: false,
         targetSymbol: null
@@ -1911,6 +2054,115 @@
       }
     }
 
+    _pickListedAsset(pool, rng, clock) {
+      if (!pool || pool.length === 0) return null;
+      const curOff = clock && clock.dayOffset !== undefined ? clock.dayOffset : null;
+      if (curOff === null || curOff >= 0) {
+        return rng.pick(pool);
+      }
+      for (let tries = 0; tries < 8; tries++) {
+        const cand = rng.pick(pool);
+        if (cand && (cand.listedDayOffset === undefined || cand.listedDayOffset <= curOff)) {
+          return cand;
+        }
+      }
+      const active = [];
+      for (let i = 0; i < pool.length; i++) {
+        const item = pool[i];
+        if (item.listedDayOffset === undefined || item.listedDayOffset <= curOff) {
+          active.push(item);
+        }
+      }
+      return active.length > 0 ? rng.pick(active) : null;
+    }
+
+    injectHistoricalEvents(events, startDayOffset, dateToDayOffsetFn) {
+      if (!events || events.length === 0 || typeof dateToDayOffsetFn !== 'function') return 0;
+      const matched = [];
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        if (!ev || !ev.date || !ev.headline) continue;
+        const off = dateToDayOffsetFn(ev.date);
+        if (off >= startDayOffset && off < 0) {
+          matched.push({ ev: ev, off: off });
+        }
+      }
+      matched.sort(function (a, b) {
+        return a.off - b.off;
+      });
+      // Keep at most 120 milestones in majorHistory and last 60 in history so UI stays snappy
+      const capped = matched.length > 120 ? matched.slice(matched.length - 120) : matched;
+      const feedStartIdx = Math.max(0, capped.length - 60);
+
+      for (let i = 0; i < capped.length; i++) {
+        const ev = capped[i].ev;
+        const off = capped[i].off;
+        const dayIndex = off - startDayOffset;
+        const sev = Math.max(3, Math.min(5, ev.severity || 4));
+        const text = (ev.headline || '') + (ev.body || '');
+        let sentiment = ev.sentiment;
+        if (sentiment === undefined || sentiment === null) {
+          if (/崩|跌|危机|破产|熔断|黑天鹅|股灾|衰退|抛售|冲击|暴雷|寒冬|重挫|泡沫破/.test(text)) {
+            sentiment = -1;
+          } else if (/突破|新高|牛市|复苏|登顶|暴涨|繁荣|狂潮|批准|上市|解套|大涨/.test(text)) {
+            sentiment = 1;
+          } else {
+            sentiment = 0;
+          }
+        }
+        const reg = ev.region || 'GLOBAL';
+        const sgn = sentiment === 0 ? 0.01 : sentiment * 0.02;
+        const impacts = {};
+        if (reg === 'US') {
+          impacts.SPR = sgn; impacts.NQX = sgn; impacts.DJW = sgn;
+        } else if (reg === 'ASIA') {
+          impacts.TKX = sgn; impacts.HSX = sgn; impacts.SHX = sgn; impacts.KSX = sgn;
+        } else if (reg === 'EU') {
+          impacts.FTS = sgn; impacts.DXG = sgn; impacts.PRX = sgn;
+        } else if (reg === 'CRYPTO') {
+          impacts.CRYPTO = sgn; impacts.CRX = sgn; impacts.BTX = sgn;
+        } else if (reg === 'FX') {
+          impacts.FX_USD = sgn;
+        } else if (reg === 'VIRTUAL') {
+          impacts.VNX = sgn;
+        } else {
+          impacts.SPR = sgn; impacts.NQX = sgn; impacts.DJW = sgn;
+          impacts.TKX = sgn; impacts.HSX = sgn; impacts.FTS = sgn; impacts.VNX = sgn;
+        }
+        if (ev.symbol) impacts[ev.symbol] = sgn;
+
+        const item = {
+          id: this._nextId++,
+          time: dayIndex * 1440 + 570,
+          dateStr: ev.date,
+          timeStr: '09:30',
+          dayIndex: dayIndex,
+          tickOfDay: 570,
+          headline: ev.headline,
+          body: ev.body || '',
+          severity: sev,
+          sentiment: sentiment,
+          tags: ['历史里程碑', reg].concat(sev >= 4 ? ['重大'] : []),
+          impacts: impacts,
+          isBreaking: sev >= 4,
+          isRumor: false,
+          isHistorical: true,
+          targetSymbol: ev.symbol || null
+        };
+        this.majorHistory.push(item);
+        if (this.majorHistory.length > this.maxMajorHistory) {
+          this.majorHistory.shift();
+        }
+        if (i >= feedStartIdx) {
+          this.history.push(item);
+          if (this.history.length > this.maxHistory) {
+            this.history.shift();
+          }
+        }
+      }
+      return capped.length;
+    }
+
     _emitDailyMajor(tpl, clock, useAltRng, recordInFeed, customRng) {
       const rng = customRng || (useAltRng ? this.altRng : this.rng);
       const extra = {};
@@ -1919,13 +2171,15 @@
       const scale = rng.range(0.78, 1.28);
 
       if (tpl.stockSpecific && this.stocks.length > 0) {
-        const stock = rng.pick(this.stocks);
+        const stock = this._pickListedAsset(this.stocks, rng, clock);
+        if (!stock) return { item: null, shock: {}, volBoost: 0 };
         extra.stockName = stock.name;
         extra.stockSym = stock.symbol;
         targetSymbol = stock.symbol;
         impacts[stock.symbol] = tpl.stockShock * scale;
       } else if (tpl.coinSpecific && this.coins.length > 0) {
-        const coin = rng.pick(this.coins);
+        const coin = this._pickListedAsset(this.coins, rng, clock);
+        if (!coin) return { item: null, shock: {}, volBoost: 0 };
         extra.coinName = coin.name;
         extra.coinSym = coin.symbol;
         targetSymbol = coin.symbol;
@@ -2005,10 +2259,12 @@
         const tpl = uEq < pSwan ? rng.pick(this._swanTemplates) : rng.pick(this._majorTemplates);
         if (tpl) {
           const res = this._emitDailyMajor(tpl, clock, false, recordInFeed);
-          addShock(res.shock);
-          volBoost += res.volBoost;
-          if (!newsItems) newsItems = [];
-          newsItems.push(res.item);
+          if (res.item) {
+            addShock(res.shock);
+            volBoost += res.volBoost;
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+          }
         }
       }
 
@@ -2027,7 +2283,7 @@
         }
       }
       if (this.stocks.length > 0 && this._stockTemplates.length > 0 && rng.chance(0.75)) {
-        const st = rng.pick(this.stocks);
+        const st = this._pickListedAsset(this.stocks, rng, clock);
         const tpl = rng.pick(this._stockTemplates);
         if (st && tpl) {
           if (!shockMap) shockMap = Object.create(null);
@@ -2039,29 +2295,35 @@
       if (this._fxMajorTemplates.length > 0 && arng.chance(1 / 45)) {
         const tpl = arng.pick(this._fxMajorTemplates);
         const res = this._emitDailyMajor(tpl, clock, true, recordInFeed);
-        addShock(res.shock);
-        fxVolBoost += res.volBoost;
-        if (!newsItems) newsItems = [];
-        newsItems.push(res.item);
+        if (res.item) {
+          addShock(res.shock);
+          fxVolBoost += res.volBoost;
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+        }
       }
 
       // 3. Crypto major news (altRng)
       if (this._cryptoMajorTemplates.length > 0 && arng.chance(1 / 28)) {
         const tpl = arng.pick(this._cryptoMajorTemplates);
         const res = this._emitDailyMajor(tpl, clock, true, recordInFeed);
-        addShock(res.shock);
-        cryptoVolBoost += res.volBoost;
-        if (!newsItems) newsItems = [];
-        newsItems.push(res.item);
+        if (res.item) {
+          addShock(res.shock);
+          cryptoVolBoost += res.volBoost;
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+        }
       }
 
       // 4. Dramatic single-stock extreme catalyst (buyout/squeeze/fraud/product failure) via isolated stockExtRng
       if (this.stocks.length > 0 && this._stockExtremeTemplates.length > 0 && this.stockExtRng.chance(1 / 14)) {
         const tpl = this.stockExtRng.pick(this._stockExtremeTemplates);
         const res = this._emitDailyMajor(tpl, clock, false, recordInFeed, this.stockExtRng);
-        addShock(res.shock);
-        if (!newsItems) newsItems = [];
-        newsItems.push(res.item);
+        if (res.item) {
+          addShock(res.shock);
+          if (!newsItems) newsItems = [];
+          newsItems.push(res.item);
+        }
       }
 
       return { shockMap: shockMap, newsItems: newsItems, volBoost: volBoost, fxVolBoost: fxVolBoost, cryptoVolBoost: cryptoVolBoost };
@@ -2077,14 +2339,16 @@
       let impacts = {};
 
       if (tpl.stockSpecific && this.stocks.length > 0) {
-        const stock = opts.stock || rng.pick(this.stocks);
+        const stock = opts.stock || this._pickListedAsset(this.stocks, rng, clock);
+        if (!stock) return { item: null, immediate: {} };
         extra.stockName = stock.name;
         extra.stockSym = stock.symbol;
         targetSymbol = stock.symbol;
         const scale = rng.range(0.75, 1.30);
         impacts[stock.symbol] = tpl.stockShock * scale;
       } else if (tpl.coinSpecific && this.coins.length > 0) {
-        const coin = opts.coin || rng.pick(this.coins);
+        const coin = opts.coin || this._pickListedAsset(this.coins, rng, clock);
+        if (!coin) return { item: null, immediate: {} };
         extra.coinName = coin.name;
         extra.coinSym = coin.symbol;
         targetSymbol = coin.symbol;
@@ -2240,14 +2504,18 @@
       if (rng.chance(0.015)) {
         const tpl = rng.pick(this._majorTemplates);
         const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true });
-        newsItems.push(res.item);
-        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        if (res.item) {
+          newsItems.push(res.item);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        }
       } else if (rng.chance(0.30)) {
         const useStock = this.stocks.length > 0 && rng.chance(0.35);
         const tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
         const res = this._emitFromTemplate(tpl, clock, { isOvernight: true, forceReal: true });
-        newsItems.push(res.item);
-        for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        if (res.item) {
+          newsItems.push(res.item);
+          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+        }
       }
 
       return { newsItems: newsItems, shockMap: shockMap };
@@ -2351,20 +2619,24 @@
             tpl = rng.pick(useStock ? this._stockTemplates : this._smallTemplates);
           }
           const res = this._emitFromTemplate(tpl, clock);
-          if (!newsItems) newsItems = [];
-          newsItems.push(res.item);
-          if (!shockMap) shockMap = Object.create(null);
-          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          if (res.item) {
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          }
         }
 
         // Rare dramatic single-stock extreme catalyst (buyout / short squeeze / fraud / trial fail)
         if (this.stocks.length > 0 && this._stockExtremeTemplates.length > 0 && this.stockExtRng.chance(1 / (14 * EQ_TICKS))) {
           const tpl = this.stockExtRng.pick(this._stockExtremeTemplates);
           const res = this._emitFromTemplate(tpl, clock, { forceReal: true, customRng: this.stockExtRng });
-          if (!newsItems) newsItems = [];
-          newsItems.push(res.item);
-          if (!shockMap) shockMap = Object.create(null);
-          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          if (res.item) {
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          }
         }
       }
 
@@ -2382,10 +2654,12 @@
             : null;
         if (tpl) {
           const res = this._emitFromTemplate(tpl, clock, { useAltRng: true });
-          if (!newsItems) newsItems = [];
-          newsItems.push(res.item);
-          if (!shockMap) shockMap = Object.create(null);
-          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          if (res.item) {
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          }
         }
       }
       const pCryptoMajor = 1 / (28 * FULL_TICKS);
@@ -2401,10 +2675,12 @@
         }
         if (tpl) {
           const res = this._emitFromTemplate(tpl, clock, { useAltRng: true });
-          if (!newsItems) newsItems = [];
-          newsItems.push(res.item);
-          if (!shockMap) shockMap = Object.create(null);
-          for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          if (res.item) {
+            if (!newsItems) newsItems = [];
+            newsItems.push(res.item);
+            if (!shockMap) shockMap = Object.create(null);
+            for (const k in res.immediate) shockMap[k] = (shockMap[k] || 0) + res.immediate[k];
+          }
         }
       }
 

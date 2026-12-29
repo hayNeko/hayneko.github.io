@@ -3,13 +3,21 @@
   const SIM = (root.SIM = root.SIM || {});
 
   // Exact weekday counts before 2027-01-04 (Monday) so multi-year history starts cleanly at Jan of start year
+  // 'all' dynamically resolves to SIM.Market.FULL_HISTORY_DAYS (earliest real-world inception date to 2027-01-04)
+  function getHistoryDays(yearsKey) {
+    if (yearsKey === 'all') {
+      return (SIM.Market && SIM.Market.FULL_HISTORY_DAYS) || 34074;
+    }
+    return HISTORY_DAYS_BY_YEARS[yearsKey] || ((SIM.Market && SIM.Market.FULL_HISTORY_DAYS) || 34074);
+  }
   const HISTORY_DAYS_BY_YEARS = {
     5: 1305,  // 2022-01-03 ~ 2027-01-04
     10: 2610, // 2017-01-02 ~ 2027-01-04
     20: 5220, // 2007-01-01 ~ 2027-01-04
-    30: 7825  // 1997-01-06 ~ 2027-01-04
+    30: 7825, // 1997-01-06 ~ 2027-01-04
+    all: (SIM.Market && SIM.Market.FULL_HISTORY_DAYS) || 34074
   };
-  const DEFAULT_HISTORY_YEARS = 20;
+  const DEFAULT_HISTORY_YEARS = 'all';
 
   // 15 simulated-time-per-real-second speed presets (strictly monotonic from 1s/s up to 60d/s)
   const SPEED_PRESETS = [
@@ -93,14 +101,18 @@
     startNewGame(seed, initialCash, historyYears) {
       this.seed = seed;
       this.initialCash = initialCash || 100000;
-      const years = historyYears && HISTORY_DAYS_BY_YEARS[historyYears] ? historyYears : (this.historyYears || DEFAULT_HISTORY_YEARS);
+      const reqKey = historyYears === 'all' ? 'all' : (historyYears && HISTORY_DAYS_BY_YEARS[historyYears] ? historyYears : null);
+      const years = reqKey !== null ? reqKey : (this.historyYears || DEFAULT_HISTORY_YEARS);
       this.historyYears = years;
-      const historyDays = HISTORY_DAYS_BY_YEARS[years] || HISTORY_DAYS_BY_YEARS[DEFAULT_HISTORY_YEARS];
+      if (SIM.Market && SIM.Market.FULL_HISTORY_DAYS) {
+        HISTORY_DAYS_BY_YEARS.all = SIM.Market.FULL_HISTORY_DAYS;
+      }
+      const historyDays = getHistoryDays(years);
       this._fastForwardingEOD = false;
       this._accumulatorMs = 0;
       this._subAccSec = 0;
 
-      // Start N years before 2027-01-04 so live session opens on 2027-01-04 09:30 with full multi-year K-line history!
+      // Start from full inception (or N years) before 2027-01-04 so live session opens on 2027-01-04 09:30 with full historical K-lines!
       const rng = new SIM.RNG(this.seed);
       this.market = new SIM.Market(rng, {
         startDayOffset: -historyDays,
@@ -109,7 +121,7 @@
         enableNews: true
       });
 
-      // Hybrid multi-resolution history pregeneration: fast daily for multi-year span + full tick-by-tick for recent 10 trading days
+      // Hybrid multi-resolution history pregeneration: waypoint-guided Brownian bridge daily + tick-by-tick intraday warmup
       this.market.pregenerateHistory(historyDays);
 
       // Create fresh account and bind to market AFTER historical pre-generation
@@ -313,6 +325,8 @@
   SimController.SPEED_PRESETS = SPEED_PRESETS;
   SimController.SPEED_MAP = SPEED_MAP;
   SimController.DEFAULT_SPEED_ID = DEFAULT_SPEED_ID;
+  SimController.HISTORY_DAYS_BY_YEARS = HISTORY_DAYS_BY_YEARS;
+  SimController.DEFAULT_HISTORY_YEARS = DEFAULT_HISTORY_YEARS;
   SIM.SimController = SimController;
 
   window.addEventListener('DOMContentLoaded', function () {

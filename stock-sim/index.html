@@ -124,17 +124,22 @@
         <div class="pane-header wl-header">
           <span class="pane-title">行情</span>
           <div class="wl-header-actions">
-            <input type="text" id="wl-search" class="wl-search wl-exp-only" placeholder="搜索代码/名称..." autocomplete="off" />
+            <button type="button" class="mini-tab" id="btn-wl-fold-all" title="一键折叠/展开所有指数成分股">收起股</button>
             <button type="button" class="mini-tab active wl-exp-only" id="btn-wl-group" title="按板块分组/平铺切换">分组</button>
             <button type="button" class="mini-tab wl-expand-btn" id="btn-wl-expand" title="展开/收起半屏完整行情与估值 (M)">展开 »</button>
           </div>
         </div>
+        <div class="wl-search-bar">
+          <input type="text" id="wl-search" class="wl-search" placeholder="搜索代码/名称/原型/虚构..." autocomplete="off" />
+          <button type="button" id="btn-wl-search-clear" class="wl-search-clear hidden" title="清除搜索">✕</button>
+        </div>
         <div class="wl-filter-row wl-exp-only" id="wl-filter-row">
-          <button type="button" class="mini-tab active" data-wl-filter="all">全部</button>
-          <button type="button" class="mini-tab" data-wl-filter="index">指数 (10)</button>
-          <button type="button" class="mini-tab" data-wl-filter="stock">个股 (27)</button>
-          <button type="button" class="mini-tab" data-wl-filter="fx">外汇 (11)</button>
-          <button type="button" class="mini-tab" data-wl-filter="crypto">加密 (5)</button>
+          <button type="button" class="mini-tab active" data-wl-filter="all">全部 (186)</button>
+          <button type="button" class="mini-tab" data-wl-filter="index">指数 (11)</button>
+          <button type="button" class="mini-tab" data-wl-filter="stock">个股 (149)</button>
+          <button type="button" class="mini-tab" data-wl-filter="fx">外汇 (16)</button>
+          <button type="button" class="mini-tab" data-wl-filter="crypto">加密 (10)</button>
+          <button type="button" class="mini-tab fict-tab" data-wl-filter="fictional">虚构 (70)</button>
         </div>
         <div class="wl-table-wrap">
           <table class="data-table wl-table" id="watchlist-table">
@@ -168,6 +173,8 @@
                 <span class="q-switch-caret">▾</span>
               </button>
               <span id="q-tag" class="q-tag">指数 · US</span>
+              <span id="q-listed-tag" class="q-tag q-listed-tag hidden"></span>
+              <span id="q-counterpart-tag" class="q-tag q-counterpart-tag hidden"></span>
               <span id="q-limit-tag" class="q-tag q-limit-tag hidden">无涨跌幅限制</span>
               <span id="q-secular-badge" class="secular-pill hidden"></span>
               <span id="q-val-badge" class="val-pill hidden">合理</span>
@@ -487,9 +494,9 @@
           <div class="help-section">
             <h4>1. 三大交易板块与交易时段</h4>
             <ul>
-              <li><strong>股指与个股（每日 09:30–16:30 开盘）</strong>：覆盖美/欧/亚 <strong>10 大虚构全球指数</strong> + 27 只成分股；闭市时段（16:30–次日 09:30）行情休市、无法开仓或平仓，且挂单/止盈止损暂停触发；兼具全球 6 态周期与<strong>单市场跨十年结构周期</strong>；<strong>美股、港股、欧股个股无涨跌幅限制</strong>，沪申主板 ±10% / 创业板 ±20%、日股 ±20%、韩股 ±30% 涨跌停板；指数支持下跌（-7%/-13%/-20%）与暴涨（+8%/+15%）双向熔断。</li>
-              <li><strong>外汇大盘（全日 24 小时开放）</strong>：联邦元指数及 <strong>10 组主要货币与交叉盘</strong>（欧罗、银镑、东瀛円、香江元联汇、汉城圜、离岸人明币、瑞朗、澳联元、枫叶元、欧罗/东瀛円），股市闭市期间照常实时跳价与交易，低波动、均值回归、点差与手续费极低（0.01%），<strong>无熔断</strong>。</li>
-              <li><strong>加密货币（7×24 全日开放）</strong>：加密综合指数及 4 大虚构币种，全天候不间断行情与交易，独立牛熊周期（狂热牛/平稳/熊市/寒冬）、趋势动量、肥尾跳跃与 Meme 暴拉回吐，最高 10x–20x 杠杆，<strong>无熔断</strong>。</li>
+              <li><strong>股指与个股（每日 09:30–16:30 开盘）</strong>：覆盖美/欧/亚 <strong>10 大全球指数</strong> + 全新完全虚构 <strong><code>VNX</code> 幻界综合指数</strong>（共 <strong>11 大指数</strong>）及 <strong>149 只成分股</strong>（含 90 只真实历史轨迹建模龙头 + 59 只完全虚构原创公司，连同 16 组外汇与 10 种加密货币共计 <strong>186 个交易品种</strong>，其中 <strong>70 个完全虚构品种</strong>按随机种子程序化生成独立历史）；真实原型标的默认按上市/基准年份生成全部历史轨迹（最长回溯至 1896 年），完全虚构标的每次更换种子都会呈现全新未知历史！左侧行情栏支持按代码、中文名、参照原型或输入 <code>虚构</code> / <code>幻界</code> / <code>VNX</code> 实时检索，并支持 <code>虚构 (70)</code> 一键筛选与按指数折叠展开。闭市时段（16:30–次日 09:30）股市休市、无法开平仓，挂单与止盈止损暂停触发；<strong>美股、港股、欧股与幻界个股无涨跌幅限制</strong>，沪申主板 ±10% / 创业板与科创板 ±20%、日股 ±20%、韩股 ±30% 涨跌停板；指数支持下跌（-7%/-13%/-20%）与暴涨（+8%/+15%）双向熔断。</li>
+              <li><strong>外汇大盘（全日 24 小时开放）</strong>：联邦元指数、<strong>10 组真实参照货币对</strong>及 <strong>5 组完全虚构货币对</strong>（共 16 组），股市闭市期间照常实时跳价与交易，低波动、均值回归、点差与手续费极低（0.01%），<strong>无熔断</strong>。</li>
+              <li><strong>加密货币（7×24 全日开放）</strong>：加密综合指数、4 大真实参照币种及 <strong>5 种完全虚构加密资产</strong>（共 10 种，含虚构 Meme 币 <code>NEKO</code>），全天候不间断行情与交易，独立牛熊周期、趋势动量与肥尾跳跃，最高 10x–20x 杠杆，<strong>无熔断</strong>。</li>
             </ul>
           </div>
           <div class="help-section">
@@ -525,12 +532,18 @@
               <div class="hbs-desc">独立 4 态狂热/寒冬周期 + 60 分钟动量 + 肥尾跳跃 + DOGX Meme 拉盘回吐；最高 20x（DOGX 10x），手续费 0.10%，无熔断。</div>
             </div>
           </div>
+          <div class="help-search-row">
+            <input type="text" id="help-markets-search" class="wl-search help-markets-search" placeholder="筛选品种：代码 / 中文名 / 参照原型 / 虚构 / 上市年份..." autocomplete="off" />
+            <span id="help-markets-count" class="help-markets-count mono">共 186 品种</span>
+          </div>
           <div class="help-table-wrap">
             <table class="data-table help-markets-table">
               <thead>
                 <tr>
                   <th class="col-left">代码</th>
                   <th class="col-left">名称</th>
+                  <th class="col-left">参照原型</th>
+                  <th class="col-center">上市/基准</th>
                   <th class="col-center">板块</th>
                   <th class="col-right">参考波动</th>
                   <th class="col-right">点差</th>
@@ -624,18 +637,19 @@
           </div>
         </div>
         <div class="ng-field">
-          <label>开盘前历史跨度（支持月K / 年K / 全部历史预览）</label>
+          <label>开盘前历史跨度（默认按各标的真实上市/基准年份生成全部历史）</label>
           <div class="hist-options">
             <button type="button" class="hist-btn" data-years="5">5年</button>
             <button type="button" class="hist-btn" data-years="10">10年</button>
-            <button type="button" class="hist-btn active" data-years="20">20年</button>
+            <button type="button" class="hist-btn" data-years="20">20年</button>
             <button type="button" class="hist-btn" data-years="30">30年</button>
+            <button type="button" class="hist-btn active" data-years="all">全部历史</button>
           </div>
         </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close="newgame-modal">取消</button>
-        <button id="btn-start-newgame" class="btn-primary">生成20年历史并开盘</button>
+        <button id="btn-start-newgame" class="btn-primary">生成全部历史并开盘</button>
       </div>
     </div>
   </div>
@@ -664,6 +678,13 @@
   <!-- Scripts loaded sequentially without ES modules for file:// compatibility -->
   <script src="js/rng.js"></script>
   <script src="js/news.js"></script>
+  <script src="js/data/history_indices_fx_crypto.js"></script>
+  <script src="js/data/stocks_us.js"></script>
+  <script src="js/data/stocks_asia.js"></script>
+  <script src="js/data/stocks_eu.js"></script>
+  <script src="js/data/fictional_virtual_index.js"></script>
+  <script src="js/data/fictional_stocks_us_eu.js"></script>
+  <script src="js/data/fictional_stocks_asia.js"></script>
   <script src="js/market.js"></script>
   <script src="js/account.js"></script>
   <script src="js/chart.js"></script>

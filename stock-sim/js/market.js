@@ -2,6 +2,76 @@
   'use strict';
   const SIM = (root.SIM = root.SIM || {});
 
+  // Auto-load modular historical, stock & fictional data files in Node.js (both require() and vm.runInThisContext)
+  const DATA_FILES = [
+    'history_indices_fx_crypto.js',
+    'stocks_us.js',
+    'stocks_asia.js',
+    'stocks_eu.js',
+    'fictional_virtual_index.js',
+    'fictional_stocks_us_eu.js',
+    'fictional_stocks_asia.js'
+  ];
+  (function ensureDataLoaded() {
+    const hasAll = function (d) {
+      return !!(
+        d &&
+        d.INDEX_HISTORY &&
+        d.FX_HISTORY &&
+        d.CRYPTO_HISTORY &&
+        d.STOCKS_US &&
+        d.STOCKS_ASIA &&
+        d.STOCKS_EU &&
+        d.FICTIONAL_INDICES &&
+        d.FICTIONAL_VNX_STOCKS &&
+        d.FICTIONAL_STOCKS_US_EU &&
+        d.FICTIONAL_STOCKS_ASIA &&
+        d.FICTIONAL_FX &&
+        d.FICTIONAL_CRYPTO
+      );
+    };
+    if (hasAll(SIM.DATA)) return;
+    if (typeof window !== 'undefined') return;
+    if (typeof require === 'function') {
+      for (let i = 0; i < DATA_FILES.length; i++) {
+        try {
+          require('./data/' + DATA_FILES[i]);
+        } catch (e) {
+          // Ignore if running from custom context
+        }
+      }
+    }
+    if (hasAll(SIM.DATA)) return;
+    if (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function') {
+      try {
+        const fs = process.getBuiltinModule('fs');
+        const path = process.getBuiltinModule('path');
+        const vm = process.getBuiltinModule('vm');
+        const candidates = [
+          path.join(process.cwd(), 'js', 'data'),
+          path.join(process.cwd(), 'stock-sim', 'js', 'data')
+        ];
+        let dataDir = null;
+        for (let c = 0; c < candidates.length; c++) {
+          if (fs.existsSync(path.join(candidates[c], DATA_FILES[0]))) {
+            dataDir = candidates[c];
+            break;
+          }
+        }
+        if (dataDir) {
+          for (let i = 0; i < DATA_FILES.length; i++) {
+            const fp = path.join(dataDir, DATA_FILES[i]);
+            if (fs.existsSync(fp)) {
+              vm.runInThisContext(fs.readFileSync(fp, 'utf8'), { filename: fp });
+            }
+          }
+        }
+      } catch (e) {
+        // Ignore
+      }
+    }
+  })();
+
   const TICKS_PER_DAY = 1440; // Full 24h day: 00:00 to 23:59 (1440 minutes)
   const EQUITY_OPEN_TICK = 9 * 60 + 30; // 09:30 (tick 570)
   const EQUITY_CLOSE_TICK = 16 * 60 + 30; // 16:30 (tick 990)
@@ -307,6 +377,7 @@
   const SECULAR_PROPENSITY = {
     TKX: 1.40,
     SHX: 1.30,
+    VNX: 1.25,
     HSX: 1.20,
     NQX: 1.20,
     KSX: 1.15,
@@ -317,9 +388,9 @@
     FTS: 0.45
   };
 
-  // 27 fictional individual stocks (2-4 per index) with baseline Market Cap ($B), Fair P/E & Exchange Daily Price Limit
-  // dailyLimit: null => 无涨跌幅限制 (US / HK / EU); 0.10/0.20/0.30 => 涨跌停板 (CN / JP / KR)
-  const STOCK_SPECS = [
+  // Fallback 27 individual stocks if modular SIM.DATA files are not loaded;
+  // when SIM.DATA.STOCKS_US/ASIA/EU are present, STOCK_SPECS combines all 90 stocks!
+  const FALLBACK_STOCK_SPECS = [
     // NQX (4) — US: 无涨跌幅限制
     { symbol: 'SLSC', name: '星链半导体',   parentIndex: 'NQX', region: 'US',   sector: 'tech_semi',     basePrice: 420,  beta: 1.35, idioVol: 0.32, baseDayVol: 1850000, baseMarketCapB: 2450, basePE: 42.0, dailyLimit: null, traits: '高弹性芯片龙头，无涨跌幅限制，随星港科技放大波动，受AI与出口管制新闻驱动' },
     { symbol: 'QCLD', name: '量子云科技',   parentIndex: 'NQX', region: 'US',   sector: 'tech_cloud',    basePrice: 280,  beta: 1.25, idioVol: 0.30, baseDayVol: 1420000, baseMarketCapB: 1820, basePE: 34.0, dailyLimit: null, traits: '云算力成长股，无涨跌幅限制，对利率预期及企业IT支出周期敏感' },
@@ -358,6 +429,22 @@
     { symbol: 'MTAI', name: '黔台酒业',     parentIndex: 'SHX', region: 'ASIA', sector: 'cn_broad',      basePrice: 1580,  beta: 1.05, idioVol: 0.27, baseDayVol: 1320000, baseMarketCapB: 280, basePE: 24.0, dailyLimit: 0.10, traits: '内陆主板消费核心（±10% 涨跌停），流动性宽松周期弹性突出' },
     { symbol: 'CATB', name: '宁川时代',     parentIndex: 'SHX', region: 'ASIA', sector: 'energy',        basePrice: 215,   beta: 1.30, idioVol: 0.34, baseDayVol: 1760000, baseMarketCapB: 145, basePE: 19.5, dailyLimit: 0.20, traits: '内陆新能源成长龙头（±20% 涨跌停），高贝塔成长特征显著' }
   ];
+
+  const STOCK_SPECS = (function buildStockSpecs() {
+    const base =
+      SIM.DATA &&
+      Array.isArray(SIM.DATA.STOCKS_US) &&
+      Array.isArray(SIM.DATA.STOCKS_ASIA) &&
+      Array.isArray(SIM.DATA.STOCKS_EU)
+        ? [].concat(SIM.DATA.STOCKS_US, SIM.DATA.STOCKS_ASIA, SIM.DATA.STOCKS_EU)
+        : FALLBACK_STOCK_SPECS.slice();
+    if (SIM.DATA) {
+      if (Array.isArray(SIM.DATA.FICTIONAL_VNX_STOCKS)) base.push.apply(base, SIM.DATA.FICTIONAL_VNX_STOCKS);
+      if (Array.isArray(SIM.DATA.FICTIONAL_STOCKS_US_EU)) base.push.apply(base, SIM.DATA.FICTIONAL_STOCKS_US_EU);
+      if (Array.isArray(SIM.DATA.FICTIONAL_STOCKS_ASIA)) base.push.apply(base, SIM.DATA.FICTIONAL_STOCKS_ASIA);
+    }
+    return base;
+  })();
 
   // FX Market (board: 'fx') — low volatility, mean-reverting, safe-haven dynamics, no circuit breaker
   const FX_SPECS = [
@@ -756,6 +843,7 @@
   const BASE_YEAR = 2027;
   const BASE_MONTH = 0; // Jan
   const BASE_DAY = 4;   // Monday
+  const BASE_UTC_MS = Date.UTC(BASE_YEAR, BASE_MONTH, BASE_DAY);
 
   function tradingDayToDate(tradingDayOffset) {
     // Base is Monday (weekday 0 in Mon..Fri).
@@ -775,6 +863,148 @@
     const day = d.getUTCDate();
     return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
   }
+
+  // Exact inverse of tradingDayToDate for Mon..Fri; weekends snap forward to next Monday so no pre-IPO bars occur
+  function dateToDayOffset(dateStr) {
+    const parts = String(dateStr).split('-');
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    const day = parseInt(parts[2], 10);
+    const calDays = Math.round((Date.UTC(y, m - 1, day) - BASE_UTC_MS) / 86400000);
+    const weeks = Math.floor(calDays / 7);
+    const rem = calDays - weeks * 7; // 0=Mon..4=Fri, 5=Sat, 6=Sun
+    if (rem <= 4) return weeks * 5 + rem;
+    return (weeks + 1) * 5;
+  }
+
+  function applyHistoryMeta(specs, histMap) {
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const h = histMap && histMap[s.symbol];
+      if (h) {
+        if (h.basePrice > 0) s.basePrice = h.basePrice;
+        if (h.listedDate) s.listedDate = h.listedDate;
+        if (h.realCounterpart) s.realCounterpart = h.realCounterpart;
+        if (Array.isArray(h.waypoints) && h.waypoints.length > 0) s.waypoints = h.waypoints;
+      }
+      if (!s.listedDate) s.listedDate = '2000-01-03';
+      if (!s.realCounterpart) s.realCounterpart = '';
+    }
+  }
+
+  function compileWaypointsForSpec(spec) {
+    const wps = spec.waypoints;
+    if (!wps || wps.length === 0) {
+      const off = dateToDayOffset(spec.listedDate || '2000-01-03');
+      spec.listedDayOffset = off;
+      const lp = Math.log(spec.basePrice > 0 ? spec.basePrice : 1);
+      return {
+        days: Int32Array.from([off, -2]),
+        logP: Float64Array.from([lp, lp]),
+        minPrice: spec.basePrice > 0 ? spec.basePrice : 1,
+        hasRealWaypoints: false
+      };
+    }
+    const rawDays = [];
+    const rawLogs = [];
+    let minP = Infinity;
+    for (let i = 0; i < wps.length; i++) {
+      const entry = wps[i];
+      if (!entry || entry.length < 2) continue;
+      const p = Number(entry[1]);
+      if (!(p > 0) || !Number.isFinite(p)) continue;
+      const off = dateToDayOffset(entry[0]);
+      if (p < minP) minP = p;
+      const lp = Math.log(p);
+      if (rawDays.length > 0 && off === rawDays[rawDays.length - 1]) {
+        rawLogs[rawLogs.length - 1] = lp;
+      } else if (rawDays.length === 0 || off > rawDays[rawDays.length - 1]) {
+        rawDays.push(off);
+        rawLogs.push(lp);
+      }
+    }
+    const listedOff = rawDays.length > 0 ? rawDays[0] : dateToDayOffset(spec.listedDate || '2000-01-03');
+    spec.listedDayOffset = listedOff;
+    return {
+      days: Int32Array.from(rawDays),
+      logP: Float64Array.from(rawLogs),
+      minPrice: Number.isFinite(minP) ? minP : spec.basePrice,
+      hasRealWaypoints: rawDays.length >= 2
+    };
+  }
+
+  function evalWaypointLogP(days, logP, dayOffset) {
+    const len = days.length;
+    if (len === 0) return 0;
+    if (dayOffset <= days[0]) return logP[0];
+    if (dayOffset >= days[len - 1]) return logP[len - 1];
+    // Binary search for segment days[lo] <= dayOffset <= days[lo + 1]
+    let lo = 0;
+    let hi = len - 2;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dayOffset < days[mid]) hi = mid - 1;
+      else if (dayOffset > days[mid + 1]) lo = mid + 1;
+      else {
+        const span = days[mid + 1] - days[mid];
+        const t = span > 0 ? (dayOffset - days[mid]) / span : 0;
+        return logP[mid] + t * (logP[mid + 1] - logP[mid]);
+      }
+    }
+    return logP[len - 1];
+  }
+
+  // Merge purely fictional indices, FX, and crypto datasets when present
+  if (SIM.DATA) {
+    if (Array.isArray(SIM.DATA.FICTIONAL_INDICES)) {
+      for (let i = 0; i < SIM.DATA.FICTIONAL_INDICES.length; i++) {
+        INDEX_SPECS.push(SIM.DATA.FICTIONAL_INDICES[i]);
+      }
+    }
+    if (Array.isArray(SIM.DATA.FICTIONAL_FX)) {
+      for (let i = 0; i < SIM.DATA.FICTIONAL_FX.length; i++) {
+        FX_SPECS.push(SIM.DATA.FICTIONAL_FX[i]);
+      }
+    }
+    if (Array.isArray(SIM.DATA.FICTIONAL_CRYPTO)) {
+      for (let i = 0; i < SIM.DATA.FICTIONAL_CRYPTO.length; i++) {
+        CRYPTO_SPECS.push(SIM.DATA.FICTIONAL_CRYPTO[i]);
+      }
+    }
+  }
+
+  // Merge SIM.DATA.*_HISTORY into INDEX_SPECS, FX_SPECS, CRYPTO_SPECS and compile all waypoints once
+  if (SIM.DATA) {
+    applyHistoryMeta(INDEX_SPECS, SIM.DATA.INDEX_HISTORY);
+    applyHistoryMeta(FX_SPECS, SIM.DATA.FX_HISTORY);
+    applyHistoryMeta(CRYPTO_SPECS, SIM.DATA.CRYPTO_HISTORY);
+  } else {
+    applyHistoryMeta(INDEX_SPECS, null);
+    applyHistoryMeta(FX_SPECS, null);
+    applyHistoryMeta(CRYPTO_SPECS, null);
+  }
+  applyHistoryMeta(STOCK_SPECS, null);
+
+  const COMPILED_WAYPOINTS = Object.create(null);
+  let EARLIEST_DAY_OFFSET = 0;
+  let HAS_WAYPOINT_DATA = false;
+  (function initCompiledMeta() {
+    const groups = [INDEX_SPECS, STOCK_SPECS, FX_SPECS, CRYPTO_SPECS];
+    for (let g = 0; g < groups.length; g++) {
+      const arr = groups[g];
+      for (let i = 0; i < arr.length; i++) {
+        const s = arr[i];
+        const comp = compileWaypointsForSpec(s);
+        COMPILED_WAYPOINTS[s.symbol] = comp;
+        if (comp.hasRealWaypoints) HAS_WAYPOINT_DATA = true;
+        if (s.listedDayOffset < EARLIEST_DAY_OFFSET) {
+          EARLIEST_DAY_OFFSET = s.listedDayOffset;
+        }
+      }
+    }
+  })();
+  const EARLIEST_DATE = tradingDayToDate(EARLIEST_DAY_OFFSET);
+  const FULL_HISTORY_DAYS = Math.max(1, -EARLIEST_DAY_OFFSET);
 
   class Market {
     constructor(rng, config) {
@@ -804,6 +1034,12 @@
       this._subRng = new SIM.RNG(String(this.rng.seed) + ':sub');
       this._sysRng = new SIM.RNG(String(this.rng.seed) + ':sys');
       this._cycleRng = new SIM.RNG(String(this.rng.seed) + ':cycle');
+      this._histRng = new SIM.RNG(String(this.rng.seed) + ':hist');
+      this._ficRng = new SIM.RNG(String(this.rng.seed) + ':fictional');
+      this._inHistWarmup = false;
+      this._warmupRemEqTicks = 0;
+      this._warmupRemFullTicks = 0;
+      this._usedWaypointHistory = false;
       this._swanWindowTicks = 0;
       this._swanWindowDays = 0;
       this._dayStarted = false;
@@ -889,7 +1125,7 @@
       this._cbLevel = new Int32Array(n);
       this._upCbLevel = new Int32Array(n);
       this._cbDir = new Int8Array(n); // -1 = downward crash halt, +1 = upward melt-up halt, 0 = none
-      this._regionCode = new Int32Array(n); // 0 = US, 1 = ASIA, 2 = EU, 3 = FX, 4 = CRYPTO
+      this._regionCode = new Int32Array(n); // 0 = US, 1 = ASIA, 2 = EU, 3 = FX, 4 = CRYPTO, 5 = VIRTUAL
       this._isIndex = new Uint8Array(n);
       this._boardCode = new Uint8Array(n); // 0 = equity, 1 = fx, 2 = crypto
       this._baseTickVol = new Float64Array(n);
@@ -930,6 +1166,17 @@
       this._dailyHistory = new Array(n);
       this._tape = new Array(n); // recent prints for UI time & sales
       this._initialTargetPrice = new Float64Array(n);
+      this._logBasePrice = new Float64Array(n);
+      this._listedDayOffset = new Int32Array(n);
+      this._isListed = new Uint8Array(n);
+      this._isFictional = new Uint8Array(n);
+      this._useBridge = new Uint8Array(n);
+      this._wpDays = new Array(n);
+      this._wpLogP = new Array(n);
+      this._wpCursor = new Int32Array(n);
+      this._histDailyVol = new Float64Array(n);
+      this._histBaseDayVol = new Float64Array(n);
+      this._ficInitPrice = new Float64Array(n);
       this._aggCache = new Array(n);
 
       // Sector list for stock sector factor
@@ -937,30 +1184,112 @@
       this._sectorList = [];
       this._sectorIdx = new Int32Array(n);
 
+      const useHistStart = this.config.startDayOffset < 0 && HAS_WAYPOINT_DATA;
+      const startOff = this.config.startDayOffset;
+
       for (let i = 0; i < n; i++) {
         this._aggCache[i] = Object.create(null);
         const spec = allSpecs[i];
+        const isFic = !!spec.isFictional;
+        const comp = COMPILED_WAYPOINTS[spec.symbol] || compileWaypointsForSpec(spec);
+        const useBr = !isFic && comp.hasRealWaypoints ? 1 : 0;
+        this._isFictional[i] = isFic ? 1 : 0;
+        this._useBridge[i] = useBr;
         const dec = spec.decimals !== undefined ? spec.decimals : 2;
         const roundFactor = Math.pow(10, dec);
-        let initPrice;
-        if (spec.type === 'index' || spec.type === 'stock') {
-          initPrice = spec.basePrice * this.rng.range(0.85, 1.15);
-        } else if (spec.type === 'fx') {
-          if (spec.pegBase) {
-            initPrice = spec.pegBase + this.altRng.range(-0.015, 0.015);
+
+        // Clone waypoint log-prices with gentle seed-dependent variation on intermediate milestones
+        // (IPO waypoint[0] and final 2026-12-31 waypoint[len-1] stay exact; FDU/HKY peg stays exact)
+        const wpDays = comp.days;
+        const wpLogP = new Float64Array(comp.logP);
+        const wpLen = wpLogP.length;
+        const isPegged = !!(spec.pegMin && spec.pegMax);
+        const jitterAmp = !useBr || isPegged ? 0 : spec.board === 'fx' ? 0.006 : spec.board === 'crypto' ? 0.024 : 0.015;
+        if (jitterAmp > 0 && wpLen > 2) {
+          for (let m = 1; m < wpLen - 1; m++) {
+            wpLogP[m] += this._histRng.range(-jitterAmp, jitterAmp);
+          }
+        }
+        this._wpDays[i] = wpDays;
+        this._wpLogP[i] = wpLogP;
+        const listedOff = spec.listedDayOffset !== undefined ? spec.listedDayOffset : wpDays[0];
+        this._listedDayOffset[i] = listedOff;
+        this._logBasePrice[i] = Math.log(spec.basePrice > 0 ? spec.basePrice : 1);
+        this._histBaseDayVol[i] = spec.baseDayVol || 1000000;
+
+        // Compute seed-driven procedural IPO / starting price for purely fictional assets
+        let ficStartP = spec.basePrice;
+        if (isFic) {
+          const effOff = startOff < 0 ? Math.max(startOff, listedOff) : 0;
+          const yrsTo2027 = Math.max(0, -effOff / TRADING_DAYS_PER_YEAR);
+          if (spec.board === 'fx') {
+            ficStartP = spec.basePrice * this._ficRng.range(0.86, 1.15);
+          } else if (spec.board === 'crypto') {
+            const growthDisc = Math.exp(-0.16 * Math.min(10, yrsTo2027));
+            ficStartP = Math.max(spec.basePrice * 0.01, spec.basePrice * growthDisc * this._ficRng.range(0.45, 2.0));
           } else {
-            initPrice = spec.basePrice * this.altRng.range(0.96, 1.04);
+            // Fictional index (VNX) or fictional stocks
+            const growthDisc = Math.exp(-0.055 * Math.min(35, yrsTo2027));
+            ficStartP = Math.max(spec.basePrice * 0.04, spec.basePrice * growthDisc * this._ficRng.range(0.58, 1.55));
+          }
+          this._ficInitPrice[i] = ficStartP;
+        } else {
+          this._ficInitPrice[i] = spec.basePrice;
+        }
+
+        let initPrice;
+        let roundedInit;
+        if (useHistStart) {
+          if (useBr) {
+            if (startOff < listedOff) {
+              this._isListed[i] = 0;
+              this._wpCursor[i] = 0;
+              initPrice = Math.exp(wpLogP[0]);
+            } else {
+              this._isListed[i] = 1;
+              let cur = 0;
+              while (cur + 1 < wpLen - 1 && startOff >= wpDays[cur + 1]) {
+                cur++;
+              }
+              this._wpCursor[i] = cur;
+              initPrice = Math.exp(evalWaypointLogP(wpDays, wpLogP, startOff));
+            }
+            if (isPegged) {
+              if (initPrice < spec.pegMin) initPrice = spec.pegMin;
+              else if (initPrice > spec.pegMax) initPrice = spec.pegMax;
+            }
+            // Preserve full float precision for small split-adjusted historical prices (e.g. $0.04 NVDA, $0.08 BTC)
+            roundedInit = initPrice;
+          } else {
+            // Purely fictional procedural asset: wait until curOff >= listedOff, or start at seed-driven price
+            this._isListed[i] = startOff >= listedOff ? 1 : 0;
+            this._wpCursor[i] = 0;
+            roundedInit = ficStartP;
           }
         } else {
-          // crypto
-          initPrice = spec.basePrice * this.altRng.range(0.85, 1.15);
+          this._isListed[i] = 1;
+          this._wpCursor[i] = Math.max(0, wpLen - 2);
+          if (isFic) {
+            initPrice = ficStartP;
+          } else if (spec.type === 'index' || spec.type === 'stock') {
+            initPrice = spec.basePrice * this.rng.range(0.85, 1.15);
+          } else if (spec.type === 'fx') {
+            if (spec.pegBase) {
+              initPrice = spec.pegBase + this.altRng.range(-0.015, 0.015);
+            } else {
+              initPrice = spec.basePrice * this.altRng.range(0.96, 1.04);
+            }
+          } else {
+            // crypto
+            initPrice = spec.basePrice * this.altRng.range(0.85, 1.15);
+          }
+          roundedInit = Math.round(initPrice * roundFactor) / roundFactor;
         }
-        const roundedInit = Math.round(initPrice * roundFactor) / roundFactor;
 
         this._price[i] = roundedInit;
-        this._initialTargetPrice[i] = roundedInit;
+        this._initialTargetPrice[i] = useHistStart ? spec.basePrice : roundedInit;
         this._basePrice[i] = spec.basePrice;
-        this._minPrice[i] = spec.type === 'index' || spec.type === 'stock' ? 0.01 : spec.basePrice * 1e-4;
+        this._minPrice[i] = Math.min(1e-6, (comp.minPrice || spec.basePrice) * 0.05);
         this._prevClose[i] = roundedInit;
         this._lastCompletedPrevClose[i] = roundedInit;
         this._dayOpen[i] = roundedInit;
@@ -971,7 +1300,18 @@
         this._lastVol[i] = 0;
         this._lastRet[i] = 0;
 
-        this._regionCode[i] = spec.region === 'US' ? 0 : spec.region === 'ASIA' ? 1 : spec.region === 'EU' ? 2 : spec.region === 'FX' ? 3 : 4;
+        this._regionCode[i] =
+          spec.region === 'US'
+            ? 0
+            : spec.region === 'ASIA'
+            ? 1
+            : spec.region === 'EU'
+            ? 2
+            : spec.region === 'FX'
+            ? 3
+            : spec.region === 'CRYPTO'
+            ? 4
+            : 5; // 5 = VIRTUAL
         this._isIndex[i] = spec.type === 'index' ? 1 : 0;
         this._boardCode[i] = spec.board === 'fx' ? 1 : spec.board === 'crypto' ? 2 : 0;
         this._baseTickVol[i] = spec.baseDayVol / (this._boardCode[i] === 0 ? EQUITY_TICKS_PER_DAY : TICKS_PER_DAY);
@@ -1003,6 +1343,7 @@
           this._idioWeight[i] = Math.sqrt(rem);
           this._parentIdx[i] = -1;
           this._stockBeta[i] = 0;
+          this._histDailyVol[i] = (spec.targetVol || 0.18) / Math.sqrt(TRADING_DAYS_PER_YEAR);
         } else if (spec.type === 'stock') {
           this._stockIndices.push(i);
           const pIdx = this.instrumentMap[spec.parentIndex] ? this.instrumentMap[spec.parentIndex].index : 0;
@@ -1014,6 +1355,9 @@
           this._variance[i] = dVar;
           this._sigmaDaily[i] = Math.sqrt(dVar);
           this._dailyDrift[i] = 0;
+          const parentVol = this.instruments[pIdx] ? (this.instruments[pIdx].targetVol || 0.18) : 0.18;
+          const totAnn = Math.sqrt(spec.beta * spec.beta * parentVol * parentVol + idioAnn * idioAnn);
+          this._histDailyVol[i] = totAnn / Math.sqrt(TRADING_DAYS_PER_YEAR);
         } else if (spec.type === 'fx') {
           this._fxIndices.push(i);
           this._parentIdx[i] = spec.parentIndex && this.instrumentMap[spec.parentIndex] ? this.instrumentMap[spec.parentIndex].index : -1;
@@ -1025,6 +1369,7 @@
           this._variance[i] = dVar;
           this._sigmaDaily[i] = Math.sqrt(dVar);
           this._dailyDrift[i] = (spec.carryDrift || 0) / TRADING_DAYS_PER_YEAR;
+          this._histDailyVol[i] = (spec.targetVol || 0.08) / Math.sqrt(TRADING_DAYS_PER_YEAR);
           // Normalize factor loadings so aD^2 + aR^2 + w^2 = 1
           const aD0 = spec.aD || 0;
           const aR0 = spec.aR || 0;
@@ -1059,6 +1404,7 @@
             this._variance[i] = dVar;
             this._sigmaDaily[i] = Math.sqrt(dVar);
             this._stockBeta[i] = 1.0;
+            this._histDailyVol[i] = (spec.targetVol || 0.65) / Math.sqrt(TRADING_DAYS_PER_YEAR);
           } else {
             this._parentIdx[i] = this._crxIdx >= 0 ? this._crxIdx : 0;
             this._stockBeta[i] = spec.beta || 1.0;
@@ -1068,6 +1414,7 @@
             this._variance[i] = dVar;
             this._sigmaDaily[i] = Math.sqrt(dVar);
             this._isMeme[i] = spec.isMeme ? 1 : 0;
+            this._histDailyVol[i] = (spec.targetVol || 0.80) / Math.sqrt(TRADING_DAYS_PER_YEAR);
           }
         }
 
@@ -1105,6 +1452,11 @@
           baseMarketCapB: spec.baseMarketCapB || null,
           basePE: spec.basePE || null,
           dailyLimit: spec.dailyLimit || null,
+          listedDate: spec.listedDate || '2000-01-03',
+          listedDayOffset: listedOff,
+          realCounterpart: spec.realCounterpart || '',
+          isFictional: isFic,
+          waypoints: spec.waypoints || null,
           traits: spec.traits || ''
         };
         this.instruments.push(meta);
@@ -1119,6 +1471,7 @@
 
       // Instantiate NewsEngine (works regardless of script load order)
       this.newsEngine = SIM.NewsEngine ? new SIM.NewsEngine(this.rng, this.instruments) : null;
+      this.newsFeed = this.newsEngine ? this.newsEngine.history : [];
       if (this.newsEngine) {
         const self = this;
         this.newsEngine.initCalendar(0, function (d) {
@@ -1263,6 +1616,11 @@
         limitState: limitState,
         secularPhase: secularPhase,
         secularLabel: secularLabel,
+        listedDate: meta.listedDate,
+        listedDayOffset: meta.listedDayOffset,
+        realCounterpart: meta.realCounterpart,
+        isFictional: !!meta.isFictional,
+        listed: !!this._isListed[i],
         traits: meta.traits,
         marketCapB: marketCapB,
         pe: pe,
@@ -2071,9 +2429,10 @@
 
       // Overnight news shock for equities (09:30 open)
       let overnightShocks = null;
-      if (this.config.enableNews && this.newsEngine && this.dayIndex > 0) {
+      if (!this._inHistWarmup && this.config.enableNews && this.newsEngine && this.dayIndex > 0) {
         const clock = {
           dayIndex: this.dayIndex,
+          dayOffset: this.config.startDayOffset + this.dayIndex,
           tickOfDay: EQUITY_OPEN_TICK,
           totalTicks: this.totalTicks,
           dateStr: this._currentDateStr,
@@ -2099,6 +2458,7 @@
       const rUSGap = this.dayIndex > 0 ? rng.normal() : 0;
       const rAsiaGap = this.dayIndex > 0 ? rng.normal() : 0;
       const rEUGap = this.dayIndex > 0 ? rng.normal() : 0;
+      const rVirtGap = this.dayIndex > 0 ? this._ficRng.normal() : 0;
       const ovSqrt = Math.sqrt(OVERNIGHT_VAR_SHARE);
       const regDriftDaily = REGIMES[this.regime].driftOffset / TRADING_DAYS_PER_YEAR;
       const idxList = this._indexIndices;
@@ -2116,7 +2476,7 @@
           const cycDrift = cyc ? cyc.driftAnn / TRADING_DAYS_PER_YEAR : 0;
           const sigmaOv = Math.sqrt(this._variance[i]) * ovSqrt * cycVol;
           const rc = this._regionCode[i];
-          const rReg = rc === 0 ? rUSGap : rc === 1 ? rAsiaGap : rEUGap;
+          const rReg = rc === 0 ? rUSGap : rc === 1 ? rAsiaGap : rc === 2 ? rEUGap : rVirtGap;
           const z = this._betaGlobal[i] * gGap + this._gammaReg[i] * rReg + this._idioWeight[i] * rng.normal();
           const driftOv = (this._dailyDrift[i] + regDriftDaily + cycDrift) * OVERNIGHT_VAR_SHARE;
           let newsGap = 0;
@@ -2125,10 +2485,11 @@
             if (overnightShocks[sym]) newsGap += overnightShocks[sym];
           }
           let rGap = driftOv + sigmaOv * z + newsGap;
+          if (this._inHistWarmup && this._useBridge[i]) rGap *= 0.45;
           if (rGap < -0.22) rGap = -0.22;
           else if (rGap > 0.22) rGap = 0.22;
           idxGapRet[k] = rGap;
-          this._price[i] = Math.max(0.01, this._price[i] * Math.exp(rGap));
+          this._price[i] = Math.max(this._minPrice[i], this._price[i] * Math.exp(rGap));
         }
         this._dayOpen[i] = this._price[i];
         this._dayHigh[i] = this._price[i];
@@ -2157,10 +2518,11 @@
             if (overnightShocks[sec]) newsGap += overnightShocks[sec];
           }
           let rGap = this._stockBeta[i] * pGap + sigmaOv * rng.normal() + newsGap;
+          if (this._inHistWarmup && this._useBridge[i]) rGap *= 0.45;
           const capGap = this._dailyLimit[i] > 0 ? 0.35 : 0.95;
           if (rGap < -capGap) rGap = -capGap;
           else if (rGap > capGap) rGap = capGap;
-          let openP = Math.max(0.01, this._price[i] * Math.exp(rGap));
+          let openP = Math.max(this._minPrice[i], this._price[i] * Math.exp(rGap));
           openP = this._clampDailyLimit(i, openP, this._prevClose[i]);
           this._price[i] = openP;
         }
@@ -2252,6 +2614,7 @@
       const timeStr = TIME_STRINGS[tick];
       const clock = {
         dayIndex: this.dayIndex,
+        dayOffset: this.config.startDayOffset + this.dayIndex,
         tickOfDay: tick,
         totalTicks: this.totalTicks,
         dateStr: this._currentDateStr,
@@ -2259,12 +2622,12 @@
         isEquityOpen: equityOpenNow
       };
 
-      // Step news engine
+      // Step news engine (suppressed during brief historical intraday warmup so real historical milestones stay clean)
       let shockMap = null;
       let newsVolBoost = 0;
       let fxVolBoost = 0;
       let cryptoVolBoost = 0;
-      if (this.config.enableNews && this.newsEngine) {
+      if (!this._inHistWarmup && this.config.enableNews && this.newsEngine) {
         const nRes = this.newsEngine.stepTick(clock);
         shockMap = nRes.shockMap;
         newsVolBoost = nRes.volBoost;
@@ -2299,12 +2662,16 @@
         const regDriftTick = (REGIMES[this.regime].driftOffset / TRADING_DAYS_PER_YEAR) * (INTRADAY_VAR_SHARE / EQUITY_TICKS_PER_DAY) * remFrac;
         const driftIntradayScale = (INTRADAY_VAR_SHARE / EQUITY_TICKS_PER_DAY) * remFrac;
 
-        // Global & regional shocks (Student-t df=4 scaled to unit variance)
-        gShock = rng.studentTUnit(4);
-        const rUS = rng.studentTUnit(4);
-        const rAsia = rng.studentTUnit(4);
-        const rEU = rng.studentTUnit(4);
-        const sysJump = this._sampleSystemicJump(true);
+        // Global & regional shocks (Student-t df=4 in live mode; fast Gaussian during brief historical warmup)
+        const eqWarmup = this._inHistWarmup && this._warmupRemEqTicks > 0;
+        gShock = eqWarmup ? rng.normal() : rng.studentTUnit(4);
+        const rUS = eqWarmup ? rng.normal() : rng.studentTUnit(4);
+        const rAsia = eqWarmup ? rng.normal() : rng.studentTUnit(4);
+        const rEU = eqWarmup ? rng.normal() : rng.studentTUnit(4);
+        const rVirt = eqWarmup ? this._ficRng.normal() : this._ficRng.studentTUnit(4);
+        const sysJump = this._inHistWarmup ? 0 : this._sampleSystemicJump(true);
+        const eqRem = eqWarmup ? this._warmupRemEqTicks : 0;
+        const eqBridgeNoise = eqWarmup ? (eqRem > 1 ? Math.sqrt((eqRem - 1) / eqRem) : 0) : 1;
 
         // Update indices first
         const idxList = this._indexIndices;
@@ -2323,19 +2690,24 @@
             continue;
           }
 
+          const bridgeActive = eqWarmup && this._useBridge[i] === 1;
           const cyc = this._idxCycle[i];
           const cycVol = cyc ? cyc.volMult : 1;
           const cycDriftTick = cyc ? (cyc.driftAnn / TRADING_DAYS_PER_YEAR) * driftIntradayScale : 0;
-          const sigmaTick = this._sigmaDaily[i] * tickScale * newsVolMult * cycVol;
+          const sigmaTick = this._sigmaDaily[i] * tickScale * newsVolMult * cycVol * (bridgeActive ? eqBridgeNoise : 1);
           const rc = this._regionCode[i];
-          const rReg = rc === 0 ? rUS : rc === 1 ? rAsia : rEU;
-          const eps = rng.studentTUnit(4);
+          const rReg = rc === 0 ? rUS : rc === 1 ? rAsia : rc === 2 ? rEU : rVirt;
+          const eps = eqWarmup ? rng.normal() : rng.studentTUnit(4);
           const z = this._betaGlobal[i] * gShock + this._gammaReg[i] * rReg + this._idioWeight[i] * eps;
-          const drift = this._dailyDrift[i] * driftIntradayScale + regDriftTick + cycDriftTick;
+          const drift = bridgeActive
+            ? (this._logBasePrice[i] - Math.log(prevP)) / eqRem
+            : this._dailyDrift[i] * driftIntradayScale + regDriftTick + cycDriftTick;
           let newsShock = 0;
           if (shockMap) {
             const sym = this.instruments[i].symbol;
-            if (shockMap[sym]) newsShock = shockMap[sym];
+            const sec = this.instruments[i].sector;
+            if (shockMap[sym]) newsShock += shockMap[sym];
+            if (shockMap[sec]) newsShock += shockMap[sec];
           }
           const sysSens = sysJump !== 0 ? (0.65 + 0.55 * ((this.instruments[i].targetVol || 0.20) / 0.22)) : 0;
 
@@ -2343,7 +2715,7 @@
           if (ret < -0.14) ret = -0.14;
           else if (ret > 0.14) ret = 0.14;
 
-          const nextP = Math.max(0.01, prevP * Math.exp(ret));
+          const nextP = Math.max(this._minPrice[i], prevP * Math.exp(ret));
           this._price[i] = nextP;
           this._lastRet[i] = ret;
 
@@ -2353,7 +2725,7 @@
           const barO = prevP;
           const barC = nextP;
           const barH = Math.max(barO, barC) * (1 + wick * rng.uniform());
-          const barL = Math.max(0.01, Math.min(barO, barC) * (1 - wick * rng.uniform()));
+          const barL = Math.max(this._minPrice[i], Math.min(barO, barC) * (1 - wick * rng.uniform()));
 
           if (barH > this._dayHigh[i]) this._dayHigh[i] = barH;
           if (barL < this._dayLow[i]) this._dayLow[i] = barL;
@@ -2370,13 +2742,15 @@
             this._pushTape(i, timeStr, nextP, vol, ret >= 0 ? 1 : -1);
           }
 
-          this._checkCircuitBreaker(i, events);
+          if (!this._inHistWarmup) {
+            this._checkCircuitBreaker(i, events);
+          }
         }
 
         // Sector shocks for stocks
         const secShocks = this._sectorShocks;
         for (let s = 0; s < secShocks.length; s++) {
-          secShocks[s] = rng.normal() * 0.00055 * uMult;
+          secShocks[s] = rng.normal() * 0.00055 * uMult * (eqWarmup ? eqBridgeNoise : 1);
         }
 
         // Update stocks
@@ -2386,9 +2760,10 @@
           const prevP = this._price[i];
           const pIdx = this._parentIdx[i];
           const parentRet = this._lastRet[pIdx];
+          const bridgeActive = eqWarmup && this._useBridge[i] === 1;
 
-          const sigmaIdio = this._sigmaDaily[i] * tickScale * newsVolMult;
-          const eps = rng.studentTUnit(4);
+          const sigmaIdio = this._sigmaDaily[i] * tickScale * newsVolMult * (bridgeActive ? eqBridgeNoise : 1);
+          const eps = eqWarmup ? rng.normal() : rng.studentTUnit(4);
           const secRet = secShocks[this._sectorIdx[i]];
           let newsShock = 0;
           if (shockMap) {
@@ -2398,12 +2773,13 @@
             if (shockMap[sec]) newsShock += shockMap[sec];
           }
 
-          let ret = this._stockBeta[i] * parentRet + secRet + sigmaIdio * eps + newsShock;
+          const stkBridgePull = bridgeActive ? (this._logBasePrice[i] - Math.log(prevP)) / eqRem : 0;
+          let ret = stkBridgePull + this._stockBeta[i] * parentRet * (bridgeActive ? eqBridgeNoise : 1) + secRet + sigmaIdio * eps + newsShock;
           const tickCap = this._dailyLimit[i] > 0 ? 0.35 : 1.05;
           if (ret < -tickCap) ret = -tickCap;
           else if (ret > tickCap) ret = tickCap;
 
-          let nextP = Math.max(0.01, prevP * Math.exp(ret));
+          let nextP = Math.max(this._minPrice[i], prevP * Math.exp(ret));
           nextP = this._clampDailyLimit(i, nextP, this._prevClose[i]);
           const effRet = prevP > 0 ? Math.log(nextP / prevP) : 0;
           this._price[i] = nextP;
@@ -2414,7 +2790,7 @@
           const barO = prevP;
           const barC = nextP;
           const barH = this._clampDailyLimit(i, Math.max(barO, barC) * (1 + wick * rng.uniform()), this._prevClose[i]);
-          const barL = this._clampDailyLimit(i, Math.max(0.01, Math.min(barO, barC) * (1 - wick * rng.uniform())), this._prevClose[i]);
+          const barL = this._clampDailyLimit(i, Math.max(this._minPrice[i], Math.min(barO, barC) * (1 - wick * rng.uniform())), this._prevClose[i]);
 
           if (barH > this._dayHigh[i]) this._dayHigh[i] = barH;
           if (barL < this._dayLow[i]) this._dayLow[i] = barL;
@@ -2431,38 +2807,49 @@
             this._pushTape(i, timeStr, nextP, vol, ret >= 0 ? 1 : -1);
           }
         }
+        if (eqWarmup) this._warmupRemEqTicks--;
       } else {
         // Off-hours for equities: provide unit-variance global risk shock for 24h FX & Crypto
-        gShock = arng.studentTUnit(5);
+        gShock = this._inHistWarmup ? arng.normal() : arng.studentTUnit(5);
       }
 
       // Update FX pairs 24h/day (independent altRng, low vol, mean reversion, carry unwind, HKY peg, no circuit breaker)
+      const fullWarmup = this._inHistWarmup && this._warmupRemFullTicks > 0;
+      const fullRem = fullWarmup ? this._warmupRemFullTicks : 0;
+      const fullBridgeNoise = fullWarmup ? (fullRem > 1 ? Math.sqrt((fullRem - 1) / fullRem) : 0) : 1;
       const fxList = this._fxIndices;
       const fxVolMult = Math.sqrt(REGIMES[this.regime].volMult) * (1 + Math.min(0.4, (fxVolBoost + newsVolBoost * 0.25) * 0.25));
-      const dShock = arng.studentTUnit(5);
-      const fxTickScale = Math.sqrt(1.0 / TICKS_PER_DAY) * remSqrt;
+      const dShock = fullWarmup ? arng.normal() : arng.studentTUnit(5);
+      const fxTickBase = Math.sqrt(1.0 / TICKS_PER_DAY) * remSqrt;
       const fxDriftScale = (1.0 / TICKS_PER_DAY) * remFrac;
       for (let k = 0; k < fxList.length; k++) {
         const i = fxList[k];
         const prevP = this._price[i];
-        const sigmaTick = this._sigmaDaily[i] * fxTickScale * fxVolMult;
-        const eps = arng.studentTUnit(5);
+        const bridgeActive = fullWarmup && this._useBridge[i] === 1;
+        const sigmaTick = this._sigmaDaily[i] * fxTickBase * (bridgeActive ? fullBridgeNoise : 1) * fxVolMult;
+        const eps = fullWarmup ? arng.normal() : arng.studentTUnit(5);
         const z = this._fxAD[i] * dShock + this._fxAR[i] * gShock + this._fxW[i] * eps;
-        const meanRev = (-this._fxKappa[i] * (Math.log(prevP) - this._fxLnFair[i])) / TICKS_PER_DAY;
+        const meanRev = bridgeActive
+          ? (this._logBasePrice[i] - Math.log(prevP)) / fullRem
+          : (-this._fxKappa[i] * (Math.log(prevP) - this._fxLnFair[i])) / TICKS_PER_DAY;
         let jump = 0;
-        if (this._fxCarryUnwindProb[i] > 0 && arng.chance(this._fxCarryUnwindProb[i])) {
-          jump = -arng.range(0.02, 0.04); // carry unwind sudden JPY surge
-        } else if (this._fxPolJumpProb[i] > 0 && arng.chance(this._fxPolJumpProb[i])) {
-          jump = (arng.chance(0.55) ? -1 : 1) * arng.range(0.008, 0.018);
+        if (!fullWarmup) {
+          if (this._fxCarryUnwindProb[i] > 0 && arng.chance(this._fxCarryUnwindProb[i])) {
+            jump = -arng.range(0.02, 0.04); // carry unwind sudden JPY surge
+          } else if (this._fxPolJumpProb[i] > 0 && arng.chance(this._fxPolJumpProb[i])) {
+            jump = (arng.chance(0.55) ? -1 : 1) * arng.range(0.008, 0.018);
+          }
         }
         let newsShock = 0;
         if (shockMap) {
           const sym = this.instruments[i].symbol;
+          const sec = this.instruments[i].sector;
           if (shockMap[sym]) newsShock += shockMap[sym];
+          if (shockMap[sec]) newsShock += shockMap[sec];
           if (shockMap.FX_USD) newsShock += shockMap.FX_USD * this._fxADRaw[i];
         }
 
-        let ret = this._dailyDrift[i] * fxDriftScale + sigmaTick * z + meanRev + jump + newsShock;
+        let ret = (bridgeActive ? 0 : this._dailyDrift[i] * fxDriftScale) + sigmaTick * z + meanRev + jump + newsShock;
         if (ret < -0.05) ret = -0.05;
         else if (ret > 0.05) ret = 0.05;
 
@@ -2502,7 +2889,7 @@
       }
 
       // Update Crypto instruments 24h/day (independent 4-state cycle, momentum, fat-tail Student-t(3), Poisson jumps, Meme pump)
-      const cryptoTickScale = Math.sqrt(1.0 / TICKS_PER_DAY) * remSqrt;
+      const cryptoTickBase = Math.sqrt(1.0 / TICKS_PER_DAY) * remSqrt;
       const cryptoDriftScale = (1.0 / TICKS_PER_DAY) * remFrac;
       const cReg = CRYPTO_REGIMES[this.cryptoRegime];
       const cryptoVolMult = cReg.volMult * (1 + Math.min(0.65, (cryptoVolBoost + newsVolBoost * 0.20) * 0.30));
@@ -2512,16 +2899,19 @@
       for (let k = 0; k < cryptoList.length; k++) {
         const i = cryptoList[k];
         const prevP = this._price[i];
+        const bridgeActive = fullWarmup && this._useBridge[i] === 1;
         let ret = 0;
-        let sigmaTick = this._sigmaDaily[i] * cryptoTickScale * cryptoVolMult;
+        let sigmaTick = this._sigmaDaily[i] * cryptoTickBase * (bridgeActive ? fullBridgeNoise : 1) * cryptoVolMult;
 
         if (i === this._crxIdx) {
-          const eps = arng.studentTUnit(3);
+          const eps = fullWarmup ? arng.normal() : arng.studentTUnit(3);
           const z = 0.30 * gShock + 0.9539 * eps;
-          const drift = (cReg.drift / TRADING_DAYS_PER_YEAR) * cryptoDriftScale;
-          const momentum = 0.04 * this._crxEmaRet;
+          const drift = bridgeActive
+            ? (this._logBasePrice[i] - Math.log(prevP)) / fullRem
+            : (cReg.drift / TRADING_DAYS_PER_YEAR) * cryptoDriftScale;
+          const momentum = fullWarmup ? 0 : 0.04 * this._crxEmaRet;
           let jump = 0;
-          if (arng.chance(1 / (8 * TICKS_PER_DAY))) {
+          if (!fullWarmup && arng.chance(1 / (8 * TICKS_PER_DAY))) {
             jump = (arng.chance(0.5) ? 1 : -1) * arng.range(0.04, 0.12);
           }
           let newsShock = 0;
@@ -2535,9 +2925,9 @@
           crxTickRet = ret;
           this._crxEmaRet = this._crxEmaRet * (59 / 60) + ret * (1 / 60);
         } else {
-          const eps = arng.studentTUnit(3);
+          const eps = fullWarmup ? arng.normal() : arng.studentTUnit(3);
           let memeAdj = 0;
-          if (this._isMeme[i]) {
+          if (!fullWarmup && this._isMeme[i]) {
             if (arng.chance(1 / (45 * TICKS_PER_DAY))) {
               const pump = arng.range(0.15, 0.38);
               memeAdj += pump;
@@ -2552,9 +2942,12 @@
           let newsShock = 0;
           if (shockMap) {
             const sym = this.instruments[i].symbol;
+            const sec = this.instruments[i].sector;
             if (shockMap[sym]) newsShock += shockMap[sym];
+            if (shockMap[sec]) newsShock += shockMap[sec];
           }
-          ret = this._stockBeta[i] * crxTickRet + sigmaTick * eps + memeAdj + newsShock;
+          const coinPull = bridgeActive ? (this._logBasePrice[i] - Math.log(prevP)) / fullRem : 0;
+          ret = coinPull + this._stockBeta[i] * crxTickRet * (bridgeActive ? fullBridgeNoise : 1) + sigmaTick * eps + memeAdj + newsShock;
           if (ret < -0.28) ret = -0.28;
           else if (ret > 0.42) ret = 0.42;
         }
@@ -2585,6 +2978,7 @@
           this._pushTape(i, timeStr, nextP, vol, ret >= 0 ? 1 : -1);
         }
       }
+      if (fullWarmup) this._warmupRemFullTicks--;
 
       // Advance clock counters
       this.tickOfDay++;
@@ -2710,10 +3104,12 @@
       const rUSGap = this.dayIndex > 0 ? rng.normal() : 0;
       const rAsiaGap = this.dayIndex > 0 ? rng.normal() : 0;
       const rEUGap = this.dayIndex > 0 ? rng.normal() : 0;
+      const rVirtGap = this.dayIndex > 0 ? this._ficRng.normal() : 0;
       const gIntra = rng.studentTUnit(6);
       const rUSIntra = rng.studentTUnit(6);
       const rAsiaIntra = rng.studentTUnit(6);
       const rEUIntra = rng.studentTUnit(6);
+      const rVirtIntra = this._ficRng.studentTUnit(4);
       const sysJumpDay = this.dayIndex > 0 ? this._sampleSystemicJump(false) : 0;
 
       const idxList = this._indexIndices;
@@ -2724,8 +3120,12 @@
         const i = idxList[k];
         const prevC = this._price[i];
         const sym = this.instruments[i].symbol;
+        const sec = this.instruments[i].sector;
         let newsShock = 0;
-        if (shockMap && shockMap[sym]) newsShock = shockMap[sym];
+        if (shockMap) {
+          if (shockMap[sym]) newsShock += shockMap[sym];
+          if (shockMap[sec]) newsShock += shockMap[sec];
+        }
         const compDaily = this.dayIndex > 0 && newsComp && newsComp[sym] ? newsComp[sym] : 0;
         const rc = this._regionCode[i];
         const cyc = this._idxCycle[i];
@@ -2736,7 +3136,7 @@
         let rGap = 0;
         if (this.dayIndex > 0) {
           const sigmaOv = this._sigmaDaily[i] * ovSqrt * cycVol;
-          const rRegG = rc === 0 ? rUSGap : rc === 1 ? rAsiaGap : rEUGap;
+          const rRegG = rc === 0 ? rUSGap : rc === 1 ? rAsiaGap : rc === 2 ? rEUGap : rVirtGap;
           const zG = this._betaGlobal[i] * gGap + this._gammaReg[i] * rRegG + this._idioWeight[i] * rng.normal();
           rGap = (this._dailyDrift[i] + regDriftDaily + cycDriftDaily - compDaily) * OVERNIGHT_VAR_SHARE + sigmaOv * zG + newsShock * 0.28 + sysJumpDay * sysSens * 0.30;
           if (rGap < -0.22) rGap = -0.22;
@@ -2746,7 +3146,7 @@
         const dayOpen = Math.max(1e-9, prevC * Math.exp(rGap));
 
         const sigmaIntra = this._sigmaDaily[i] * intraSqrt * newsVolMult * cycVol;
-        const rRegI = rc === 0 ? rUSIntra : rc === 1 ? rAsiaIntra : rEUIntra;
+        const rRegI = rc === 0 ? rUSIntra : rc === 1 ? rAsiaIntra : rc === 2 ? rEUIntra : rVirtIntra;
         const zI = this._betaGlobal[i] * gIntra + this._gammaReg[i] * rRegI + this._idioWeight[i] * rng.studentTUnit(6);
         let rIntra = (this._dailyDrift[i] + regDriftDaily + cycDriftDaily - compDaily) * INTRADAY_VAR_SHARE + sigmaIntra * zI + newsShock * 0.72 + sysJumpDay * sysSens * 0.70;
         if (rIntra < -0.20) rIntra = -0.20;
@@ -3214,6 +3614,7 @@
       const rUSSub = srng.normal();
       const rAsiaSub = srng.normal();
       const rEUSub = srng.normal();
+      const rVirtSub = srng.normal();
       const dSub = srng.normal();
 
       const newsVolMult = 1 + Math.min(0.85, this._newsVolBoost * 0.22);
@@ -3252,7 +3653,7 @@
           const prevP = this._price[i];
           const sigmaSub = this._sigmaDaily[i] * eqTickScale * newsVolMult;
           const rc = this._regionCode[i];
-          const rReg = rc === 0 ? rUSSub : rc === 1 ? rAsiaSub : rEUSub;
+          const rReg = rc === 0 ? rUSSub : rc === 1 ? rAsiaSub : rc === 2 ? rEUSub : rVirtSub;
           const z = this._betaGlobal[i] * gSub + this._gammaReg[i] * rReg + this._idioWeight[i] * srng.normal();
           const ret = Math.max(-0.04, Math.min(0.04, sigmaSub * z));
           const nextP = Math.max(0.01, prevP * Math.exp(ret));
@@ -3451,9 +3852,854 @@
       }
     }
 
+    // Fast hybrid historical daily engine (1896 -> 2026-12-31):
+    // Pass 1 (_runRealBridgePass): exact waypoint-guided Brownian bridge for all 116 real-world assets
+    // Pass 2 (_runFictionalProcPass): genuine seed-driven procedural history for all 70 purely fictional assets
+    // Compact separate passes keep V8 TurboFan bytecode lean (cold start < 700ms) and ensure zero pre-IPO bars.
+    _runHistoricalBridgeSpan(fastDays) {
+      if (fastDays <= 0) return;
+      const startOff = this.config.startDayOffset;
+      const startDayIdx = this.dayIndex;
+      const idxLen = this._indexIndices.length;
+
+      // Pre-allocate dailyHistory arrays & compute shared date string table ONCE for both passes
+      const dStrTable = new Array(fastDays);
+      for (let step = 0; step < fastDays; step++) {
+        dStrTable[step] = tradingDayToDate(startOff + startDayIdx + step);
+      }
+
+      const gZBuf = new Float64Array(fastDays);
+      const dZBuf = new Float64Array(fastDays);
+      const idxRetBuf = new Float64Array(fastDays * idxLen);
+      const crxRetBuf = new Float64Array(fastDays);
+      const ficVarArr = new Float64Array(this._n);
+      for (let i = 0; i < this._n; i++) {
+        ficVarArr[i] = this._baseDailyVar[i] > 0 ? this._baseDailyVar[i] : this._histDailyVol[i] * this._histDailyVol[i];
+      }
+
+      this._runRealBridgePass(fastDays, startOff, startDayIdx, dStrTable, gZBuf, dZBuf, idxRetBuf, crxRetBuf);
+      this._runFictionalProcPass(fastDays, startOff, startDayIdx, dStrTable, gZBuf, dZBuf, idxRetBuf, crxRetBuf, ficVarArr);
+
+      this.dayIndex = startDayIdx + fastDays;
+      this.totalTicks += fastDays * TICKS_PER_DAY;
+
+      // Synchronize state before intraday warmup
+      for (let i = 0; i < this._n; i++) {
+        this._isListed[i] = 1;
+        this._lastCompletedPrevClose[i] = this._prevClose[i];
+        this._variance[i] = this._isFictional[i] ? ficVarArr[i] : this._baseDailyVar[i];
+        this._sigmaDaily[i] = Math.sqrt(this._variance[i]);
+      }
+      this.tickOfDay = 0;
+      this._dayStarted = false;
+      this._equityOpenedToday = false;
+      this.isOpen = false;
+      this._currentDateStr = this.formatDayIndex(this.dayIndex);
+    }
+
+    _runRealBridgePass(fastDays, startOff, startDayIdx, dStrTable, gZBuf, dZBuf, idxRetBuf, crxRetBuf) {
+      const hrng = this._histRng;
+      const useBridgeArr = this._useBridge;
+      const idxAll = this._indexIndices;
+      const idxLen = idxAll.length;
+
+      // Filter to real-world waypoint assets only (eliminates branching in hot loops)
+      const realIdx = [];
+      const realIdxPos = [];
+      for (let k = 0; k < idxLen; k++) {
+        if (useBridgeArr[idxAll[k]]) { realIdx.push(idxAll[k]); realIdxPos.push(k); }
+      }
+      const realStk = [];
+      for (let k = 0; k < this._stockIndices.length; k++) {
+        if (useBridgeArr[this._stockIndices[k]]) realStk.push(this._stockIndices[k]);
+      }
+      const realFx = [];
+      for (let k = 0; k < this._fxIndices.length; k++) {
+        if (useBridgeArr[this._fxIndices[k]]) realFx.push(this._fxIndices[k]);
+      }
+      const realCr = [];
+      for (let k = 0; k < this._cryptoIndices.length; k++) {
+        if (useBridgeArr[this._cryptoIndices[k]]) realCr.push(this._cryptoIndices[k]);
+      }
+
+      const rIdxLen = realIdx.length;
+      const rStkLen = realStk.length;
+      const rFxLen = realFx.length;
+      const rCrLen = realCr.length;
+      const idxZ = new Float64Array(idxLen);
+
+      const priceArr = this._price;
+      const prevCloseArr = this._prevClose;
+      const dayOpenArr = this._dayOpen;
+      const dayHighArr = this._dayHigh;
+      const dayLowArr = this._dayLow;
+      const dayVolArr = this._dayVol;
+      const minPriceArr = this._minPrice;
+      const listedOffArr = this._listedDayOffset;
+      const isListedArr = this._isListed;
+      const wpDaysArr = this._wpDays;
+      const wpLogPArr = this._wpLogP;
+      const wpCursorArr = this._wpCursor;
+      const histVolArr = this._histDailyVol;
+      const histDayVolArr = this._histBaseDayVol;
+      const dailyLimitArr = this._dailyLimit;
+      const pegMinArr = this._fxPegMin;
+      const pegMaxArr = this._fxPegMax;
+      const dailyHistArr = this._dailyHistory;
+      const regCodeArr = this._regionCode;
+      const betaGlobArr = this._betaGlobal;
+      const gammaRegArr = this._gammaReg;
+      const idioWArr = this._idioWeight;
+      const parentIdxArr = this._parentIdx;
+      const stockBetaArr = this._stockBeta;
+      const fxADArr = this._fxAD;
+      const fxARArr = this._fxAR;
+      const fxWArr = this._fxW;
+      const crxIdx = this._crxIdx;
+      const SQRT_INTRA = 0.8660254037844386;
+
+      const stkRho = new Float64Array(rStkLen);
+      const stkIdioW = new Float64Array(rStkLen);
+      for (let k = 0; k < rStkLen; k++) {
+        let rho = 0.52 * stockBetaArr[realStk[k]];
+        if (rho < 0.42) rho = 0.42;
+        else if (rho > 0.76) rho = 0.76;
+        stkRho[k] = rho;
+        stkIdioW[k] = Math.sqrt(1 - rho * rho);
+      }
+
+      const logPriceArr = new Float64Array(this._n);
+      const histPosArr = new Int32Array(this._n);
+      const realAll = [].concat(realIdx, realStk, realFx, realCr);
+      for (let j = 0; j < realAll.length; j++) {
+        const i = realAll[j];
+        logPriceArr[i] = Math.log(priceArr[i] > 1e-12 ? priceArr[i] : 1e-12);
+        const existingLen = dailyHistArr[i].length;
+        const firstActiveStep = Math.max(0, listedOffArr[i] - (startOff + startDayIdx));
+        const addCount = Math.max(0, fastDays - firstActiveStep);
+        histPosArr[i] = existingLen;
+        if (existingLen === 0 && addCount > 0) dailyHistArr[i] = new Array(addCount);
+      }
+
+      for (let step = 0; step < fastDays; step++) {
+        const dIdx = startDayIdx + step;
+        const curOff = startOff + dIdx;
+        const dStr = dStrTable[step];
+        const gZ = hrng.normal();
+        const rUS = hrng.normal();
+        const rAsia = hrng.normal();
+        const rEU = hrng.normal();
+        const dZ = hrng.normal();
+        gZBuf[step] = gZ;
+        dZBuf[step] = dZ;
+        const retRowOff = step * idxLen;
+
+        // 1. Real Equity Indices
+        for (let k = 0; k < rIdxLen; k++) {
+          const i = realIdx[k];
+          const slot = realIdxPos[k];
+          if (curOff < listedOffArr[i]) { idxZ[slot] = gZ; continue; }
+          let isFirst = false;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1;
+            isFirst = true;
+            const ipoLog = wpLogPArr[i][0];
+            const ipoP = Math.exp(ipoLog);
+            priceArr[i] = ipoP; logPriceArr[i] = ipoLog; prevCloseArr[i] = ipoP;
+          }
+          const rc = regCodeArr[i];
+          const z = betaGlobArr[i] * gZ + gammaRegArr[i] * (rc === 0 ? rUS : rc === 1 ? rAsia : rEU) + idioWArr[i] * hrng.normal();
+          idxZ[slot] = z;
+
+          const wpDays = wpDaysArr[i], wpLogP = wpLogPArr[i], wpLen = wpDays.length;
+          let cur = wpCursorArr[i];
+          while (cur + 1 < wpLen - 1 && curOff > wpDays[cur + 1]) cur++;
+          wpCursorArr[i] = cur;
+          let targetLogP, nRem, segDriftAbs;
+          if (cur + 1 < wpLen && curOff <= wpDays[cur + 1]) {
+            const d1 = wpDays[cur + 1];
+            targetLogP = wpLogP[cur + 1];
+            nRem = d1 - curOff + 1;
+            const span = d1 - wpDays[cur];
+            segDriftAbs = span > 0 ? Math.abs(targetLogP - wpLogP[cur]) / span : 0;
+          } else {
+            targetLogP = wpLogP[wpLen - 1]; nRem = 1; segDriftAbs = 0;
+          }
+
+          const prevC = priceArr[i], logPrev = logPriceArr[i], baseSig = histVolArr[i];
+          let effVol = baseSig * 0.85 + segDriftAbs * 1.15;
+          if (effVol < baseSig * 0.82) effVol = baseSig * 0.82;
+          else if (effVol > baseSig * 2.2) effVol = baseSig * 2.2;
+          const bridgeScale = nRem > 1 ? Math.sqrt((nRem - 1) / nRem) : 0;
+          let rDay = (targetLogP - logPrev) / nRem + effVol * bridgeScale * z;
+          if (nRem > 1) { if (rDay < -0.22) rDay = -0.22; else if (rDay > 0.22) rDay = 0.22; }
+
+          let gap = 0, dayOpen = prevC;
+          if (!isFirst && dIdx > 0) {
+            gap = rDay * 0.24 + effVol * 0.34 * bridgeScale * hrng.normal();
+            if (gap < -0.15) gap = -0.15; else if (gap > 0.15) gap = 0.15;
+            dayOpen = prevC * Math.exp(gap);
+          }
+          const minP = minPriceArr[i];
+          if (dayOpen < minP) dayOpen = minP;
+          let logClose = logPrev + rDay;
+          let dayClose = Math.exp(logClose);
+          if (dayClose < minP) { dayClose = minP; logClose = Math.log(minP); }
+          idxRetBuf[retRowOff + slot] = logClose - logPrev;
+
+          const delta = rDay - gap;
+          let sigI = effVol * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = hrng.uniform(), u2 = hrng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (low < minP) low = minP; if (high < low) high = low;
+          const volMag = 1 + (effVol > 0 ? Math.min(5, (Math.abs(rDay) / effVol) * 0.85) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.72 + 0.56 * hrng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 2. Real Individual Stocks
+        for (let k = 0; k < rStkLen; k++) {
+          const i = realStk[k];
+          if (curOff < listedOffArr[i]) continue;
+          let isFirst = false;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1; isFirst = true;
+            const ipoLog = wpLogPArr[i][0], ipoP = Math.exp(ipoLog);
+            priceArr[i] = ipoP; logPriceArr[i] = ipoLog; prevCloseArr[i] = ipoP;
+          }
+          const pIdx = parentIdxArr[i];
+          const pZ = pIdx >= 0 && pIdx < idxLen ? idxZ[pIdx] : gZ;
+          const z = stkRho[k] * pZ + stkIdioW[k] * hrng.normal();
+
+          const wpDays = wpDaysArr[i], wpLogP = wpLogPArr[i], wpLen = wpDays.length;
+          let cur = wpCursorArr[i];
+          while (cur + 1 < wpLen - 1 && curOff > wpDays[cur + 1]) cur++;
+          wpCursorArr[i] = cur;
+          let targetLogP, nRem, segDriftAbs;
+          if (cur + 1 < wpLen && curOff <= wpDays[cur + 1]) {
+            const d1 = wpDays[cur + 1];
+            targetLogP = wpLogP[cur + 1]; nRem = d1 - curOff + 1;
+            const span = d1 - wpDays[cur];
+            segDriftAbs = span > 0 ? Math.abs(targetLogP - wpLogP[cur]) / span : 0;
+          } else {
+            targetLogP = wpLogP[wpLen - 1]; nRem = 1; segDriftAbs = 0;
+          }
+
+          const prevC = priceArr[i], logPrev = logPriceArr[i], baseSig = histVolArr[i];
+          let effVol = baseSig * 0.85 + segDriftAbs * 1.15;
+          if (effVol < baseSig * 0.82) effVol = baseSig * 0.82;
+          else if (effVol > baseSig * 2.2) effVol = baseSig * 2.2;
+          const bridgeScale = nRem > 1 ? Math.sqrt((nRem - 1) / nRem) : 0;
+          let rDay = (targetLogP - logPrev) / nRem + effVol * bridgeScale * z;
+          if (nRem > 1) { if (rDay < -0.45) rDay = -0.45; else if (rDay > 0.45) rDay = 0.45; }
+
+          const minP = minPriceArr[i], lim = dailyLimitArr[i];
+          const limHi = lim > 0 && !isFirst ? prevC * (1 + lim) : 0;
+          const limLo = lim > 0 && !isFirst ? Math.max(minP, prevC * (1 - lim)) : minP;
+          let gap = 0, dayOpen = prevC, clamped = false;
+          if (!isFirst && dIdx > 0) {
+            gap = rDay * 0.24 + effVol * 0.34 * bridgeScale * hrng.normal();
+            if (gap < -0.25) gap = -0.25; else if (gap > 0.25) gap = 0.25;
+            dayOpen = prevC * Math.exp(gap);
+            if (limHi > 0 && dayOpen > limHi) { dayOpen = limHi; clamped = true; }
+            if (dayOpen < limLo) { dayOpen = limLo; clamped = true; }
+          }
+          if (dayOpen < minP) { dayOpen = minP; clamped = true; }
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (limHi > 0 && dayClose > limHi) { dayClose = limHi; logClose = Math.log(dayClose); clamped = true; }
+          if (dayClose < limLo) { dayClose = limLo; logClose = Math.log(dayClose); clamped = true; }
+          if (dayClose < minP) { dayClose = minP; logClose = Math.log(minP); clamped = true; }
+
+          const delta = clamped ? Math.log(dayClose / dayOpen) : (rDay - gap);
+          let sigI = effVol * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = hrng.uniform(), u2 = hrng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (limHi > 0 && high > limHi) high = limHi;
+          if (low < limLo) low = limLo; if (high < low) high = low;
+          const volMag = 1 + (effVol > 0 ? Math.min(6, (Math.abs(rDay) / effVol) * 0.85) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.72 + 0.56 * hrng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 3. Real FX Pairs
+        for (let k = 0; k < rFxLen; k++) {
+          const i = realFx[k];
+          if (curOff < listedOffArr[i]) continue;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1;
+            const ipoLog = wpLogPArr[i][0], ipoP = Math.exp(ipoLog);
+            priceArr[i] = ipoP; logPriceArr[i] = ipoLog; prevCloseArr[i] = ipoP;
+          }
+          const z = fxADArr[i] * dZ + fxARArr[i] * gZ + fxWArr[i] * hrng.normal();
+          const wpDays = wpDaysArr[i], wpLogP = wpLogPArr[i], wpLen = wpDays.length;
+          let cur = wpCursorArr[i];
+          while (cur + 1 < wpLen - 1 && curOff > wpDays[cur + 1]) cur++;
+          wpCursorArr[i] = cur;
+          let targetLogP, nRem, segDriftAbs;
+          if (cur + 1 < wpLen && curOff <= wpDays[cur + 1]) {
+            const d1 = wpDays[cur + 1];
+            targetLogP = wpLogP[cur + 1]; nRem = d1 - curOff + 1;
+            const span = d1 - wpDays[cur];
+            segDriftAbs = span > 0 ? Math.abs(targetLogP - wpLogP[cur]) / span : 0;
+          } else {
+            targetLogP = wpLogP[wpLen - 1]; nRem = 1; segDriftAbs = 0;
+          }
+
+          const prevC = priceArr[i], logPrev = logPriceArr[i];
+          const pegMin = pegMinArr[i], pegMax = pegMaxArr[i], baseSig = histVolArr[i];
+          const effVol = pegMin > 0 ? baseSig : Math.max(baseSig * 0.85, Math.min(baseSig * 1.9, baseSig * 0.85 + segDriftAbs));
+          const bridgeScale = nRem > 1 ? Math.sqrt((nRem - 1) / nRem) : 0;
+          let rDay = (targetLogP - logPrev) / nRem + effVol * bridgeScale * z;
+          if (nRem > 1) { if (rDay < -0.08) rDay = -0.08; else if (rDay > 0.08) rDay = 0.08; }
+
+          const minP = pegMin > 0 ? pegMin : minPriceArr[i];
+          const dayOpen = prevC;
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose), clamped = false;
+          if (pegMin > 0) {
+            if (dayClose < pegMin) { dayClose = pegMin; logClose = Math.log(pegMin); clamped = true; }
+            else if (dayClose > pegMax) { dayClose = pegMax; logClose = Math.log(pegMax); clamped = true; }
+          } else if (dayClose < minP) { dayClose = minP; logClose = Math.log(minP); clamped = true; }
+
+          const delta = clamped ? (logClose - logPrev) : rDay;
+          let sigI = effVol * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = hrng.uniform(), u2 = hrng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.5;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.5;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (pegMin > 0) { if (high > pegMax) high = pegMax; if (low < pegMin) low = pegMin; }
+          else if (low < minP) low = minP;
+          if (high < low) high = low;
+          const volMag = 1 + (effVol > 0 ? Math.min(4, (Math.abs(rDay) / effVol) * 0.8) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.75 + 0.5 * hrng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 4. Real Crypto
+        let crxZ = 0;
+        for (let k = 0; k < rCrLen; k++) {
+          const i = realCr[k];
+          if (curOff < listedOffArr[i]) continue;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1;
+            const ipoLog = wpLogPArr[i][0], ipoP = Math.exp(ipoLog);
+            priceArr[i] = ipoP; logPriceArr[i] = ipoLog; prevCloseArr[i] = ipoP;
+          }
+          let z;
+          if (i === crxIdx) { z = 0.25 * gZ + 0.9682458365518543 * hrng.normal(); crxZ = z; }
+          else { z = 0.78 * crxZ + 0.6257795138864806 * hrng.normal(); }
+
+          const wpDays = wpDaysArr[i], wpLogP = wpLogPArr[i], wpLen = wpDays.length;
+          let cur = wpCursorArr[i];
+          while (cur + 1 < wpLen - 1 && curOff > wpDays[cur + 1]) cur++;
+          wpCursorArr[i] = cur;
+          let targetLogP, nRem, segDriftAbs;
+          if (cur + 1 < wpLen && curOff <= wpDays[cur + 1]) {
+            const d1 = wpDays[cur + 1];
+            targetLogP = wpLogP[cur + 1]; nRem = d1 - curOff + 1;
+            const span = d1 - wpDays[cur];
+            segDriftAbs = span > 0 ? Math.abs(targetLogP - wpLogP[cur]) / span : 0;
+          } else {
+            targetLogP = wpLogP[wpLen - 1]; nRem = 1; segDriftAbs = 0;
+          }
+
+          const prevC = priceArr[i], logPrev = logPriceArr[i], baseSig = histVolArr[i];
+          let effVol = baseSig * 0.85 + segDriftAbs * 1.1;
+          if (effVol < baseSig * 0.78) effVol = baseSig * 0.78;
+          else if (effVol > baseSig * 2.1) effVol = baseSig * 2.1;
+          const bridgeScale = nRem > 1 ? Math.sqrt((nRem - 1) / nRem) : 0;
+          let rDay = (targetLogP - logPrev) / nRem + effVol * bridgeScale * z;
+          if (nRem > 1) { if (rDay < -0.45) rDay = -0.45; else if (rDay > 0.50) rDay = 0.50; }
+
+          const minP = minPriceArr[i], dayOpen = prevC;
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (dayClose < minP) { dayClose = minP; logClose = Math.log(minP); }
+          if (i === crxIdx) crxRetBuf[step] = logClose - logPrev;
+
+          const delta = logClose - logPrev;
+          let sigI = effVol * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = hrng.uniform(), u2 = hrng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (low < minP) low = minP; if (high < low) high = low;
+          const volMag = 1 + (effVol > 0 ? Math.min(8, (Math.abs(rDay) / effVol) * 1.0) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.65 + 0.75 * hrng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+      }
+
+      for (let j = 0; j < realAll.length; j++) {
+        const i = realAll[j];
+        if (dailyHistArr[i].length !== histPosArr[i]) dailyHistArr[i].length = histPosArr[i];
+      }
+    }
+
+    _runFictionalProcPass(fastDays, startOff, startDayIdx, dStrTable, gZBuf, dZBuf, idxRetBuf, crxRetBuf, ficVarArr) {
+      const frng = this._ficRng;
+      const useBridgeArr = this._useBridge;
+      const idxAll = this._indexIndices;
+      const idxLen = idxAll.length;
+
+      const ficIdx = [], ficIdxPos = [];
+      for (let k = 0; k < idxLen; k++) {
+        if (!useBridgeArr[idxAll[k]]) { ficIdx.push(idxAll[k]); ficIdxPos.push(k); }
+      }
+      const ficStk = [];
+      for (let k = 0; k < this._stockIndices.length; k++) {
+        if (!useBridgeArr[this._stockIndices[k]]) ficStk.push(this._stockIndices[k]);
+      }
+      const ficFx = [];
+      for (let k = 0; k < this._fxIndices.length; k++) {
+        if (!useBridgeArr[this._fxIndices[k]]) ficFx.push(this._fxIndices[k]);
+      }
+      const ficCr = [];
+      for (let k = 0; k < this._cryptoIndices.length; k++) {
+        if (!useBridgeArr[this._cryptoIndices[k]]) ficCr.push(this._cryptoIndices[k]);
+      }
+      const ficAll = [].concat(ficIdx, ficStk, ficFx, ficCr);
+      if (ficAll.length === 0) return;
+
+      const priceArr = this._price;
+      const basePriceArr = this._basePrice;
+      const logBaseArr = this._logBasePrice;
+      const prevCloseArr = this._prevClose;
+      const dayOpenArr = this._dayOpen;
+      const dayHighArr = this._dayHigh;
+      const dayLowArr = this._dayLow;
+      const dayVolArr = this._dayVol;
+      const listedOffArr = this._listedDayOffset;
+      const isListedArr = this._isListed;
+      const ficInitArr = this._ficInitPrice;
+      const histVolArr = this._histDailyVol;
+      const histDayVolArr = this._histBaseDayVol;
+      const dailyLimitArr = this._dailyLimit;
+      const dailyDriftArr = this._dailyDrift;
+      const baseVarArr = this._baseDailyVar;
+      const fxKappaArr = this._fxKappa;
+      const fxLnFairArr = this._fxLnFair;
+      const fxCarryProbArr = this._fxCarryUnwindProb;
+      const fxPolProbArr = this._fxPolJumpProb;
+      const isMemeArr = this._isMeme;
+      const dailyHistArr = this._dailyHistory;
+      const betaGlobArr = this._betaGlobal;
+      const gammaRegArr = this._gammaReg;
+      const idioWArr = this._idioWeight;
+      const parentIdxArr = this._parentIdx;
+      const stockBetaArr = this._stockBeta;
+      const fxADArr = this._fxAD;
+      const fxARArr = this._fxAR;
+      const fxWArr = this._fxW;
+      const SQRT_INTRA = 0.8660254037844386;
+
+      const logPriceArr = new Float64Array(this._n);
+      const ficAlphaDrift = new Float64Array(this._n);
+      const histPosArr = new Int32Array(this._n);
+      let firstFicStep = fastDays;
+
+      for (let j = 0; j < ficAll.length; j++) {
+        const i = ficAll[j];
+        logPriceArr[i] = Math.log(priceArr[i] > 1e-12 ? priceArr[i] : 1e-12);
+        if (this._boardCode[i] === 0 && !this._isIndex[i]) {
+          ficAlphaDrift[i] = frng.range(-0.030, 0.045) / TRADING_DAYS_PER_YEAR;
+        }
+        const existingLen = dailyHistArr[i].length;
+        const firstActiveStep = Math.max(0, listedOffArr[i] - (startOff + startDayIdx));
+        if (firstActiveStep < firstFicStep) firstFicStep = firstActiveStep;
+        const addCount = Math.max(0, fastDays - firstActiveStep);
+        histPosArr[i] = existingLen;
+        if (existingLen === 0 && addCount > 0) dailyHistArr[i] = new Array(addCount);
+      }
+
+      let ficRegime = frng.uniform() < 0.60 ? 0 : frng.uniform() < 0.85 ? 1 : 2;
+      let ficCryptoRegime = frng.uniform() < 0.35 ? 0 : frng.uniform() < 0.72 ? 1 : 2;
+      let vnxSecPhase = 0, vnxSecDays = 0, vnxSecDrift = 0, vnxSecVolMult = 1;
+
+      const fIdxLen = ficIdx.length, fStkLen = ficStk.length, fFxLen = ficFx.length, fCrLen = ficCr.length;
+
+      for (let step = firstFicStep; step < fastDays; step++) {
+        const dIdx = startDayIdx + step;
+        const curOff = startOff + dIdx;
+        const dStr = dStrTable[step];
+        const gZ = gZBuf[step];
+        const dZ = dZBuf[step];
+        const rVirt = frng.normal();
+        const retRowOff = step * idxLen;
+
+        // 6-state fictional equity regime Markov transition
+        const row = TRANSITION_MATRIX[ficRegime];
+        const uR = frng.uniform();
+        let acc = row[0];
+        if (uR < acc) ficRegime = 0;
+        else if (uR < (acc += row[1])) ficRegime = 1;
+        else if (uR < (acc += row[2])) ficRegime = 2;
+        else if (uR < (acc += row[3])) ficRegime = 3;
+        else if (uR < (acc += row[4])) ficRegime = 4;
+        else ficRegime = 5;
+        const ficRegDrift = (REGIMES[ficRegime].driftOffset + 0.008) / TRADING_DAYS_PER_YEAR;
+        const ficRegVolMult = REGIMES[ficRegime].volMult;
+
+        // 4-state fictional crypto regime Markov transition
+        const crow = CRYPTO_TRANSITION[ficCryptoRegime];
+        const uC = frng.uniform();
+        let cAcc = crow[0];
+        if (uC < cAcc) ficCryptoRegime = 0;
+        else if (uC < (cAcc += crow[1])) ficCryptoRegime = 1;
+        else if (uC < (cAcc += crow[2])) ficCryptoRegime = 2;
+        else ficCryptoRegime = 3;
+        const ficCryptoDrift = (CRYPTO_REGIMES[ficCryptoRegime].drift + 0.14) / TRADING_DAYS_PER_YEAR;
+        const ficCryptoVolMult = CRYPTO_REGIMES[ficCryptoRegime].volMult;
+
+        // VNX secular cycle progression
+        if (vnxSecPhase === 0) {
+          if (frng.chance(1 / (16 * TRADING_DAYS_PER_YEAR))) {
+            vnxSecPhase = 1; vnxSecDays = frng.randInt(220, 460);
+            vnxSecDrift = frng.range(0.45, 0.78) / TRADING_DAYS_PER_YEAR; vnxSecVolMult = 1.18;
+          }
+        } else if (--vnxSecDays <= 0) {
+          if (vnxSecPhase === 1) {
+            vnxSecPhase = 2; vnxSecDays = frng.randInt(140, 320);
+            vnxSecDrift = -frng.range(0.48, 0.82) / TRADING_DAYS_PER_YEAR; vnxSecVolMult = 1.32;
+          } else if (vnxSecPhase === 2) {
+            vnxSecPhase = 3; vnxSecDays = frng.randInt(400, 1200);
+            vnxSecDrift = frng.range(-0.02, 0.04) / TRADING_DAYS_PER_YEAR; vnxSecVolMult = 0.94;
+          } else if (vnxSecPhase === 3) {
+            vnxSecPhase = 4; vnxSecDays = frng.randInt(350, 800);
+            vnxSecDrift = frng.range(0.18, 0.32) / TRADING_DAYS_PER_YEAR; vnxSecVolMult = 1.05;
+          } else {
+            vnxSecPhase = 0; vnxSecDrift = 0; vnxSecVolMult = 1;
+          }
+        }
+
+        // 1. Fictional Index (VNX)
+        for (let k = 0; k < fIdxLen; k++) {
+          const i = ficIdx[k], slot = ficIdxPos[k];
+          if (curOff < listedOffArr[i]) continue;
+          let isFirst = false;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1; isFirst = true;
+            const ipoP = ficInitArr[i];
+            priceArr[i] = ipoP; logPriceArr[i] = Math.log(ipoP); prevCloseArr[i] = ipoP;
+          }
+          const prevC = priceArr[i], logPrev = logPriceArr[i];
+          const z = betaGlobArr[i] * gZ + gammaRegArr[i] * rVirt + idioWArr[i] * frng.normal();
+          const sigDay = Math.sqrt(ficVarArr[i]) * vnxSecVolMult;
+          const logDev = logPrev - logBaseArr[i];
+          let guardDrift = 0;
+          if (logDev > 1.7) guardDrift = -0.005 * (logDev - 1.7);
+          else if (logDev < -1.8) guardDrift = -0.005 * (logDev + 1.8);
+          let jump = 0;
+          if (frng.chance(1 / 120)) jump = (frng.chance(0.47) ? 1 : -1) * frng.range(0.032, 0.075);
+          let rDay = dailyDriftArr[i] * 0.7 + ficRegDrift + vnxSecDrift + guardDrift + sigDay * z + jump;
+          if (rDay < -0.20) rDay = -0.20; else if (rDay > 0.20) rDay = 0.20;
+
+          let dayOpen = prevC;
+          if (!isFirst && dIdx > 0) {
+            let gap = rDay * 0.25 + sigDay * 0.35 * frng.normal();
+            if (gap < -0.15) gap = -0.15; else if (gap > 0.15) gap = 0.15;
+            dayOpen = prevC * Math.exp(gap);
+          }
+          const loClamp = basePriceArr[i] * 0.08, hiClamp = basePriceArr[i] * 12;
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (dayClose < loClamp) { dayClose = loClamp; logClose = Math.log(loClamp); }
+          else if (dayClose > hiClamp) { dayClose = hiClamp; logClose = Math.log(hiClamp); }
+          if (dayOpen < loClamp) dayOpen = loClamp; else if (dayOpen > hiClamp) dayOpen = hiClamp;
+          const actRet = logClose - logPrev;
+          idxRetBuf[retRowOff + slot] = actRet;
+
+          const tgtV = baseVarArr[i] * ficRegVolMult * ficRegVolMult;
+          const capR = 3.2 * Math.sqrt(tgtV);
+          const rW = actRet > capR ? capR : actRet < -capR ? -capR : actRet;
+          let nextV = 0.03 * tgtV + 0.08 * rW * rW + 0.89 * ficVarArr[i];
+          if (nextV < baseVarArr[i] * 0.35) nextV = baseVarArr[i] * 0.35;
+          else if (nextV > baseVarArr[i] * 9.0) nextV = baseVarArr[i] * 9.0;
+          ficVarArr[i] = nextV;
+
+          const delta = Math.log(dayClose / dayOpen);
+          let sigI = sigDay * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = frng.uniform(), u2 = frng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (low < loClamp) low = loClamp; if (high < low) high = low;
+          const volMag = 1 + (sigDay > 0 ? Math.min(6, (Math.abs(actRet) / sigDay) * 0.9) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.72 + 0.56 * frng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 2. Fictional Stocks (59 stocks)
+        for (let k = 0; k < fStkLen; k++) {
+          const i = ficStk[k];
+          if (curOff < listedOffArr[i]) continue;
+          let isFirst = false;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1; isFirst = true;
+            const ipoP = ficInitArr[i];
+            priceArr[i] = ipoP; logPriceArr[i] = Math.log(ipoP); prevCloseArr[i] = ipoP;
+          }
+          const prevC = priceArr[i], logPrev = logPriceArr[i];
+          const pIdx = parentIdxArr[i];
+          const pRet = pIdx >= 0 && pIdx < idxLen ? idxRetBuf[retRowOff + pIdx] : 0;
+          const idioSig = Math.sqrt(ficVarArr[i]);
+          const logDev = logPrev - logBaseArr[i];
+          let guardDrift = 0;
+          if (logDev > 1.5) guardDrift = -0.0055 * (logDev - 1.5);
+          else if (logDev < -1.7) guardDrift = -0.0055 * (logDev + 1.7);
+          let jump = 0;
+          if (frng.chance(1 / 68)) jump = (frng.chance(0.51) ? 1 : -1) * frng.range(0.05, 0.20);
+          let rDay = stockBetaArr[i] * pRet + ficAlphaDrift[i] + guardDrift + idioSig * frng.normal() + jump;
+          const lim = dailyLimitArr[i];
+          const dayCap = lim > 0 ? 0.35 : 0.55;
+          if (rDay < -dayCap) rDay = -dayCap; else if (rDay > dayCap) rDay = dayCap;
+
+          const loClamp = basePriceArr[i] * 0.06, hiClamp = basePriceArr[i] * 14;
+          const limHi = lim > 0 && !isFirst ? prevC * (1 + lim) : 0;
+          const limLo = lim > 0 && !isFirst ? Math.max(loClamp, prevC * (1 - lim)) : loClamp;
+          let dayOpen = prevC;
+          if (!isFirst && dIdx > 0) {
+            let gap = rDay * 0.26 + idioSig * 0.34 * frng.normal();
+            if (gap < -0.25) gap = -0.25; else if (gap > 0.25) gap = 0.25;
+            dayOpen = prevC * Math.exp(gap);
+            if (limHi > 0 && dayOpen > limHi) dayOpen = limHi;
+            if (dayOpen < limLo) dayOpen = limLo;
+            if (dayOpen > hiClamp) dayOpen = hiClamp;
+          }
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (limHi > 0 && dayClose > limHi) { dayClose = limHi; logClose = Math.log(dayClose); }
+          if (dayClose < limLo) { dayClose = limLo; logClose = Math.log(dayClose); }
+          if (dayClose > hiClamp) { dayClose = hiClamp; logClose = Math.log(hiClamp); }
+          if (dayClose < loClamp) { dayClose = loClamp; logClose = Math.log(loClamp); }
+
+          const idioAct = (logClose - logPrev) - stockBetaArr[i] * pRet;
+          const tgtV = baseVarArr[i] * (0.85 + 0.15 * ficRegVolMult * ficRegVolMult);
+          const capR = 3.2 * Math.sqrt(tgtV);
+          const rW = idioAct > capR ? capR : idioAct < -capR ? -capR : idioAct;
+          let nextV = 0.03 * tgtV + 0.08 * rW * rW + 0.89 * ficVarArr[i];
+          if (nextV < baseVarArr[i] * 0.35) nextV = baseVarArr[i] * 0.35;
+          else if (nextV > baseVarArr[i] * 8.0) nextV = baseVarArr[i] * 8.0;
+          ficVarArr[i] = nextV;
+
+          const delta = Math.log(dayClose / dayOpen);
+          let sigI = histVolArr[i] * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = frng.uniform(), u2 = frng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (limHi > 0 && high > limHi) high = limHi;
+          if (low < limLo) low = limLo; if (high > hiClamp) high = hiClamp; if (high < low) high = low;
+          const volMag = 1 + (histVolArr[i] > 0 ? Math.min(7, (Math.abs(logClose - logPrev) / histVolArr[i]) * 0.9) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.72 + 0.56 * frng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 3. Fictional FX Pairs (5 pairs)
+        for (let k = 0; k < fFxLen; k++) {
+          const i = ficFx[k];
+          if (curOff < listedOffArr[i]) continue;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1;
+            const ipoP = ficInitArr[i];
+            priceArr[i] = ipoP; logPriceArr[i] = Math.log(ipoP); prevCloseArr[i] = ipoP;
+            fxLnFairArr[i] = logBaseArr[i];
+          }
+          const prevC = priceArr[i], logPrev = logPriceArr[i], baseSig = histVolArr[i];
+          fxLnFairArr[i] += frng.normal() * 0.18 * baseSig + (logBaseArr[i] - fxLnFairArr[i]) * 0.0025;
+          const z = fxADArr[i] * dZ + fxARArr[i] * gZ + fxWArr[i] * frng.normal();
+          let jump = 0;
+          if (fxCarryProbArr[i] > 0 && frng.chance(fxCarryProbArr[i] * TICKS_PER_DAY)) jump = -frng.range(0.02, 0.042);
+          else if (fxPolProbArr[i] > 0 && frng.chance(fxPolProbArr[i] * TICKS_PER_DAY)) jump = (frng.chance(0.55) ? -1 : 1) * frng.range(0.008, 0.020);
+          let rDay = dailyDriftArr[i] + baseSig * Math.sqrt(ficRegVolMult) * z - fxKappaArr[i] * (logPrev - fxLnFairArr[i]) + jump;
+          if (rDay < -0.07) rDay = -0.07; else if (rDay > 0.07) rDay = 0.07;
+
+          const loClamp = basePriceArr[i] * 0.35, hiClamp = basePriceArr[i] * 2.80, dayOpen = prevC;
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (dayClose < loClamp) { dayClose = loClamp; logClose = Math.log(loClamp); }
+          else if (dayClose > hiClamp) { dayClose = hiClamp; logClose = Math.log(hiClamp); }
+
+          const delta = logClose - logPrev;
+          let sigI = baseSig * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = frng.uniform(), u2 = frng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.5;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.5;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (low < loClamp) low = loClamp; if (high > hiClamp) high = hiClamp; if (high < low) high = low;
+          const volMag = 1 + (baseSig > 0 ? Math.min(4, (Math.abs(delta) / baseSig) * 0.8) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.75 + 0.5 * frng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+
+        // 4. Fictional Crypto (5 coins)
+        const crxDayRet = crxRetBuf[step];
+        for (let k = 0; k < fCrLen; k++) {
+          const i = ficCr[k];
+          if (curOff < listedOffArr[i]) continue;
+          if (isListedArr[i] === 0) {
+            isListedArr[i] = 1;
+            const ipoP = ficInitArr[i];
+            priceArr[i] = ipoP; logPriceArr[i] = Math.log(ipoP); prevCloseArr[i] = ipoP;
+          }
+          const prevC = priceArr[i], logPrev = logPriceArr[i];
+          const idioSig = Math.sqrt(baseVarArr[i]) * ficCryptoVolMult;
+          const logDev = logPrev - logBaseArr[i];
+          let guardDrift = 0;
+          if (logDev > 1.5) guardDrift = -0.008 * (logDev - 1.5);
+          else if (logDev < -1.8) guardDrift = -0.008 * (logDev + 1.8);
+          let jump = 0;
+          if (frng.chance(1 / 28)) jump = (frng.chance(0.50) ? 1 : -1) * frng.range(0.06, 0.22);
+          let memePeakBoost = 0, memeNet = 0;
+          if (isMemeArr[i] && frng.chance(1 / 42)) {
+            const pump = frng.range(0.18, 0.45);
+            memeNet = pump * 0.28; memePeakBoost = pump;
+          }
+          let rDay = stockBetaArr[i] * 0.55 * crxDayRet + ficCryptoDrift * 0.25 + guardDrift + idioSig * frng.normal() + jump + memeNet;
+          if (rDay < -0.45) rDay = -0.45; else if (rDay > 0.55) rDay = 0.55;
+
+          const loClamp = basePriceArr[i] * 0.04, hiClamp = basePriceArr[i] * 16, dayOpen = prevC;
+          let logClose = logPrev + rDay, dayClose = Math.exp(logClose);
+          if (dayClose < loClamp) { dayClose = loClamp; logClose = Math.log(loClamp); }
+          else if (dayClose > hiClamp) { dayClose = hiClamp; logClose = Math.log(hiClamp); }
+
+          const delta = logClose - logPrev;
+          let sigI = histVolArr[i] * SQRT_INTRA;
+          const absD = delta < 0 ? -delta : delta;
+          if (sigI < absD * 0.25) sigI = absD * 0.25;
+          if (sigI < 1e-5) sigI = 1e-5;
+          const sig2 = sigI * sigI;
+          let u1 = frng.uniform(), u2 = frng.uniform();
+          if (u1 < 0.0005) u1 = 0.0005; if (u2 < 0.0005) u2 = 0.0005;
+          const d2 = delta * delta;
+          let maxLog = 0.5 * (delta + Math.sqrt(d2 - 2 * sig2 * Math.log(u1)));
+          let minLog = 0.5 * (delta - Math.sqrt(d2 - 2 * sig2 * Math.log(u2)));
+          const hiCap = (delta > 0 ? delta : 0) + sigI * 3.6;
+          const loCap = (delta < 0 ? delta : 0) - sigI * 3.6;
+          if (maxLog > hiCap) maxLog = hiCap; if (minLog < loCap) minLog = loCap;
+          let high = dayOpen * Math.exp(maxLog), low = dayOpen * Math.exp(minLog);
+          if (memePeakBoost > 0) {
+            const mHi = dayOpen * Math.exp((delta > 0 ? delta : 0) + memePeakBoost * 0.72);
+            if (mHi > high) high = mHi;
+          }
+          const hiB = dayOpen > dayClose ? dayOpen : dayClose, loB = dayOpen < dayClose ? dayOpen : dayClose;
+          if (high < hiB) high = hiB; if (low > loB) low = loB;
+          if (low < loClamp) low = loClamp; if (high > hiClamp) high = hiClamp; if (high < low) high = low;
+          const volMag = 1 + (histVolArr[i] > 0 ? Math.min(8, (Math.abs(delta) / histVolArr[i]) * 1.1) : 0);
+          const dayVol = Math.round(histDayVolArr[i] * volMag * (0.65 + 0.75 * frng.uniform()));
+
+          dayOpenArr[i] = dayOpen; dayHighArr[i] = high; dayLowArr[i] = low;
+          priceArr[i] = dayClose; logPriceArr[i] = logClose; prevCloseArr[i] = dayClose; dayVolArr[i] = dayVol;
+          dailyHistArr[i][histPosArr[i]++] = { dayIndex: dIdx, startDayIndex: dIdx, endDayIndex: dIdx, dateStr: dStr, label: dStr, open: dayOpen, high: high, low: low, close: dayClose, volume: dayVol };
+        }
+      }
+
+      for (let j = 0; j < ficAll.length; j++) {
+        const i = ficAll[j];
+        if (dailyHistArr[i].length !== histPosArr[i]) dailyHistArr[i].length = histPosArr[i];
+      }
+    }
+
     // Pre-generate N complete trading days of history using hybrid multi-resolution engine:
-    // Fast daily simulation for older multi-year history + exact tick-by-tick simulation for recent MAX_INTRADAY_DAYS
-    // Ends at 09:30 (EQUITY_OPEN_TICK) on the live opening day so equities open live while FX/Crypto already have 00:00-09:29 intraday bars!
+    // Waypoint-guided Brownian-bridge daily simulation for real-world historical span (1896..2026)
+    // + exact tick-by-tick warmup for recent MAX_INTRADAY_DAYS right up to 2027-01-04 09:30!
     pregenerateHistory(numDays, options) {
       const opts = options || {};
       const prevTrackTape = this.config.trackTape;
@@ -3467,10 +4713,19 @@
 
       const intradayDays = Math.min(numDays, opts.intradayDays !== undefined ? opts.intradayDays : MAX_INTRADAY_DAYS);
       const fastDays = Math.max(0, numDays - intradayDays);
+      const useWaypoints = opts.useWaypoints !== false && this.config.startDayOffset < 0 && HAS_WAYPOINT_DATA;
+      this._usedWaypointHistory = useWaypoints;
 
-      // 1. Fast daily generation for long multi-year span (e.g. 20 years in ~25ms!)
-      for (let d = 0; d < fastDays; d++) {
-        this._stepFastDaily(d >= fastDays - 40);
+      // 1. Fast daily generation for long multi-year span
+      if (useWaypoints) {
+        this._runHistoricalBridgeSpan(fastDays);
+        if (this.config.enableNews && this.newsEngine && SIM.DATA && Array.isArray(SIM.DATA.HISTORICAL_EVENTS)) {
+          this.newsEngine.injectHistoricalEvents(SIM.DATA.HISTORICAL_EVENTS, this.config.startDayOffset, dateToDayOffset);
+        }
+      } else {
+        for (let d = 0; d < fastDays; d++) {
+          this._stepFastDaily(d >= fastDays - 40);
+        }
       }
 
       if (fastDays > 0 && this.newsEngine && this.newsEngine.syncCalendarAfterFastDays) {
@@ -3481,18 +4736,43 @@
       // Plus 00:00..09:29 on the live opening day so live session starts right at 09:30 equity open!
       const preOpenTicks = opts.openAtEquityOpen !== false ? EQUITY_OPEN_TICK : 0;
       const targetTicks = intradayDays * TICKS_PER_DAY + preOpenTicks;
+      if (useWaypoints && targetTicks > 0) {
+        this._inHistWarmup = true;
+        this._warmupRemEqTicks = intradayDays * EQUITY_TICKS_PER_DAY;
+        this._warmupRemFullTicks = targetTicks;
+      }
       for (let t = 0; t < targetTicks; t++) {
         if (t === targetTicks - 40) {
           this.config.trackTape = prevTrackTape;
         }
         this.step();
       }
+      this._inHistWarmup = false;
+      this._warmupRemEqTicks = 0;
+      this._warmupRemFullTicks = 0;
       this.config.trackTape = prevTrackTape;
 
-      // 3. Anchor equity & crypto prices onto realistic basePrice range on live open
-      const shouldAnchor = opts.anchorPrices !== undefined ? opts.anchorPrices : numDays >= 200;
-      if (shouldAnchor) {
-        this._anchorHistoricalPrices();
+      // 3. Finalize opening state
+      if (useWaypoints) {
+        // Center FX mean-reversion fair values at actual 2027-01-04 opening prices (except FDU/HKY peg at 7.80)
+        for (let k = 0; k < this._fxIndices.length; k++) {
+          const i = this._fxIndices[k];
+          if (this._fxPegMin[i] <= 0 && this._price[i] > 0) {
+            this._fxLnFair[i] = this._isFictional[i]
+              ? 0.5 * Math.log(this._price[i]) + 0.5 * this._logBasePrice[i]
+              : Math.log(this._price[i]);
+          }
+        }
+        // Clear aggregation caches once after pregen
+        for (let i = 0; i < this._n; i++) {
+          this._aggCache[i] = Object.create(null);
+        }
+      } else {
+        // Legacy synthetic mode: anchor equity & crypto prices onto realistic basePrice range on live open
+        const shouldAnchor = opts.anchorPrices !== undefined ? opts.anchorPrices : numDays >= 200;
+        if (shouldAnchor) {
+          this._anchorHistoricalPrices();
+        }
       }
     }
   }
@@ -3504,6 +4784,10 @@
   Market.MAX_INTRADAY_DAYS = MAX_INTRADAY_DAYS;
   Market.TRADING_DAYS_PER_YEAR = TRADING_DAYS_PER_YEAR;
   Market.SPREAD_RATE = SPREAD_RATE;
+  Market.EARLIEST_DATE = EARLIEST_DATE;
+  Market.FULL_HISTORY_DAYS = FULL_HISTORY_DAYS;
+  Market.dateToDayOffset = dateToDayOffset;
+  Market.tradingDayToDate = tradingDayToDate;
   Market.INDEX_SPECS = INDEX_SPECS;
   Market.STOCK_SPECS = STOCK_SPECS;
   Market.FX_SPECS = FX_SPECS;

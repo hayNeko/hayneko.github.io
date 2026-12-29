@@ -136,6 +136,13 @@ html, body {
 .ticker-chip.active {
   border-color: var(--accent);
 }
+.ticker-chip.fict-chip {
+  border-color: rgba(45, 212, 191, 0.35);
+  background: rgba(20, 45, 58, 0.45);
+}
+.ticker-chip.fict-chip .tc-sym {
+  color: #5eead4;
+}
 .ticker-chip .tc-sym {
   font-weight: 700;
   color: var(--text-0);
@@ -513,9 +520,9 @@ html, body {
   position: relative;
 }
 
-/* Left Watchlist: Compact Symbol + Sparkline Rail (148px) -> Click button to expand to Half-Screen (~48vw) */
+/* Left Watchlist: Compact Symbol + Sparkline Rail (178px) -> Click button to expand to Half-Screen (~48vw) */
 #watchlist-pane {
-  width: 148px;
+  width: 178px;
   flex-shrink: 0;
   background: var(--bg-1);
   border-right: 1px solid var(--border);
@@ -526,7 +533,7 @@ html, body {
   transition: width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 #watchlist-pane.expanded {
-  width: clamp(520px, 48vw, 760px);
+  width: clamp(540px, 50vw, 820px);
   border-right-color: var(--border-light);
 }
 #watchlist-pane.wl-compact .wl-exp-only {
@@ -537,25 +544,107 @@ html, body {
 }
 
 .wl-header {
-  gap: 6px;
+  gap: 4px;
 }
 .wl-header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
+.wl-search-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
 .wl-search {
-  width: 150px;
+  width: 100%;
   background: var(--bg-0);
   border: 1px solid var(--border-light);
   color: var(--text-0);
-  padding: 2px 7px;
+  padding: 3px 20px 3px 7px;
   border-radius: 3px;
   font-size: 11px;
   outline: none;
 }
 .wl-search:focus { border-color: var(--accent); }
+.wl-search-clear {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+.wl-search-clear:hover { color: var(--text-0); }
+.wl-fold-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0 2px;
+  line-height: 1;
+  width: 13px;
+  text-align: center;
+  flex-shrink: 0;
+  border-radius: 2px;
+}
+.wl-fold-btn:hover {
+  color: var(--text-0);
+  background: var(--bg-3);
+}
+.wl-count {
+  font-size: 9.5px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.wl-proto {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.fict-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 0 3px;
+  border-radius: 2px;
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.16);
+  border: 1px solid rgba(45, 212, 191, 0.38);
+  flex-shrink: 0;
+}
+.fict-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.16);
+  border: 1px solid rgba(45, 212, 191, 0.42);
+  white-space: nowrap;
+}
+.mini-tab.fict-tab {
+  color: #5eead4;
+}
+.mini-tab.fict-tab.active {
+  background: rgba(20, 184, 166, 0.22);
+  border-color: rgba(45, 212, 191, 0.55);
+  color: #99f6e4;
+}
 .wl-expand-btn {
   background: rgba(59, 130, 246, 0.16) !important;
   border-color: rgba(59, 130, 246, 0.42) !important;
@@ -585,6 +674,23 @@ html, body {
   color: #fbbf24;
   border-color: rgba(245, 158, 11, 0.35);
   background: rgba(245, 158, 11, 0.10);
+}
+.q-listed-tag {
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.10);
+  font-family: var(--font-mono);
+}
+.q-counterpart-tag {
+  color: #c4b5fd;
+  border-color: rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.10);
+}
+.q-counterpart-tag.fictional {
+  color: #5eead4;
+  border-color: rgba(45, 212, 191, 0.48);
+  background: rgba(20, 184, 166, 0.18);
+  font-weight: 700;
 }
 .secular-pill {
   display: inline-block;
@@ -979,6 +1085,11 @@ html, body {
   border-color: var(--border-light);
   background: var(--bg-2);
   color: #93c5fd;
+}
+.ind-btn.log-recommended:not(.active) {
+  border-color: rgba(192, 132, 252, 0.65);
+  background: rgba(168, 85, 247, 0.18);
+  color: #e9d5ff;
 }
 .tb-sep { width: 1px; height: 14px; background: var(--border); }
 .tb-readout {
@@ -1748,9 +1859,9 @@ kbd {
 
 /* Help & Disclaimer Modal */
 .help-modal-card {
-  width: 660px;
-  max-width: 94vw;
-  max-height: 82vh;
+  width: 860px;
+  max-width: 95vw;
+  max-height: 86vh;
   display: flex;
   flex-direction: column;
 }
@@ -1812,10 +1923,33 @@ kbd {
 }
 .hbs-title { font-weight: 700; font-size: 12px; color: var(--text-0); margin-bottom: 4px; }
 .hbs-desc { font-size: 11px; color: var(--text-1); line-height: 1.45; }
+.help-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.help-markets-search {
+  max-width: 340px;
+  padding: 4px 8px;
+}
+.help-markets-count {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
 .help-table-wrap {
-  overflow-x: auto;
+  max-height: 44vh;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 4px;
+}
+.help-markets-table td.help-proto-cell {
+  color: #c4b5fd;
+  font-size: 10.5px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .help-markets-table td.help-trait-cell {
   white-space: normal;
@@ -1883,16 +2017,18 @@ kbd {
 .ng-field label { font-size: 12px; color: var(--text-1); }
 .ng-seed-row { display: flex; gap: 8px; }
 .capital-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.hist-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hist-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .cap-btn, .hist-btn {
   background: var(--bg-0);
   border: 1px solid var(--border-light);
   color: var(--text-1);
-  padding: 8px 0;
+  padding: 8px 2px;
   border-radius: 4px;
   cursor: pointer;
   font-family: var(--font-mono);
+  font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .cap-btn.active, .hist-btn.active {
   background: rgba(59, 130, 246, 0.2);

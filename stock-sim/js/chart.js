@@ -4,10 +4,14 @@
 
   function fmtPrice(v, decimals) {
     if (!Number.isFinite(v)) return '--';
-    if (decimals !== undefined && decimals !== null) return v.toFixed(decimals);
-    if (v >= 1000) return v.toFixed(2);
-    if (v >= 10) return v.toFixed(2);
-    return v.toFixed(3);
+    const abs = Math.abs(v);
+    let dec = decimals !== undefined && decimals !== null ? decimals : (abs >= 10 ? 2 : 3);
+    if (abs > 0 && abs < 1) {
+      if (abs < 0.001) dec = Math.max(dec, 5);
+      else if (abs < 0.01) dec = Math.max(dec, 4);
+      else dec = Math.max(dec, 3);
+    }
+    return v.toFixed(dec);
   }
 
   function fmtVol(v) {
@@ -61,6 +65,21 @@
       this.dragStartX = 0;
       this.dragStartOffset = 0;
       this._newsMarkers = []; // screen hit targets { x, y, news }
+      this._logHintRect = null;
+      this._lastLogRec = false;
+
+      // Render caches (keeps 34,000+ bar charts smooth at 60fps on mousemove/pan/zoom)
+      this._maBarsRef = null;
+      this._maBarsLen = -1;
+      this._maLastClose = NaN;
+      this._ma5Cache = null;
+      this._ma20Cache = null;
+      this._newsCacheKey = '';
+      this._filteredNewsCache = [];
+      this._dsCacheKey = '';
+      this._dsCache = null;
+      this._colorClassKey = '';
+      this._colorCache = null;
 
       this.width = 600;
       this.height = 360;
@@ -68,6 +87,11 @@
 
       this._bindEvents();
       this.resize();
+    }
+
+    _hitLogHint(x, y) {
+      const r = this._logHintRect;
+      return !!(r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     }
 
     _bindEvents() {
@@ -83,13 +107,15 @@
 
         if (self.isDragging && self.timeframe !== 'intraday') {
           const dx = x - self.dragStartX;
-          const plotW = Math.max(100, self.width - 78);
+          const plotW = Math.max(100, self.width - 86);
           const vis = Math.min(self.bars.length, self.visibleCount);
           const barStep = plotW / Math.max(5, vis);
           const shiftBars = Math.round(dx / barStep);
           const minAnchor = Math.min(self.bars.length, Math.min(vis, 15));
           const maxOffset = Math.max(0, self.bars.length - minAnchor);
           self.rightOffset = Math.max(0, Math.min(maxOffset, self.dragStartOffset + shiftBars));
+        } else {
+          c.style.cursor = self._hitLogHint(x, y) ? 'pointer' : 'crosshair';
         }
         self.render();
       });
@@ -98,6 +124,7 @@
         self.mouseX = -1;
         self.mouseY = -1;
         self.isDragging = false;
+        c.style.cursor = 'crosshair';
         self._hideNewsTooltip();
         if (self.callbacks.onHoverBar) self.callbacks.onHoverBar(null);
         self.render();
@@ -106,8 +133,17 @@
       c.addEventListener('mousedown', function (e) {
         if (e.button !== 0) return;
         const rect = c.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        if (self._hitLogHint(mx, my)) {
+          self.logScale = !self.logScale;
+          if (self.callbacks.onToggleLog) self.callbacks.onToggleLog(self.logScale);
+          c.style.cursor = 'crosshair';
+          self.render();
+          return;
+        }
         self.isDragging = true;
-        self.dragStartX = e.clientX - rect.left;
+        self.dragStartX = mx;
         self.dragStartOffset = self.rightOffset;
       });
 
@@ -132,7 +168,7 @@
           const maxVis =
             self.timeframe === 'all'
               ? Math.max(20, self.bars.length)
-              : Math.min(600, Math.max(360, self.bars.length));
+              : Math.min(3500, Math.max(360, self.bars.length));
           const baseVis = Math.min(maxVis, Math.max(minVis, self.visibleCount));
           const next = Math.round(baseVis * factor);
           self.visibleCount = Math.max(minVis, Math.min(maxVis, next));
@@ -222,10 +258,17 @@
     }
 
     _getColors() {
-      const cs = getComputedStyle(document.body);
-      return {
-        up: cs.getPropertyValue('--up').trim() || '#f23645',
-        down: cs.getPropertyValue('--down').trim() || '#089981',
+      const cls = typeof document !== 'undefined' && document.body ? document.body.className : '';
+      if (this._colorCache && this._colorClassKey === cls) {
+        return this._colorCache;
+      }
+      const cs = typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.body
+        ? getComputedStyle(document.body)
+        : null;
+      this._colorClassKey = cls;
+      this._colorCache = {
+        up: (cs && cs.getPropertyValue('--up').trim()) || '#f23645',
+        down: (cs && cs.getPropertyValue('--down').trim()) || '#089981',
         bg: '#0b0e14',
         grid: '#18202f',
         axisText: '#7a879e',
@@ -234,6 +277,95 @@
         ma20: '#06b6d4',
         line: '#60a5fa'
       };
+      return this._colorCache;
+    }
+
+    _ensureMACache(bars) {
+      const len = bars.length;
+      const lastClose = len > 0 ? bars[len - 1].close : NaN;
+      if (this._maBarsRef !== bars || this._maBarsLen !== len || this._maLastClose !== lastClose || !this._ma5Cache) {
+        this._maBarsRef = bars;
+        this._maBarsLen = len;
+        this._maLastClose = lastClose;
+        this._ma5Cache = computeMA(bars, 5);
+        this._ma20Cache = computeMA(bars, 20);
+      }
+    }
+
+    _getRenderSlice(bars, startIdx, endIdx, ma5All, ma20All, plotW) {
+      const sliceLen = endIdx - startIdx;
+      const maxDrawBars = Math.max(320, Math.min(1200, Math.floor(plotW * 1.1)));
+      if (this.timeframe === 'intraday' || sliceLen <= maxDrawBars) {
+        return {
+          downsampled: false,
+          bars: bars,
+          startIdx: startIdx,
+          len: sliceLen,
+          ma5: ma5All,
+          ma20: ma20All
+        };
+      }
+
+      const targetBuckets = Math.max(240, Math.min(900, Math.floor(plotW * 0.85)));
+      const lastClose = endIdx > 0 ? bars[endIdx - 1].close : NaN;
+      const key = startIdx + ':' + endIdx + ':' + targetBuckets + ':' + (this.showMA ? 1 : 0) + ':' + lastClose;
+      if (this._dsCache && this._dsCache.barsRef === bars && this._dsCacheKey === key) {
+        return this._dsCache.result;
+      }
+
+      const dsBars = new Array(targetBuckets);
+      const dsMA5 = ma5All ? new Array(targetBuckets) : null;
+      const dsMA20 = ma20All ? new Array(targetBuckets) : null;
+      let count = 0;
+
+      for (let b = 0; b < targetBuckets; b++) {
+        const s = startIdx + Math.floor((b * sliceLen) / targetBuckets);
+        let e = startIdx + Math.floor(((b + 1) * sliceLen) / targetBuckets);
+        if (e <= s) e = Math.min(endIdx, s + 1);
+        if (s >= endIdx) break;
+        const first = bars[s];
+        const last = bars[e - 1];
+        let hi = first.high;
+        let lo = first.low;
+        let vol = 0;
+        for (let i = s; i < e; i++) {
+          const item = bars[i];
+          if (item.high > hi) hi = item.high;
+          if (item.low < lo) lo = item.low;
+          vol += item.volume || 0;
+        }
+        dsBars[count] = {
+          open: first.open,
+          high: hi,
+          low: lo,
+          close: last.close,
+          volume: vol,
+          label: last.label,
+          dateStr: last.dateStr,
+          dayIndex: last.dayIndex,
+          startDayIndex: first.startDayIndex !== undefined ? first.startDayIndex : first.dayIndex,
+          endDayIndex: last.endDayIndex !== undefined ? last.endDayIndex : last.dayIndex,
+          rawIdx: e - 1
+        };
+        if (dsMA5) dsMA5[count] = ma5All[e - 1];
+        if (dsMA20) dsMA20[count] = ma20All[e - 1];
+        count++;
+      }
+      dsBars.length = count;
+      if (dsMA5) dsMA5.length = count;
+      if (dsMA20) dsMA20.length = count;
+
+      const result = {
+        downsampled: true,
+        bars: dsBars,
+        startIdx: 0,
+        len: count,
+        ma5: dsMA5,
+        ma20: dsMA20
+      };
+      this._dsCacheKey = key;
+      this._dsCache = { barsRef: bars, result: result };
+      return result;
     }
 
     _hideNewsTooltip() {
@@ -264,10 +396,21 @@
     _filterRelevantNews() {
       const sym = this.symbol;
       const meta = this.symbolMeta;
+      const items = this.newsItems;
+      const len = items.length;
+      const lastId = len > 0 && items[len - 1] ? items[len - 1].id : 0;
+      const cacheKey = sym + ':' + len + ':' + lastId;
+      if (this._newsCacheKey === cacheKey) {
+        return this._filteredNewsCache;
+      }
       const res = [];
-      for (let i = 0; i < this.newsItems.length; i++) {
-        const n = this.newsItems[i];
-        if (!n || !n.impacts) continue;
+      for (let i = 0; i < len; i++) {
+        const n = items[i];
+        if (!n) continue;
+        if (!n.impacts) {
+          if (n.severity >= 4 || n.targetSymbol === sym) res.push(n);
+          continue;
+        }
         if (
           n.severity >= 4 ||
           n.targetSymbol === sym ||
@@ -280,6 +423,8 @@
           res.push(n);
         }
       }
+      this._newsCacheKey = cacheKey;
+      this._filteredNewsCache = res;
       return res;
     }
 
@@ -296,7 +441,7 @@
       ctx.fillRect(0, 0, w, h);
 
       const padLeft = 10;
-      const padRight = 72;
+      const padRight = 76;
       const padTop = 14;
       const padBottom = 22;
       const priceDecimals = this.symbolMeta && this.symbolMeta.decimals !== undefined ? this.symbolMeta.decimals : undefined;
@@ -309,9 +454,10 @@
       const priceBottom = priceTop + priceH;
       const volTop = priceBottom + volGap;
       const volBottom = volTop + volH;
+      this._logHintRect = null;
 
-      const bars = this.bars;
-      if (!bars || bars.length === 0) {
+      const rawBars = this.bars;
+      if (!rawBars || rawBars.length === 0) {
         ctx.fillStyle = colors.axisText;
         ctx.font = '12px sans-serif';
         ctx.textAlign = 'center';
@@ -320,45 +466,61 @@
         return;
       }
 
-      // Compute full MA5 and MA20 before slicing
-      const ma5All = this.showMA ? computeMA(bars, 5) : null;
-      const ma20All = this.showMA ? computeMA(bars, 20) : null;
-
-      let startIdx = 0;
-      let endIdx = bars.length;
-      if (this.timeframe !== 'intraday') {
-        const vis = Math.min(bars.length, this.visibleCount);
-        endIdx = Math.max(vis, bars.length - this.rightOffset);
-        startIdx = Math.max(0, endIdx - vis);
+      // Compute/reuse cached MA5 and MA20
+      let rawMA5 = null;
+      let rawMA20 = null;
+      if (this.showMA) {
+        this._ensureMACache(rawBars);
+        rawMA5 = this._ma5Cache;
+        rawMA20 = this._ma20Cache;
       }
 
-      const sliceLen = endIdx - startIdx;
+      let rawStartIdx = 0;
+      let rawEndIdx = rawBars.length;
+      if (this.timeframe !== 'intraday') {
+        const vis = Math.min(rawBars.length, this.visibleCount);
+        rawEndIdx = Math.max(vis, rawBars.length - this.rightOffset);
+        rawStartIdx = Math.max(0, rawEndIdx - vis);
+      }
+
+      const view = this._getRenderSlice(rawBars, rawStartIdx, rawEndIdx, rawMA5, rawMA20, plotW);
+      const bars = view.bars;
+      const startIdx = view.startIdx;
+      const sliceLen = view.len;
+      const endIdx = startIdx + sliceLen;
+      const ma5All = view.ma5;
+      const ma20All = view.ma20;
       const daySlots = this.symbolMeta && this.symbolMeta.board === 'equity' ? 420 : 1440;
       const slotCount = this.timeframe === 'intraday' ? Math.max(daySlots, sliceLen) : Math.max(1, sliceLen);
 
       // Compute price & volume bounds
       let minP = Infinity;
+      let minPosP = Infinity;
       let maxP = -Infinity;
       let maxV = 1;
       for (let i = startIdx; i < endIdx; i++) {
         const b = bars[i];
         if (b.high > maxP) maxP = b.high;
         if (b.low < minP) minP = b.low;
+        if (b.low > 0 && b.low < minPosP) minPosP = b.low;
         if (b.volume > maxV) maxV = b.volume;
-        if (this.showMA) {
+        if (this.showMA && ma5All && ma20All) {
           if (ma5All[i] !== null) {
             if (ma5All[i] > maxP) maxP = ma5All[i];
             if (ma5All[i] < minP) minP = ma5All[i];
+            if (ma5All[i] > 0 && ma5All[i] < minPosP) minPosP = ma5All[i];
           }
           if (ma20All[i] !== null) {
             if (ma20All[i] > maxP) maxP = ma20All[i];
             if (ma20All[i] < minP) minP = ma20All[i];
+            if (ma20All[i] > 0 && ma20All[i] < minPosP) minPosP = ma20All[i];
           }
         }
       }
       if (this.timeframe === 'intraday' && this.prevClose > 0) {
         if (this.prevClose > maxP) maxP = this.prevClose;
         if (this.prevClose < minP) minP = this.prevClose;
+        if (this.prevClose < minPosP) minPosP = this.prevClose;
       }
       if (this.showPositions) {
         for (let i = 0; i < this.positions.length; i++) {
@@ -368,6 +530,7 @@
             if (Math.abs(ep - (minP + maxP) * 0.5) / ((minP + maxP) * 0.5) < 0.25) {
               if (ep > maxP) maxP = ep;
               if (ep < minP) minP = ep;
+              if (ep < minPosP) minPosP = ep;
             }
           }
         }
@@ -377,11 +540,18 @@
         return;
       }
 
-      const useLog = this.logScale && minP > 0 && maxP > 0;
+      const rawRatio = minPosP > 0 && Number.isFinite(minPosP) && maxP > 0 ? maxP / minPosP : 1;
+      const useLog = this.logScale && minPosP > 0 && Number.isFinite(minPosP) && maxP > 0;
+      const logRecommended = !useLog && this.timeframe !== 'intraday' && rawRatio >= 8;
+      if (logRecommended !== this._lastLogRec) {
+        this._lastLogRec = logRecommended;
+        if (this.callbacks.onLogRecommended) this.callbacks.onLogRecommended(logRecommended, rawRatio);
+      }
+
       let lnMin = 0;
       let lnMax = 1;
       if (useLog) {
-        lnMin = Math.log(Math.max(minP, 1e-9));
+        lnMin = Math.log(Math.max(minPosP, 1e-9));
         lnMax = Math.log(Math.max(maxP, 1e-9));
         const lnSpan = Math.max(lnMax - lnMin, 0.004);
         lnMin -= lnSpan * 0.08;
@@ -400,7 +570,7 @@
         return priceTop + ((maxP - p) / (maxP - minP)) * priceH;
       }
       function yToPrice(y) {
-        const frac = (y - priceTop) / priceH;
+        const frac = Math.max(-0.5, Math.min(1.5, (y - priceTop) / priceH));
         if (useLog) {
           return Math.exp(lnMax - frac * (lnMax - lnMin));
         }
@@ -531,7 +701,10 @@
           ctx.globalAlpha = 1;
         }
       } else {
-        // Candlesticks for 5m and 1d
+        // Candlesticks (adaptive width + batched volume pass for smooth 60fps across 130-year spans)
+        const effCandleW = Math.max(1, candleW);
+        const halfCW = effCandleW * 0.5;
+        ctx.lineWidth = 1;
         for (let local = 0; local < sliceLen; local++) {
           const b = bars[startIdx + local];
           const x = idxToX(local);
@@ -544,25 +717,30 @@
 
           // Wick
           ctx.strokeStyle = col;
-          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(Math.round(x) + 0.5, yH);
-          ctx.lineTo(Math.round(x) + 0.5, yL);
+          const rx = Math.round(x) + 0.5;
+          ctx.moveTo(rx, yH);
+          ctx.lineTo(rx, yL);
           ctx.stroke();
 
           // Body
           const bodyTop = Math.min(yO, yC);
           const bodyH = Math.max(1.2, Math.abs(yC - yO));
           ctx.fillStyle = col;
-          ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+          ctx.fillRect(x - halfCW, bodyTop, effCandleW, bodyH);
+        }
 
-          // Volume bar
-          if (this.showVol) {
+        // Batched volume bars (avoids per-bar globalAlpha state thrash)
+        if (this.showVol) {
+          ctx.globalAlpha = 0.58;
+          for (let local = 0; local < sliceLen; local++) {
+            const b = bars[startIdx + local];
+            const x = idxToX(local);
             const vh = (b.volume / maxV) * (volH - 4);
-            ctx.globalAlpha = 0.58;
-            ctx.fillRect(x - candleW / 2, volBottom - vh, candleW, vh);
-            ctx.globalAlpha = 1;
+            ctx.fillStyle = b.close >= b.open ? colors.up : colors.down;
+            ctx.fillRect(x - halfCW, volBottom - vh, effCandleW, vh);
           }
+          ctx.globalAlpha = 1;
         }
       }
 
@@ -704,7 +882,7 @@
       }
 
       // Draw latest price horizontal line + right-axis price pill
-      const lastBar = bars[bars.length - 1];
+      const lastBar = rawBars[rawBars.length - 1];
       if (lastBar) {
         const ly = Math.round(priceToY(lastBar.close)) + 0.5;
         if (ly >= priceTop && ly <= priceBottom) {
@@ -723,6 +901,64 @@
           ctx.font = 'bold 10px Consolas, monospace';
           ctx.textAlign = 'left';
           ctx.fillText(fmtPrice(lastBar.close, priceDecimals), w - padRight + 5, ly + 3);
+          ctx.restore();
+        }
+      }
+
+      // Draw subtle top-left listing metadata & wide-range LOG hint badge
+      if (this.symbolMeta) {
+        const isFict = !!this.symbolMeta.isFictional;
+        const metaParts = [];
+        if (isFict) {
+          metaParts.push('完全虚构');
+        }
+        if (this.symbolMeta.listedDate) {
+          metaParts.push((this.symbolMeta.type === 'stock' ? '上市: ' : '基准: ') + this.symbolMeta.listedDate);
+        }
+        if (!isFict && this.symbolMeta.realCounterpart) {
+          metaParts.push('原型: ' + this.symbolMeta.realCounterpart);
+        }
+        if (metaParts.length > 0 || logRecommended) {
+          ctx.save();
+          ctx.font = '10px Consolas, "PingFang SC", "Microsoft YaHei", monospace';
+          let curX = padLeft + 5;
+          const badgeY = priceTop + 3;
+          const badgeH = 17;
+          if (metaParts.length > 0) {
+            const metaText = metaParts.join(' · ');
+            const tw = ctx.measureText(metaText).width + 12;
+            if (curX + tw < w - padRight - 8) {
+              ctx.fillStyle = isFict ? 'rgba(20, 45, 58, 0.84)' : 'rgba(17, 22, 31, 0.78)';
+              ctx.strokeStyle = isFict ? 'rgba(45, 212, 191, 0.48)' : 'rgba(59, 130, 246, 0.28)';
+              ctx.lineWidth = 1;
+              ctx.fillRect(curX, badgeY, tw, badgeH);
+              ctx.strokeRect(curX + 0.5, badgeY + 0.5, tw - 1, badgeH - 1);
+              ctx.fillStyle = isFict ? '#99f6e4' : '#9aa7bd';
+              ctx.textAlign = 'left';
+              ctx.fillText(metaText, curX + 6, badgeY + 12);
+              curX += tw + 6;
+            }
+          }
+          if (logRecommended) {
+            const ratioLabel = rawRatio >= 10000
+              ? (rawRatio / 1000).toFixed(1) + 'k×'
+              : rawRatio >= 100
+              ? Math.round(rawRatio) + '×'
+              : rawRatio.toFixed(1) + '×';
+            const hintText = '跨度 ' + ratioLabel + ' · 点击开启「对数」';
+            const hw = ctx.measureText(hintText).width + 12;
+            if (curX + hw < w - padRight - 8) {
+              ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+              ctx.strokeStyle = 'rgba(192, 132, 252, 0.70)';
+              ctx.lineWidth = 1;
+              ctx.fillRect(curX, badgeY, hw, badgeH);
+              ctx.strokeRect(curX + 0.5, badgeY + 0.5, hw - 1, badgeH - 1);
+              ctx.fillStyle = '#e9d5ff';
+              ctx.textAlign = 'left';
+              ctx.fillText(hintText, curX + 6, badgeY + 12);
+              this._logHintRect = { x: curX, y: badgeY, w: hw, h: badgeH };
+            }
+          }
           ctx.restore();
         }
       }
@@ -797,16 +1033,18 @@
 
       if (this.callbacks.onHoverBar) {
         const displayBar = hoveredBar || lastBar;
-        const displayIdx = hoveredBar ? hoveredIdx : bars.length - 1;
+        const displayMA5 = hoveredBar ? hoveredMA5 : (rawMA5 && rawBars.length > 0 ? rawMA5[rawBars.length - 1] : null);
+        const displayMA20 = hoveredBar ? hoveredMA20 : (rawMA20 && rawBars.length > 0 ? rawMA20[rawBars.length - 1] : null);
         this.callbacks.onHoverBar(
           displayBar,
-          ma5All && displayIdx >= 0 ? ma5All[displayIdx] : hoveredMA5,
-          ma20All && displayIdx >= 0 ? ma20All[displayIdx] : hoveredMA20,
+          displayMA5,
+          displayMA20,
           {
             timeframe: this.timeframe,
-            firstBar: bars[0],
+            firstBar: rawBars[0],
             lastBar: lastBar,
-            barCount: bars.length
+            barCount: rawBars.length,
+            downsampled: view.downsampled
           }
         );
       }

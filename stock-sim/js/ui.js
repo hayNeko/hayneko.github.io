@@ -9,10 +9,23 @@
 
   function fmtPrice(v, decimals) {
     if (!Number.isFinite(v)) return '--';
-    if (decimals !== undefined && decimals !== null) return v.toFixed(decimals);
-    if (v >= 1000) return v.toFixed(2);
-    if (v >= 10) return v.toFixed(2);
-    return v.toFixed(3);
+    const abs = Math.abs(v);
+    let dec = decimals !== undefined && decimals !== null ? decimals : (abs >= 10 ? 2 : 3);
+    if (abs > 0 && abs < 1) {
+      if (abs < 0.001) dec = Math.max(dec, 5);
+      else if (abs < 0.01) dec = Math.max(dec, 4);
+      else dec = Math.max(dec, 3);
+    }
+    return v.toFixed(dec);
+  }
+
+  function formatHistBtnLabel(years) {
+    return years === 'all' ? '生成全部历史并开盘' : '生成' + years + '年历史并开盘';
+  }
+
+  function formatRegionLabel(region) {
+    if (region === 'VIRTUAL') return '幻界';
+    return region || '';
   }
 
   function fmtVol(v) {
@@ -107,6 +120,8 @@
       this.wlSortDir = -1;
       this._wlHovering = false;
       this._wlExpanded = false;
+      this._collapsedGroups = new Set();
+      this._helpSearch = '';
 
       // Bottom panel state
       this.activeBottomTab = 'positions';
@@ -116,7 +131,7 @@
       this.colorScheme = 'western'; // 'cn' (红涨绿跌) | 'western' (绿涨红跌)
       this.autoPauseBreaking = false;
       this._selectedCapital = 100000;
-      this._selectedHistoryYears = 20;
+      this._selectedHistoryYears = 'all';
       this._disclaimerForced = false;
       this._helpMarketsBuilt = false;
 
@@ -178,6 +193,7 @@
       this._lastCalSig = null;
       this._lastMarqueeId = null;
       this._helpMarketsBuilt = false;
+      this._updateWatchlistFilterCounts();
       this.syncLeverageCap(false);
     }
 
@@ -209,13 +225,17 @@
         btnQuoteSwitch: $('btn-quote-switch'),
         watchlistPane: $('watchlist-pane'),
         btnWlExpand: $('btn-wl-expand'),
+        btnWlFoldAll: $('btn-wl-fold-all'),
         wlSearch: $('wl-search'),
+        btnWlSearchClear: $('btn-wl-search-clear'),
         watchlistBody: $('watchlist-body'),
         btnWlGroup: $('btn-wl-group'),
 
         qSymbol: $('q-symbol'),
         qName: $('q-name'),
         qTag: $('q-tag'),
+        qListedTag: $('q-listed-tag'),
+        qCounterpartTag: $('q-counterpart-tag'),
         qLimitTag: $('q-limit-tag'),
         qSecularBadge: $('q-secular-badge'),
         qValBadge: $('q-val-badge'),
@@ -286,6 +306,8 @@
         btnHelpClose: $('btn-help-close'),
         btnHelpOk: $('btn-help-ok'),
         btnDisclaimerAgree: $('btn-disclaimer-agree'),
+        helpMarketsSearch: $('help-markets-search'),
+        helpMarketsCount: $('help-markets-count'),
         helpMarketsBody: $('help-markets-body'),
         settingsModal: $('settings-modal'),
         newgameModal: $('newgame-modal'),
@@ -318,12 +340,24 @@
         all: '全部历史'
       };
       this.chart = new SIM.TerminalChart(this.el.chartCanvas, this.el.chartNewsTooltip, {
+        onToggleLog: function (isLog) {
+          const btnLog = document.getElementById('ind-log');
+          if (btnLog) {
+            btnLog.classList.toggle('active', !!isLog);
+            if (isLog) btnLog.classList.remove('log-recommended');
+          }
+        },
+        onLogRecommended: function (isRec) {
+          const btnLog = document.getElementById('ind-log');
+          if (btnLog) btnLog.classList.toggle('log-recommended', !!isRec);
+        },
         onHoverBar: function (bar, ma5, ma20, info) {
           if (!bar) {
             self.el.chartOhlcReadout.innerHTML = '';
             return;
           }
           const dec = self.getDecimals(self.selectedSymbol);
+          const meta = self.ctrl && self.ctrl.market && self.ctrl.market.instrumentMap ? self.ctrl.market.instrumentMap[self.selectedSymbol] : null;
           const chg = bar.open > 0 ? ((bar.close - bar.open) / bar.open) * 100 : 0;
           const dc = clsDir(bar.close - bar.open);
           const tfTag = info && info.timeframe ? (tfLabels[info.timeframe] || info.timeframe) : '';
@@ -331,8 +365,9 @@
           if (info && info.timeframe === 'all' && info.firstBar && info.lastBar && info.firstBar.open > 0) {
             const totalPct = ((info.lastBar.close - info.firstBar.open) / info.firstBar.open) * 100;
             const tdc = clsDir(totalPct);
+            const listedPrefix = meta && meta.listedDate ? ((meta.type === 'stock' ? '上市:' : '基准:') + meta.listedDate + ' · ') : '';
             spanPrefix =
-              '<span style="color:#93c5fd">' + tfTag + ' ' + info.firstBar.label + '~' + info.lastBar.label +
+              '<span style="color:#93c5fd">' + listedPrefix + tfTag + ' ' + info.firstBar.label + '~' + info.lastBar.label +
               '</span> (<b class="' + tdc + '">' + fmtSign(totalPct, 1) + '%</b>) · ';
           } else if (tfTag) {
             spanPrefix = '<span style="color:#93c5fd">' + tfTag + '</span> ';
@@ -495,13 +530,23 @@
         self.ctrl.fastForwardToClose();
       });
 
-      // Delegated click for top index ticker strip (never destroyed on tick!)
+      // Delegated click + horizontal mouse-wheel scroll for top index ticker strip (never destroyed on tick!)
       this.el.indexTickerList.addEventListener('click', function (e) {
         const chip = e.target.closest('.ticker-chip');
         if (!chip) return;
         const sym = chip.getAttribute('data-sym');
         if (sym) self.selectSymbol(sym);
       });
+      this.el.indexTickerList.addEventListener(
+        'wheel',
+        function (e) {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            self.el.indexTickerList.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
 
       // Marquee click -> switch to news tab
       this.el.newsMarquee.addEventListener('click', function () {
@@ -535,13 +580,54 @@
       if (this.el.wlSearch) {
         this.el.wlSearch.addEventListener('input', function () {
           self.wlSearch = self.el.wlSearch.value.trim().toLowerCase();
+          if (self.el.btnWlSearchClear) {
+            self.el.btnWlSearchClear.classList.toggle('hidden', !self.wlSearch);
+          }
+          self._wlOrderKey = '';
+          self.renderWatchlist(true);
+        });
+        this.el.wlSearch.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && self.wlSearch) {
+            e.stopPropagation();
+            self.wlSearch = '';
+            self.el.wlSearch.value = '';
+            if (self.el.btnWlSearchClear) self.el.btnWlSearchClear.classList.add('hidden');
+            self._wlOrderKey = '';
+            self.renderWatchlist(true);
+          }
+        });
+      }
+      if (this.el.btnWlSearchClear) {
+        this.el.btnWlSearchClear.addEventListener('click', function () {
+          self.wlSearch = '';
+          if (self.el.wlSearch) {
+            self.el.wlSearch.value = '';
+            self.el.wlSearch.focus();
+          }
+          self.el.btnWlSearchClear.classList.add('hidden');
           self._wlOrderKey = '';
           self.renderWatchlist(true);
         });
       }
+      if (this.el.btnWlFoldAll) {
+        this.el.btnWlFoldAll.addEventListener('click', function () {
+          self.toggleFoldAllGroups();
+        });
+      }
 
-      // Delegated click for watchlist rows -> select symbol immediately while keeping panel state so switching stocks is effortless
+      // Delegated click for watchlist rows (fold caret toggles index group; row selects symbol)
       this.el.watchlistBody.addEventListener('click', function (e) {
+        const foldBtn = e.target.closest('.wl-fold-btn[data-fold-sym]');
+        if (foldBtn) {
+          e.stopPropagation();
+          const fSym = foldBtn.getAttribute('data-fold-sym');
+          if (self._collapsedGroups.has(fSym)) self._collapsedGroups.delete(fSym);
+          else self._collapsedGroups.add(fSym);
+          self._syncFoldAllButton();
+          self._wlOrderKey = '';
+          self.renderWatchlist(true);
+          return;
+        }
         const tr = e.target.closest('tr[data-sym]');
         if (!tr) return;
         const sym = tr.getAttribute('data-sym');
@@ -860,6 +946,12 @@
         self.el.helpModal.classList.add('hidden');
         self.ctrl.acceptDisclaimer();
       });
+      if (this.el.helpMarketsSearch) {
+        this.el.helpMarketsSearch.addEventListener('input', function () {
+          self._helpSearch = self.el.helpMarketsSearch.value.trim().toLowerCase();
+          self.renderHelpMarketsTable(true);
+        });
+      }
 
       // Settings modal
       document.getElementById('btn-settings').addEventListener('click', function () {
@@ -878,12 +970,15 @@
       // New Game modal
       document.getElementById('btn-newgame').addEventListener('click', function () {
         self.el.ngSeed.value = String(self.ctrl.seed);
-        self._selectedHistoryYears = self.ctrl.historyYears || 20;
+        const curYears = self.ctrl.historyYears !== undefined ? self.ctrl.historyYears : 'all';
+        self._selectedHistoryYears = curYears === 'all' ? 'all' : (Number(curYears) || 'all');
         document.querySelectorAll('.hist-btn').forEach(function (b) {
-          b.classList.toggle('active', Number(b.getAttribute('data-years')) === self._selectedHistoryYears);
+          const raw = b.getAttribute('data-years');
+          const val = raw === 'all' ? 'all' : Number(raw);
+          b.classList.toggle('active', val === self._selectedHistoryYears);
         });
         if (self.el.btnStartNewgame) {
-          self.el.btnStartNewgame.textContent = '生成' + self._selectedHistoryYears + '年历史并开盘';
+          self.el.btnStartNewgame.textContent = formatHistBtnLabel(self._selectedHistoryYears);
         }
         self.el.newgameModal.classList.remove('hidden');
       });
@@ -901,9 +996,10 @@
         btn.addEventListener('click', function () {
           document.querySelectorAll('.hist-btn').forEach(function (b) { b.classList.remove('active'); });
           btn.classList.add('active');
-          self._selectedHistoryYears = Number(btn.getAttribute('data-years')) || 20;
+          const raw = btn.getAttribute('data-years');
+          self._selectedHistoryYears = raw === 'all' ? 'all' : (Number(raw) || 'all');
           if (self.el.btnStartNewgame) {
-            self.el.btnStartNewgame.textContent = '生成' + self._selectedHistoryYears + '年历史并开盘';
+            self.el.btnStartNewgame.textContent = formatHistBtnLabel(self._selectedHistoryYears);
           }
         });
       });
@@ -1066,10 +1162,11 @@
       });
     }
 
-    renderHelpMarketsTable() {
-      if (this._helpMarketsBuilt || !this.ctrl || !this.ctrl.market) return;
+    renderHelpMarketsTable(forceRebuild) {
+      if ((this._helpMarketsBuilt && !forceRebuild) || !this.ctrl || !this.ctrl.market) return;
       this._helpMarketsBuilt = true;
       const list = this.ctrl.market.instruments;
+      const kw = this._helpSearch || '';
       const boardLabel = function (meta) {
         if (meta.type === 'index') return '股指';
         if (meta.type === 'stock') return '个股';
@@ -1077,12 +1174,32 @@
         return '加密';
       };
       let html = '';
+      let matchCount = 0;
       for (let i = 0; i < list.length; i++) {
         const ins = list[i];
+        if (kw) {
+          const hay = (
+            (ins.symbol || '') + ' ' +
+            (ins.name || '') + ' ' +
+            (ins.realCounterpart || '') + ' ' +
+            (ins.isFictional ? '虚构 完全虚构 fictional ' : '') +
+            (ins.region === 'VIRTUAL' ? '幻界 虚构市场 virtual ' : '') +
+            (ins.listedDate || '') + ' ' +
+            (ins.parentIndex || '') + ' ' +
+            (ins.traits || '')
+          ).toLowerCase();
+          if (!hay.includes(kw)) continue;
+        }
+        matchCount++;
+        const protoCell = ins.isFictional
+          ? '<span class="fict-pill">完全虚构</span>'
+          : (ins.realCounterpart || '--');
         html +=
           '<tr>' +
           '<td class="col-left mono"><strong>' + ins.symbol + '</strong></td>' +
           '<td class="col-left">' + ins.name + '</td>' +
+          '<td class="col-left help-proto-cell">' + protoCell + '</td>' +
+          '<td class="col-center mono">' + (ins.listedDate || '--') + '</td>' +
           '<td class="col-center"><span class="board-pill ' + ins.board + '">' + boardLabel(ins) + '</span></td>' +
           '<td class="col-right mono">~' + Math.round((ins.targetVol || 0) * 100) + '%</td>' +
           '<td class="col-right mono">' + ((ins.spread || 0) * 100).toFixed(3) + '%</td>' +
@@ -1091,7 +1208,76 @@
           '<td class="col-left help-trait-cell">' + (ins.traits || '') + '</td>' +
           '</tr>';
       }
+      if (matchCount === 0) {
+        html = '<tr class="empty-row"><td colspan="10">未找到匹配的交易品种</td></tr>';
+      }
       this.el.helpMarketsBody.innerHTML = html;
+      if (this.el.helpMarketsCount) {
+        this.el.helpMarketsCount.textContent = kw
+          ? '匹配 ' + matchCount + ' / ' + list.length + ' 品种'
+          : '共 ' + list.length + ' 品种';
+      }
+    }
+
+    _updateWatchlistFilterCounts() {
+      const m = this.ctrl && this.ctrl.market;
+      if (!m || !m.instruments) return;
+      let idxCnt = 0, stkCnt = 0, fxCnt = 0, crCnt = 0, fictCnt = 0;
+      for (let i = 0; i < m.instruments.length; i++) {
+        const ins = m.instruments[i];
+        const t = ins.type;
+        if (t === 'index') idxCnt++;
+        else if (t === 'stock') stkCnt++;
+        else if (t === 'fx') fxCnt++;
+        else if (t === 'crypto') crCnt++;
+        if (ins.isFictional) fictCnt++;
+      }
+      const total = m.instruments.length;
+      const map = {
+        all: '全部 (' + total + ')',
+        index: '指数 (' + idxCnt + ')',
+        stock: '个股 (' + stkCnt + ')',
+        fx: '外汇 (' + fxCnt + ')',
+        crypto: '加密 (' + crCnt + ')',
+        fictional: '虚构 (' + fictCnt + ')'
+      };
+      document.querySelectorAll('[data-wl-filter]').forEach(function (btn) {
+        const k = btn.getAttribute('data-wl-filter');
+        if (map[k]) btn.textContent = map[k];
+      });
+    }
+
+    _getFoldableHeadSymbols() {
+      const m = this.ctrl && this.ctrl.market;
+      if (!m || !m.instruments) return [];
+      const syms = [];
+      for (let i = 0; i < m.instruments.length; i++) {
+        const ins = m.instruments[i];
+        if (ins.type === 'index') syms.push(ins.symbol);
+      }
+      return syms;
+    }
+
+    _syncFoldAllButton() {
+      if (!this.el.btnWlFoldAll) return;
+      const heads = this._getFoldableHeadSymbols();
+      const allCollapsed = heads.length > 0 && heads.every((s) => this._collapsedGroups.has(s));
+      this.el.btnWlFoldAll.textContent = allCollapsed ? '展开股' : '收起股';
+      this.el.btnWlFoldAll.classList.toggle('active', allCollapsed);
+    }
+
+    toggleFoldAllGroups() {
+      const heads = this._getFoldableHeadSymbols();
+      if (heads.length === 0) return;
+      const allCollapsed = heads.every((s) => this._collapsedGroups.has(s));
+      if (allCollapsed) {
+        this._collapsedGroups.clear();
+      } else {
+        for (let i = 0; i < heads.length; i++) this._collapsedGroups.add(heads[i]);
+      }
+      this._syncFoldAllButton();
+      this._wlOrderKey = '';
+      this.renderWatchlist(true);
     }
 
     getCurrentMaxLeverage() {
@@ -1389,18 +1575,20 @@
       const clock = m.getClock();
       const sum = acc.getSummary(m);
 
-      // Persistent index/FX/crypto ticker chips (updated in place — never loses clicks!)
-      const tickerSyms = ['NQX', 'DJW', 'SPR', 'FTS', 'DXG', 'TKX', 'KSX', 'HSX', 'SHX', 'FDX', 'FDU/TKY', 'FDU/HNW', 'CRX', 'BTX'];
+      // Persistent index/FX/crypto ticker chips (all 11 indices incl. VNX + key FX/crypto, updated in place)
+      const tickerSyms = ['NQX', 'DJW', 'SPR', 'VNX', 'FTS', 'DXG', 'PRX', 'TKX', 'KSX', 'HSX', 'SHX', 'FDX', 'FDU/TKY', 'FDU/HNW', 'CRX', 'BTX'];
       for (let i = 0; i < tickerSyms.length; i++) {
         const sym = tickerSyms[i];
         const q = m.getQuote(sym);
         if (!q) continue;
+        const meta = m.instrumentMap ? m.instrumentMap[sym] : null;
         const dc = clsDir(q.change);
         let node = this._tickerNodes[sym];
         if (!node) {
           const chip = document.createElement('div');
-          chip.className = 'ticker-chip mono';
+          chip.className = 'ticker-chip mono' + (meta && meta.isFictional ? ' fict-chip' : '');
           chip.setAttribute('data-sym', sym);
+          if (meta) chip.title = meta.symbol + ' · ' + meta.name + (meta.isFictional ? ' (完全虚构)' : '');
           chip.innerHTML =
             '<span class="tc-sym">' + sym + '</span>' +
             '<span class="tc-price"></span>' +
@@ -1543,15 +1731,29 @@
       if (node) return node;
       const tr = document.createElement('tr');
       tr.setAttribute('data-sym', meta.symbol);
-      tr.title = meta.symbol + ' · ' + meta.name;
+      const tipParts = [meta.symbol, meta.name];
+      if (meta.isFictional) tipParts.push('完全虚构 · 随机种子生成历史');
+      else if (meta.realCounterpart) tipParts.push('原型: ' + meta.realCounterpart);
+      if (meta.listedDate) tipParts.push((meta.type === 'stock' ? '上市: ' : '基准: ') + meta.listedDate);
+      tr.title = tipParts.join(' · ');
       if (meta.isBoardHead) tr.classList.add('wl-index-row');
+      if (meta.isFictional) tr.classList.add('wl-fictional-row');
+      const fictBadgeHtml = meta.isFictional ? '<span class="fict-badge" title="完全虚构·随机生成历史">虚构</span>' : '';
+      const protoHtml = !meta.isFictional && meta.realCounterpart ? ' <span class="wl-proto">' + meta.realCounterpart + '</span>' : '';
+      const foldHtml = meta.type === 'index'
+        ? '<button type="button" class="wl-fold-btn" data-fold-sym="' + meta.symbol + '" title="折叠/展开成分股">▾</button>'
+        : '';
+      const countHtml = meta.type === 'index' ? '<span class="wl-count"></span>' : '';
       tr.innerHTML =
         '<td class="col-left"><div class="wl-sym-cell">' +
         '<span class="wl-indent hidden">└</span>' +
+        foldHtml +
         '<div class="wl-code-line"><span class="wl-code">' + meta.symbol + '</span>' +
+        countHtml +
+        fictBadgeHtml +
         '<span class="halt-badge hidden">熔断</span></div>' +
         '</div></td>' +
-        '<td class="col-left wl-fullname-td wl-exp-only" title="' + meta.name + '">' + meta.name + '</td>' +
+        '<td class="col-left wl-fullname-td wl-exp-only" title="' + tr.title + '">' + meta.name + protoHtml + '</td>' +
         '<td class="col-center wl-spark-td"><span class="wl-spark-wrap"></span></td>' +
         '<td class="col-right mono wl-price-td wl-exp-only">--</td>' +
         '<td class="col-right mono wl-chg-td wl-exp-only">--</td>' +
@@ -1563,6 +1765,8 @@
       node = {
         tr: tr,
         indentEl: tr.querySelector('.wl-indent'),
+        foldBtn: tr.querySelector('.wl-fold-btn'),
+        countEl: tr.querySelector('.wl-count'),
         haltEl: tr.querySelector('.halt-badge'),
         sparkWrap: tr.querySelector('.wl-spark-wrap'),
         priceTd: tr.querySelector('.wl-price-td'),
@@ -1571,7 +1775,9 @@
         volTd: tr.querySelector('.wl-vol-td'),
         mcapTd: tr.querySelector('.wl-mcap-td'),
         peTd: tr.querySelector('.wl-pe-td'),
-        valTd: tr.querySelector('.wl-val-td')
+        valTd: tr.querySelector('.wl-val-td'),
+        _lastValCode: null,
+        _lastBadgeKey: ''
       };
       this._wlNodes[meta.symbol] = node;
       return node;
@@ -1606,17 +1812,28 @@
         items = items.filter(function (x) { return x.meta.type === 'fx'; });
       } else if (this.wlFilter === 'crypto') {
         items = items.filter(function (x) { return x.meta.type === 'crypto'; });
+      } else if (this.wlFilter === 'fictional') {
+        items = items.filter(function (x) { return !!x.meta.isFictional; });
       }
 
       if (this.wlSearch) {
         const kw = this.wlSearch;
         items = items.filter(function (x) {
-          return x.meta.symbol.toLowerCase().includes(kw) || x.meta.name.toLowerCase().includes(kw);
+          return (
+            x.meta.symbol.toLowerCase().includes(kw) ||
+            x.meta.name.toLowerCase().includes(kw) ||
+            (x.meta.realCounterpart && x.meta.realCounterpart.toLowerCase().includes(kw)) ||
+            (x.meta.isFictional && ('虚构 完全虚构 fictional'.includes(kw))) ||
+            (x.meta.region === 'VIRTUAL' && ('幻界 虚构市场 virtual'.includes(kw))) ||
+            (x.meta.parentIndex && x.meta.parentIndex.toLowerCase().includes(kw))
+          );
         });
       }
 
-      const showGrouped = this.wlGrouped && !this.wlSearch && (this.wlFilter === 'all' || this.wlFilter === 'fx' || this.wlFilter === 'crypto');
-      const rowsPlan = []; // { kind: 'board', key, label } | { kind: 'item', item, indent }
+      const showGrouped = this.wlGrouped && !this.wlSearch && (this.wlFilter === 'all' || this.wlFilter === 'fx' || this.wlFilter === 'crypto' || this.wlFilter === 'fictional');
+      const rowsPlan = []; // { kind: 'board', key, label } | { kind: 'item', item, indent, childCount, folded }
+      const collapsedGroups = this._collapsedGroups;
+      const visibleSyms = Object.create(null);
 
       if (showGrouped) {
         const appendBoardGroup = function (boardKey, boardLabel, boardItems) {
@@ -1627,18 +1844,28 @@
           for (let h = 0; h < heads.length; h++) {
             const head = heads[h];
             used[head.meta.symbol] = true;
-            rowsPlan.push({ kind: 'item', item: head, indent: false });
+            const children = [];
             for (let c = 0; c < boardItems.length; c++) {
               const child = boardItems[c];
               if (!used[child.meta.symbol] && child.meta.parentIndex === head.meta.symbol) {
                 used[child.meta.symbol] = true;
-                rowsPlan.push({ kind: 'item', item: child, indent: true });
+                children.push(child);
+              }
+            }
+            const isFolded = head.meta.type === 'index' && collapsedGroups.has(head.meta.symbol);
+            rowsPlan.push({ kind: 'item', item: head, indent: false, childCount: children.length, folded: isFolded });
+            visibleSyms[head.meta.symbol] = true;
+            if (!isFolded) {
+              for (let c = 0; c < children.length; c++) {
+                rowsPlan.push({ kind: 'item', item: children[c], indent: true, childCount: 0, folded: false });
+                visibleSyms[children[c].meta.symbol] = true;
               }
             }
           }
           for (let r = 0; r < boardItems.length; r++) {
             if (!used[boardItems[r].meta.symbol]) {
-              rowsPlan.push({ kind: 'item', item: boardItems[r], indent: false });
+              rowsPlan.push({ kind: 'item', item: boardItems[r], indent: false, childCount: 0, folded: false });
+              visibleSyms[boardItems[r].meta.symbol] = true;
             }
           }
         };
@@ -1648,6 +1875,11 @@
           appendBoardGroup('equity', eqLabel, items.filter(function (x) { return x.meta.board === 'equity'; }));
           appendBoardGroup('fx', '外汇大盘 · 24h 全日开放', items.filter(function (x) { return x.meta.board === 'fx'; }));
           appendBoardGroup('crypto', '加密货币 · 7×24 全日开放', items.filter(function (x) { return x.meta.board === 'crypto'; }));
+        } else if (this.wlFilter === 'fictional') {
+          const eqFictLabel = m.isEquityOpen() ? '完全虚构 · 幻界指数与原创个股 · 开盘' : '完全虚构 · 幻界指数与原创个股 · 闭市';
+          appendBoardGroup('fict_equity', eqFictLabel, items.filter(function (x) { return x.meta.board === 'equity'; }));
+          appendBoardGroup('fict_fx', '完全虚构 · 虚构外汇 · 24h', items.filter(function (x) { return x.meta.board === 'fx'; }));
+          appendBoardGroup('fict_crypto', '完全虚构 · 虚构加密 · 7×24', items.filter(function (x) { return x.meta.board === 'crypto'; }));
         } else {
           appendBoardGroup(this.wlFilter, null, items);
         }
@@ -1675,24 +1907,47 @@
           });
         }
         for (let i = 0; i < items.length; i++) {
-          rowsPlan.push({ kind: 'item', item: items[i], indent: false });
+          rowsPlan.push({ kind: 'item', item: items[i], indent: false, childCount: 0, folded: false });
+          visibleSyms[items[i].meta.symbol] = true;
         }
       }
 
       // Only reorder/replace DOM rows if needed AND not hovering during live sort
-      const orderKey = rowsPlan.map(function (r) { return r.kind === 'board' ? '#' + r.key : r.item.meta.symbol + (r.indent ? '1' : '0'); }).join(',');
+      const orderKey = rowsPlan.map(function (r) {
+        return r.kind === 'board'
+          ? '#' + r.key
+          : r.item.meta.symbol + (r.indent ? '1' : '0') + (r.folded ? 'f' : '') + (r.childCount > 0 ? ':' + r.childCount : '');
+      }).join(',');
       const allowReorder = forceLayout || !this._wlHovering || !this.wlSortKey;
       if (orderKey !== this._wlOrderKey && allowReorder) {
         this._wlOrderKey = orderKey;
         const frag = document.createDocumentFragment();
-        for (let i = 0; i < rowsPlan.length; i++) {
-          const entry = rowsPlan[i];
-          if (entry.kind === 'board') {
-            frag.appendChild(this._getOrCreateBoardRow(entry.key, entry.label));
-          } else {
-            const node = this._getOrCreateWatchlistNode(entry.item.meta);
-            node.indentEl.classList.toggle('hidden', !entry.indent);
-            frag.appendChild(node.tr);
+        if (rowsPlan.length === 0) {
+          const emptyTr = document.createElement('tr');
+          emptyTr.className = 'empty-row';
+          emptyTr.innerHTML = '<td colspan="10">未找到匹配标的</td>';
+          frag.appendChild(emptyTr);
+        } else {
+          for (let i = 0; i < rowsPlan.length; i++) {
+            const entry = rowsPlan[i];
+            if (entry.kind === 'board') {
+              frag.appendChild(this._getOrCreateBoardRow(entry.key, entry.label));
+            } else {
+              const node = this._getOrCreateWatchlistNode(entry.item.meta);
+              node.indentEl.classList.toggle('hidden', !entry.indent);
+              if (node.foldBtn) {
+                const showFold = showGrouped && entry.childCount > 0;
+                node.foldBtn.classList.toggle('hidden', !showFold);
+                node.foldBtn.textContent = entry.folded ? '▸' : '▾';
+                node.foldBtn.setAttribute('aria-expanded', entry.folded ? 'false' : 'true');
+              }
+              if (node.countEl) {
+                const showCnt = showGrouped && entry.childCount > 0;
+                node.countEl.classList.toggle('hidden', !showCnt);
+                if (showCnt) node.countEl.textContent = '(' + entry.childCount + ')';
+              }
+              frag.appendChild(node.tr);
+            }
           }
         }
         this.el.watchlistBody.innerHTML = '';
@@ -1713,10 +1968,17 @@
           this._wlBoardRows.equity.firstChild.textContent = eqLabel;
         }
       }
+      if (this._wlBoardRows.fict_equity && this._wlBoardRows.fict_equity.firstChild) {
+        const eqFictLabel = m.isEquityOpen() ? '完全虚构 · 幻界指数与原创个股 · 开盘' : '完全虚构 · 幻界指数与原创个股 · 闭市';
+        if (this._wlBoardRows.fict_equity.firstChild.textContent !== eqFictLabel) {
+          this._wlBoardRows.fict_equity.firstChild.textContent = eqFictLabel;
+        }
+      }
 
-      // Patch cell contents in place (never destroys rows!)
+      // Patch cell contents in place ONLY for visible rows (skipping collapsed/filtered items keeps 116-asset UI ultra-fast)
       for (let i = 0; i < items.length; i++) {
         const meta = items[i].meta;
+        if (!visibleSyms[meta.symbol]) continue;
         const q = items[i].q;
         const node = this._getOrCreateWatchlistNode(meta);
         const dc = clsDir(q.change);
@@ -1724,21 +1986,26 @@
 
         node.tr.classList.toggle('selected', meta.symbol === this.selectedSymbol);
         node.tr.classList.toggle('wl-closed', !!q.marketClosed);
-        const showBadge = q.halted || q.marketClosed || !!q.limitState;
-        node.haltEl.classList.toggle('hidden', !showBadge);
-        node.haltEl.classList.remove('up-halt', 'lim-up', 'lim-down', 'closed-badge');
-        if (q.halted) {
-          node.haltEl.textContent = q.cbDir > 0 ? '涨熔' : '熔断';
-          node.haltEl.classList.toggle('up-halt', q.cbDir > 0);
-        } else if (q.marketClosed) {
-          node.haltEl.textContent = '闭市';
-          node.haltEl.classList.add('closed-badge');
-        } else if (q.limitState === 'up') {
-          node.haltEl.textContent = '涨停';
-          node.haltEl.classList.add('lim-up');
-        } else if (q.limitState === 'down') {
-          node.haltEl.textContent = '跌停';
-          node.haltEl.classList.add('lim-down');
+        const badgeKey = q.halted ? (q.cbDir > 0 ? 'uh' : 'dh') : q.marketClosed ? 'cl' : (q.limitState || '');
+        if (badgeKey !== node._lastBadgeKey) {
+          node._lastBadgeKey = badgeKey;
+          node.haltEl.classList.toggle('hidden', !badgeKey);
+          node.haltEl.classList.remove('up-halt', 'lim-up', 'lim-down', 'closed-badge');
+          if (badgeKey === 'uh') {
+            node.haltEl.textContent = '涨熔';
+            node.haltEl.classList.add('up-halt');
+          } else if (badgeKey === 'dh') {
+            node.haltEl.textContent = '熔断';
+          } else if (badgeKey === 'cl') {
+            node.haltEl.textContent = '闭市';
+            node.haltEl.classList.add('closed-badge');
+          } else if (badgeKey === 'up') {
+            node.haltEl.textContent = '涨停';
+            node.haltEl.classList.add('lim-up');
+          } else if (badgeKey === 'down') {
+            node.haltEl.textContent = '跌停';
+            node.haltEl.classList.add('lim-down');
+          }
         }
 
         const prevP = this._prevPrices[meta.symbol];
@@ -1772,10 +2039,14 @@
           node.volTd.textContent = fmtVol(q.dayVolume);
           node.mcapTd.textContent = fmtMarketCap(q.marketCapB);
           node.peTd.textContent = q.pe !== null && Number.isFinite(q.pe) ? q.pe.toFixed(1) + 'x' : '--';
-          if (q.valLabel && q.valCode) {
-            node.valTd.innerHTML = '<span class="val-pill ' + q.valCode + '">' + q.valLabel + '</span>';
-          } else {
-            node.valTd.textContent = '--';
+          const vCode = (q.valLabel && q.valCode) ? (q.valCode + ':' + q.valLabel) : '';
+          if (vCode !== node._lastValCode) {
+            node._lastValCode = vCode;
+            if (q.valLabel && q.valCode) {
+              node.valTd.innerHTML = '<span class="val-pill ' + q.valCode + '">' + q.valLabel + '</span>';
+            } else {
+              node.valTd.textContent = '--';
+            }
           }
         }
 
@@ -1797,18 +2068,45 @@
       this.el.qSymbol.textContent = q.symbol;
       this.el.qName.textContent = q.name;
       if (meta.type === 'index') {
-        this.el.qTag.textContent = '指数 · ' + meta.region + ' · 09:30-16:30';
+        this.el.qTag.textContent = '指数 · ' + formatRegionLabel(meta.region) + ' · 09:30-16:30';
       } else if (meta.type === 'stock') {
-        this.el.qTag.textContent = '个股 · ' + meta.parentIndex + ' · 09:30-16:30';
+        this.el.qTag.textContent = '个股 · ' + meta.parentIndex + (meta.region === 'VIRTUAL' ? ' · 幻界' : '') + ' · 09:30-16:30';
       } else if (meta.type === 'fx') {
         this.el.qTag.textContent = '外汇 · 24h 全日开放';
       } else {
         this.el.qTag.textContent = '加密 · 7×24 全日开放';
       }
       this.el.qTag.title = meta.traits || '';
+      if (this.el.qListedTag) {
+        if (meta.listedDate) {
+          this.el.qListedTag.textContent = (meta.type === 'stock' ? '上市 ' : '基准 ') + meta.listedDate;
+          this.el.qListedTag.classList.remove('hidden');
+        } else {
+          this.el.qListedTag.classList.add('hidden');
+        }
+      }
+      if (this.el.qCounterpartTag) {
+        if (meta.isFictional) {
+          this.el.qCounterpartTag.textContent = '完全虚构';
+          this.el.qCounterpartTag.className = 'q-tag q-counterpart-tag fictional';
+          this.el.qCounterpartTag.title = '完全虚构品种：历史走势完全由随机种子程序化生成';
+        } else if (meta.realCounterpart) {
+          this.el.qCounterpartTag.textContent = '原型: ' + meta.realCounterpart;
+          this.el.qCounterpartTag.className = 'q-tag q-counterpart-tag';
+          this.el.qCounterpartTag.title = '历史轨迹参照原型：' + meta.realCounterpart;
+        } else {
+          this.el.qCounterpartTag.className = 'q-tag q-counterpart-tag hidden';
+          this.el.qCounterpartTag.title = '';
+        }
+      }
       if (this.el.qTraits) {
+        const traitTip = [
+          meta.isFictional ? '完全虚构（随机种子生成历史）' : (meta.realCounterpart ? '参照原型: ' + meta.realCounterpart : ''),
+          meta.listedDate ? ((meta.type === 'stock' ? '上市日期: ' : '历史基准: ') + meta.listedDate) : '',
+          meta.traits || ''
+        ].filter(Boolean).join(' · ');
         this.el.qTraits.textContent = meta.traits || '';
-        this.el.qTraits.title = meta.traits || '';
+        this.el.qTraits.title = traitTip;
       }
 
       if (this.el.qLimitTag) {
