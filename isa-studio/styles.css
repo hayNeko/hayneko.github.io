@@ -4,11 +4,11 @@
    Zero border-radius Swiss grid rules, serif headings + Cascadia Code technical UI
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..700;1,400..700&family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
 
 :root {
 	/* Typography */
-	--font-latin-serif: "Baskervville", "Baskerville", "Georgia", "Times New Roman", "Palatino Linotype", serif;
+	--font-latin-serif: "EB Garamond", "Garamond", "Georgia", "Times New Roman", "Palatino Linotype", serif;
 	--font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
 	--font-serif: var(--font-latin-serif), var(--font-serif-sc), serif;
 	--font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "Consolas", var(--font-serif-sc), ui-monospace, monospace;

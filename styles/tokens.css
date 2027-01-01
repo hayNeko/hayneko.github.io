@@ -1,16 +1,16 @@
 /* ============================================================================
    tokens.css — Ichinose Miku 全站杂志排版设计令牌 (Editorial Magazine Design System)
-   · 纯粹双字体: 跨平台衬线体 (Baskervville + 思源宋体 SC/TC/KR / Hina Mincho) + 等宽体 (Cascadia Code)
+   · 纯粹双字体: 跨平台衬线体 (EB Garamond + 思源宋体 SC/TC/KR / Hina Mincho) + 等宽体 (Cascadia Code)
    · 四色叠印油墨: 勃艮第红 × 初音青 × 普鲁士蓝 × 暖赭金 (暖象牙纸底 / 夜读墨底)
    · 核心动效曲线族: cubic-bezier(0, 1, 0.15, 1) 爆发长尾曲线
    · 完整保留旧变量别名以 100% 兼容 ~/labs/vm (Arch32S 调试器) 与 3D 机台样式
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..700;1,400..700&family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=EB+Garamond:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
 
 :root {
 	/* ---- 纯粹双字体体系 (全平台一致: 衬线 + 等宽, 按语言精确匹配避免字形回退割裂) ---- */
-	--font-latin-serif: "Baskervville", "Baskerville", "Georgia", "Times New Roman",
+	--font-latin-serif: "EB Garamond", "Garamond", "Georgia", "Times New Roman",
 		"Palatino Linotype", "Liberation Serif";
 	--font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
 		"Noto Serif CJK SC", "Songti SC", "STSong", "SimSun";
