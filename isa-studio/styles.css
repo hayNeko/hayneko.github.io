@@ -1,17 +1,17 @@
 /* ============================================================================
    ISA STUDIO — Editorial Publication × Technical Blueprint Stylesheet
    Synced with site tokens.css (Light Ivory Paper / Dark Carbon Ink, 4 Accents)
-   Zero border-radius Swiss grid rules, serif headings + Cascadia Mono technical UI
+   Zero border-radius Swiss grid rules, serif headings + Cascadia Code technical UI
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Cascadia+Mono:ital,wght@0,400;0,600;0,700;1,400&family=Libre+Bodoni:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+SC:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..700;1,400..700&family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
 
 :root {
 	/* Typography */
-	--font-latin-serif: "Libre Bodoni", "Georgia", "Times New Roman", "Baskerville", "Palatino Linotype", serif;
+	--font-latin-serif: "Baskervville", "Baskerville", "Georgia", "Times New Roman", "Palatino Linotype", serif;
 	--font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
 	--font-serif: var(--font-latin-serif), var(--font-serif-sc), serif;
-	--font-mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Consolas", var(--font-serif-sc), ui-monospace, monospace;
+	--font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "Consolas", var(--font-serif-sc), ui-monospace, monospace;
 
 	/* Paper & Ink (Light Ivory Edition) */
 	--paper-0: #faf8f3;

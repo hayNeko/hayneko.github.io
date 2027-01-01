@@ -14,7 +14,7 @@
 /* ---------------------------------------------------------------- 01 tokens */
 
 :root {
-  --mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Courier New", monospace;
+  --mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Courier New", monospace;
   --cpr: #0000aa;
   --cpr-deep: #000044;
   --dos-wrap-maxw: 1180px;

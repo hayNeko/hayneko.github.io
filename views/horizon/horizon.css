@@ -35,7 +35,7 @@ html[data-route-current="horizon"] .route-progress { opacity: 0; }
 	--violet: #b97bff;
 	--green: #8ee08d;
 	--font: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Noto Sans SC", "Hiragino Sans", "Malgun Gothic", sans-serif;
-	--mono: "Cascadia Mono", "SFMono-Regular", "Consolas", "Liberation Mono", monospace;
+	--mono: "Cascadia Code", "Cascadia Mono", "SFMono-Regular", "Consolas", "Liberation Mono", monospace;
 	--ease: cubic-bezier(0.16, 1, 0.3, 1);
 
 	position: fixed;

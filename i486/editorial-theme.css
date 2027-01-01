@@ -5,13 +5,13 @@
    · Default theme: Nocturne Carbon Ink Edition (:root, [data-theme="dark"])
    · Optional theme: Ivory Paper Edition ([data-theme="light"])
    · Persistence contract: localStorage['i486.theme.v1'] = 'dark' | 'light'
-   · Typography: Editorial Serif (Libre Bodoni + Noto Serif CJK) + Cascadia Mono
+   · Typography: Editorial Serif (Baskervville + Noto Serif CJK / Hina Mincho) + Cascadia Code
    · Four editorial inks: Bordeaux × Miku Teal × Prussian Blue × Warm Ochre
    · Strictly square-cornered (0px), 1px hairlines, Zero Layout Shift (0 CLS)
    · Bounded scrollable-pane invariants so output/logs never stretch page height
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Cascadia+Mono:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Libre+Bodoni:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+JP:wght@400;600;700&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..700;1,400..700&family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
 
 /* ============================================================================
    01. Design Tokens — Nocturne Carbon Ink Edition (Default Dark)
@@ -22,19 +22,19 @@
   color-scheme: dark;
 
   /* ---- Dual Typography (Editorial Serif + Tabular Monospace) ---- */
-  --font-latin-serif: "Libre Bodoni", "Georgia", "Times New Roman", "Baskerville",
+  --font-latin-serif: "Baskervville", "Baskerville", "Georgia", "Times New Roman",
     "Palatino Linotype", "Liberation Serif";
   --font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
     "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun";
   --font-serif-tc: "Noto Serif TC", "Source Han Serif TC", "Source Han Serif TW",
     "Noto Serif CJK TC", "Songti TC", "PMingLiU";
-  --font-serif-ja: "Kuro Hana Mincho", "Noto Serif JP", "Source Han Serif JP",
+  --font-serif-ja: "Hina Mincho", "Noto Serif JP", "Source Han Serif JP",
     "Noto Serif CJK JP", "Yu Mincho", "Hiragino Mincho ProN";
   --font-serif-ko: "Noto Serif KR", "Source Han Serif K", "Noto Serif CJK KR",
     "Nanum Myeongjo", "Batang";
   --font-serif: var(--font-latin-serif), var(--font-serif-sc), serif;
 
-  --font-mono-latin: "Cascadia Mono", "Cascadia Mono PL", "Cascadia Code",
+  --font-mono-latin: "Cascadia Code", "Cascadia Code PL", "Cascadia Mono",
     "JetBrains Mono", "SFMono-Regular", Consolas, "DejaVu Sans Mono", "Courier New";
   --font-mono: var(--font-mono-latin), var(--font-serif-sc), ui-monospace, monospace;
 

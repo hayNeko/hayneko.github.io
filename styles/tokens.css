@@ -1,22 +1,22 @@
 /* ============================================================================
    tokens.css — Ichinose Miku 全站杂志排版设计令牌 (Editorial Magazine Design System)
-   · 纯粹双字体: 跨平台衬线体 (Libre Bodoni + 思源宋体 SC/TC/KR / 黒華明朝) + 等宽体 (Cascadia Mono)
+   · 纯粹双字体: 跨平台衬线体 (Baskervville + 思源宋体 SC/TC/KR / Hina Mincho) + 等宽体 (Cascadia Code)
    · 四色叠印油墨: 勃艮第红 × 初音青 × 普鲁士蓝 × 暖赭金 (暖象牙纸底 / 夜读墨底)
    · 核心动效曲线族: cubic-bezier(0, 1, 0.15, 1) 爆发长尾曲线
    · 完整保留旧变量别名以 100% 兼容 ~/labs/vm (Arch32S 调试器) 与 3D 机台样式
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Cascadia+Mono:ital,wght@0,400;0,600;0,700;1,400&family=Libre+Bodoni:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+JP:wght@400;600;700&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Baskervville:ital,wght@0,400..700;1,400..700&family=Cascadia+Code:ital,wght@0,400..700;1,400..700&family=Hina+Mincho&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Serif+TC:wght@400;600;700&display=swap");
 
 :root {
 	/* ---- 纯粹双字体体系 (全平台一致: 衬线 + 等宽, 按语言精确匹配避免字形回退割裂) ---- */
-	--font-latin-serif: "Libre Bodoni", "Georgia", "Times New Roman", "Baskerville",
+	--font-latin-serif: "Baskervville", "Baskerville", "Georgia", "Times New Roman",
 		"Palatino Linotype", "Liberation Serif";
 	--font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
 		"Noto Serif CJK SC", "Songti SC", "STSong", "SimSun";
 	--font-serif-tc: "Noto Serif TC", "Source Han Serif TC", "Source Han Serif TW",
 		"Noto Serif CJK TC", "Songti TC", "PMingLiU";
-	--font-serif-ja: "Kuro Hana Mincho", "黒華明朝", "Noto Serif JP", "Source Han Serif JP",
+	--font-serif-ja: "Hina Mincho", "Noto Serif JP", "Source Han Serif JP",
 		"Source Han Serif", "Noto Serif CJK JP", "Yu Mincho", "Hiragino Mincho ProN";
 	--font-serif-ko: "Noto Serif KR", "Source Han Serif K", "Noto Serif CJK KR",
 		"Nanum Myeongjo", "Batang";
@@ -24,8 +24,8 @@
 	--font-serif: var(--font-latin-serif), var(--font-serif-sc), serif;
 	--font: var(--font-serif);
 
-	--font-mono-latin: "Cascadia Mono", "Cascadia Mono PL", "Cascadia Mono NF",
-		"Cascadia Code", "Cascadia Code PL", "Cascadia Code NF";
+	--font-mono-latin: "Cascadia Code", "Cascadia Code PL", "Cascadia Code NF",
+		"Cascadia Mono", "Cascadia Mono PL", "Cascadia Mono NF";
 	--font-mono: var(--font-mono-latin), var(--font-serif-sc), ui-monospace, monospace;
 	/* 仅保留给旧 VM 调试器的兼容变量引用 */
 	--font-sans: var(--font-mono);

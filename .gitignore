@@ -5,6 +5,8 @@
 _check*.mjs
 _verify*.mjs
 
+.temp/
+
 # Python 字节码缓存
 __pycache__/
 *.pyc

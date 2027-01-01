@@ -39,7 +39,7 @@ html[data-route-current="range"] .route-progress { opacity: 0; }
 	--csr-tier-global: #f06543;
 	--csr-tier-pro: #f4c430;
 	--csr-font: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Noto Sans SC", sans-serif;
-	--csr-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+	--csr-mono: "Cascadia Code", "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
 	--csr-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
 	position: fixed;
