@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="bordeaux">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>ISA Studio — Custom Architecture Workbench</title>
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314120f'/%3E%3Crect x='2' y='2' width='28' height='28' fill='none' stroke='%23800020' stroke-width='2'/%3E%3Crect x='5' y='11' width='7' height='10' fill='%23800020'/%3E%3Crect x='13' y='11' width='6' height='10' fill='%23137a77'/%3E%3Crect x='20' y='11' width='7' height='10' fill='%2362a3db'/%3E%3C/svg%3E" />
+	<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+	<!-- Swiss Technical Blueprint Grid Overlay -->
+	<div class="blueprint-bg" aria-hidden="true"></div>
+
+	<!-- Full-Page JSON Drag & Drop Overlay -->
+	<div id="drop-overlay" class="drop-overlay" hidden>
+		<div class="drop-overlay__frame">
+			<div class="drop-overlay__folio">IMPORT // JSON PAYLOAD</div>
+			<div class="drop-overlay__title" data-i18n="drop.title">释放以导入 ISA 定义文件</div>
+			<div class="drop-overlay__sub" data-i18n="drop.sub">支持 Canonical JSON 与 Hayneko Arch32S v1/v2 JSON 格式</div>
+		</div>
+	</div>
+
+	<!-- Hidden File Input for JSON Import -->
+	<input type="file" id="file-import-input" accept=".json,application/json" hidden />
+
+	<!-- Top Masthead / Editorial Toolbar -->
+	<header class="masthead" id="masthead">
+		<div class="masthead__left">
+			<a class="masthead__back" href="../index.html#/labs" data-i18n-title="bar.backLabs">
+				<span class="masthead__arrow">←</span>
+				<span data-i18n="bar.labs">Labs</span>
+			</a>
+			<div class="masthead__divider" aria-hidden="true"></div>
+			<div class="masthead__brand">
+				<span class="masthead__folio">ISA STUDIO // CUSTOM ARCHITECTURE WORKBENCH</span>
+				<div class="masthead__identity">
+					<input
+						type="text"
+						id="isa-name-input"
+						class="masthead__name-input"
+						value="RV32-Mini"
+						spellcheck="false"
+						aria-label="ISA Name"
+					/>
+					<span id="isa-mode-badge" class="badge badge--mode mono">FIXED 32b</span>
+				</div>
+			</div>
+		</div>
+
+		<div class="masthead__right">
+			<div class="toolbar-group">
+				<label class="sr-only" for="preset-select" data-i18n="toolbar.preset">预设架构</label>
+				<select id="preset-select" class="ctrl-select mono" title="Load Preset">
+					<option value="rv32-mini">Preset: RV32-Mini (Fixed 32b)</option>
+					<option value="toy-16">Preset: Toy-16 (Fixed 16b)</option>
+					<option value="hayneko-arch32s">Preset: Hayneko_Arch32S (Var Byte)</option>
+					<option disabled>──────────</option>
+					<option value="__blank_fixed">+ New Blank (Fixed 32b)</option>
+					<option value="__blank_variable">+ New Blank (Variable Byte)</option>
+				</select>
+			</div>
+
+			<div class="toolbar-group">
+				<button type="button" id="btn-import" class="btn btn--sm" data-i18n-title="toolbar.importTip">
+					<span data-i18n="toolbar.import">导入 JSON</span>
+				</button>
+				<button type="button" id="btn-reset" class="btn btn--sm" data-i18n-title="toolbar.resetTip">
+					<span data-i18n="toolbar.reset">重置</span>
+				</button>
+			</div>
+
+			<button type="button" id="audit-status-badge" class="audit-pill audit-pill--ok mono" title="Jump to Audit">
+				<span class="audit-pill__dot"></span>
+				<span id="audit-status-text">0 ERR</span>
+			</button>
+
+			<div class="masthead__divider" aria-hidden="true"></div>
+
+			<div class="accent-dots" role="group" aria-label="Accent Ink">
+				<button type="button" class="accent-dot" data-accent-pick="bordeaux" title="Bordeaux" aria-label="Bordeaux"></button>
+				<button type="button" class="accent-dot" data-accent-pick="miku" title="Miku Teal" aria-label="Miku Teal"></button>
+				<button type="button" class="accent-dot" data-accent-pick="prussian" title="Prussian Blue" aria-label="Prussian Blue"></button>
+				<button type="button" class="accent-dot" data-accent-pick="ochre" title="Warm Ochre" aria-label="Warm Ochre"></button>
+			</div>
+
+			<button type="button" id="btn-theme" class="btn btn--sm btn--icon mono" title="Toggle Theme">☀</button>
+			<button type="button" id="btn-lang" class="btn btn--sm mono" title="Switch Language">EN</button>
+		</div>
+	</header>
+
+	<!-- Editorial Tab Rail (6 Main Workspaces) -->
+	<nav class="tab-rail" id="tab-rail" role="tablist" aria-label="ISA Studio Workspaces">
+		<button type="button" class="tab-btn is-active" role="tab" data-tab="hardware" aria-selected="true">
+			<span class="tab-btn__num mono">01</span>
+			<span class="tab-btn__label" data-i18n="tabs.hardware">硬件与微架构</span>
+		</button>
+		<button type="button" class="tab-btn" role="tab" data-tab="registers" aria-selected="false">
+			<span class="tab-btn__num mono">02</span>
+			<span class="tab-btn__label" data-i18n="tabs.registers">寄存器与标志位</span>
+		</button>
+		<button type="button" class="tab-btn" role="tab" data-tab="encoding" aria-selected="false">
+			<span class="tab-btn__num mono">03</span>
+			<span class="tab-btn__label" data-i18n="tabs.encoding">编码字段与模板</span>
+		</button>
+		<button type="button" class="tab-btn" role="tab" data-tab="instructions" aria-selected="false">
+			<span class="tab-btn__num mono">04</span>
+			<span class="tab-btn__label" data-i18n="tabs.instructions">指令集与操作符</span>
+			<span id="tab-count-inst" class="tab-btn__count mono">0</span>
+		</button>
+		<button type="button" class="tab-btn" role="tab" data-tab="matrix" aria-selected="false">
+			<span class="tab-btn__num mono">05</span>
+			<span class="tab-btn__label" data-i18n="tabs.matrix">操作码矩阵与审计</span>
+			<span id="tab-count-audit" class="tab-btn__count mono">0</span>
+		</button>
+		<button type="button" class="tab-btn" role="tab" data-tab="sandbox" aria-selected="false">
+			<span class="tab-btn__num mono">06</span>
+			<span class="tab-btn__label" data-i18n="tabs.sandbox">编解码沙箱与导出</span>
+		</button>
+	</nav>
+
+	<!-- Main Workspace Container -->
+	<main class="workspace" id="workspace">
+		<section id="panel-hardware" class="workspace-panel is-active" role="tabpanel"></section>
+		<section id="panel-registers" class="workspace-panel" role="tabpanel" hidden></section>
+		<section id="panel-encoding" class="workspace-panel" role="tabpanel" hidden></section>
+		<section id="panel-instructions" class="workspace-panel" role="tabpanel" hidden></section>
+		<section id="panel-matrix" class="workspace-panel" role="tabpanel" hidden></section>
+		<section id="panel-sandbox" class="workspace-panel" role="tabpanel" hidden></section>
+	</main>
+
+	<!-- Quick-Create Instruction Modal (triggered from empty Opcode Matrix cell) -->
+	<div id="modal-backdrop" class="modal-backdrop" hidden>
+		<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+			<div class="modal__head">
+				<div>
+					<div class="modal__folio mono" id="modal-folio">QUICK CREATE // OPCODE</div>
+					<h2 class="modal__title" id="modal-title">New Instruction</h2>
+				</div>
+				<button type="button" class="btn btn--sm btn--ghost mono" id="modal-close">✕</button>
+			</div>
+			<div class="modal__body" id="modal-body"></div>
+			<div class="modal__foot" id="modal-foot"></div>
+		</div>
+	</div>
+
+	<!-- Toast Container -->
+	<div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+	<!-- Classic Scripts (offline / file:// & HTTP compatible, strict load order) -->
+	<script src="js/i18n.js"></script>
+	<script src="js/schema.js"></script>
+	<script src="js/presets.js"></script>
+	<script src="js/hayneko-io.js"></script>
+	<script src="js/auditor.js"></script>
+	<script src="js/codec.js"></script>
+	<script src="js/exporters.js"></script>
+	<script src="js/app.js"></script>
+</body>
+</html>

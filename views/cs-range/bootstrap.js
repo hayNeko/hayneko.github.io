@@ -9,11 +9,13 @@
 	'use strict';
 
 	var doc = global.document;
-	var BUILD = '20261020o';
+	var BUILD = '20261231b';
 	var ASSETS = [
 		'views/cs-range/vendor/three.min.js',
+		'views/cs-range/map-dust2.js?v=' + BUILD,
 		'views/cs-range/content.js?v=' + BUILD,
 		'views/cs-range/i18n.js?v=' + BUILD,
+		'views/cs-range/bot-ai.js?v=' + BUILD,
 		'views/cs-range/game.js?v=' + BUILD
 	];
 	var loading = false;
@@ -43,7 +45,7 @@
 	}
 
 	function loadAll(done) {
-		if (global.THREE && global.CSRangeContent && global.CSRange && global.CSRange.__real) {
+		if (global.THREE && global.CSRangeMapDust2 && global.CSRangeContent && global.CSRangeBotAI && global.CSRange && global.CSRange.__real) {
 			done();
 			return;
 		}
@@ -114,11 +116,23 @@
 	API.debug = {
 		state: function () { var r = realApi(); return r && r.debug ? r.debug.state() : null; },
 		start: function () { var r = realApi(); return r && r.debug ? r.debug.start() : null; },
-		teleport: function (x, z, yaw) { var r = realApi(); return r && r.debug ? r.debug.teleport(x, z, yaw) : null; },
-		lookAt: function (x, z) { var r = realApi(); return r && r.debug ? r.debug.lookAt(x, z) : null; },
+		practice: function () { var r = realApi(); return r && r.debug ? r.debug.practice() : null; },
+		spectate: function () { var r = realApi(); return r && r.debug ? r.debug.spectate() : null; },
+		follow: function (i) { var r = realApi(); return r && r.debug ? r.debug.follow(i) : null; },
+		teleport: function (x, z, yaw, y) { var r = realApi(); return r && r.debug ? r.debug.teleport(x, z, yaw, y) : null; },
+		lookAt: function (x, z, y) { var r = realApi(); return r && r.debug ? r.debug.lookAt(x, z, y) : null; },
 		killAll: function () { var r = realApi(); return r && r.debug ? r.debug.killAll() : null; },
+		killPlayer: function (i) { var r = realApi(); return r && r.debug ? r.debug.killPlayer(i) : null; },
 		shoot: function () { var r = realApi(); return r && r.debug ? r.debug.shoot() : null; },
-		endRound: function (win) { var r = realApi(); return r && r.debug ? r.debug.endRound(win) : null; }
+		endRound: function (win) { var r = realApi(); return r && r.debug ? r.debug.endRound(win) : null; },
+		simulate: function (s, step) { var r = realApi(); return r && r.debug ? r.debug.simulate(s, step) : null; },
+		setTiers: function (ally, enemy) { var r = realApi(); return r && r.debug ? r.debug.setTiers(ally, enemy) : null; },
+		botStates: function () { var r = realApi(); return r && r.debug ? r.debug.botStates() : null; },
+		mapInfo: function () { var r = realApi(); return r && r.debug ? r.debug.mapInfo() : null; },
+		setMoney: function (n) { var r = realApi(); return r && r.debug ? r.debug.setMoney(n) : null; },
+		addGrenade: function (t, c) { var r = realApi(); return r && r.debug ? r.debug.addGrenade(t, c) : null; },
+		startRound: function () { var r = realApi(); return r && r.debug ? r.debug.startRound() : null; },
+		throwGrenade: function (t) { var r = realApi(); return r && r.debug ? r.debug.throwGrenade(t) : null; }
 	};
 
 	Object.defineProperty(API, 'game', {
@@ -126,7 +140,12 @@
 	});
 
 	API._debug = function () {
-		return { loading: loading, failed: failed, callbacks: callbacks.length, hasPending: !!pendingHost, real: !!realApi(), three: !!global.THREE, content: !!global.CSRangeContent };
+		return {
+			loading: loading, failed: failed, callbacks: callbacks.length,
+			hasPending: !!pendingHost, real: !!realApi(),
+			three: !!global.THREE, map: !!global.CSRangeMapDust2,
+			content: !!global.CSRangeContent, botAI: !!global.CSRangeBotAI
+		};
 	};
 
 	global.CSRange = API;

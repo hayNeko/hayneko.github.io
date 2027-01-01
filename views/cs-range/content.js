@@ -33,6 +33,7 @@
 	}
 	function angleDelta(a, b) {
 		var d = b - a;
+		if (!isFinite(d)) return 0;
 		while (d > Math.PI) d -= Math.PI * 2;
 		while (d < -Math.PI) d += Math.PI * 2;
 		return d;
@@ -341,6 +342,729 @@
 	});
 	if (WEAPONS.awp) WEAPONS.awp.killReward = 100;
 
+	/* ======================================================================
+	   authentic CS2 per-weapon spray patterns, recoil & inaccuracy ballistics
+	   ----------------------------------------------------------------------
+	   Conventions (shared identically by human player & bot AI):
+	   - sprayPattern[i] = [yawDeg, pitchDeg] cumulative aimPunch in DEGREES
+	     for shot index i (0 = first shot, typically [0, 0]).
+	     +yawDeg = pulls RIGHT, +pitchDeg = climbs UP.
+	   - Actual bullet offset from crosshair = aimPunch * recoilScale (2.0).
+	   - Camera viewPunch kick = aimPunch * viewPunchScale (~0.45), so the
+	     bullet stream climbs higher than the crosshair and pulling the mouse
+	     DOWN + counter-steering horizontally puts bullets straight on target.
+	   - Crouch reduces recoil amplitude (0.80x), inaccuracy (0.65x), and
+	     speeds recovery (recoveryTimeCrouch).
+	   - Counter-strafing: movement inaccuracy is 0 when speed <= 34% of
+	     weapon max speed (CS2_ACCURATE_SPEED_RATIO = 0.34).
+	   ====================================================================== */
+	var DEG2RAD = Math.PI / 180;
+	var CS2_ACCURATE_SPEED_RATIO = 0.34;
+	var CS2_CROUCH_RECOIL_MULT = 0.80;
+	var CS2_CROUCH_INACC_MULT = 0.65;
+	var CS2_WORLD_SPEED_BASE = 5.0; /* m/s at 250 CS2 units/s */
+
+	/* Procedural helper for long SMG/MG magazines to keep tables crisp & deterministic */
+	function makeWavePattern(shots, climbShots, maxPitch, firstYawSign, yawAmp, waveFreq, tailPitch) {
+		var pts = [[0, 0]];
+		for (var i = 1; i < shots; i++) {
+			var pT = Math.min(1, i / climbShots);
+			var pitch = maxPitch * (1 - Math.pow(1 - pT, 1.55)) + (tailPitch || 0) * Math.max(0, (i - climbShots) / Math.max(1, shots - climbShots));
+			var yaw = 0;
+			if (i <= climbShots) {
+				yaw = firstYawSign * yawAmp * 0.28 * Math.sin(pT * Math.PI * 1.15);
+			} else {
+				var w = (i - climbShots) * waveFreq;
+				yaw = firstYawSign * yawAmp * Math.sin(w + 0.55);
+			}
+			pts.push([+yaw.toFixed(2), +pitch.toFixed(2)]);
+		}
+		return pts;
+	}
+
+	var CS2_BALLISTICS = {
+		/* ---- RIFLES ---- */
+		ak47: {
+			moveSpeed: 215, recoilScale: 2.0, viewPunchScale: 0.46,
+			recoveryTime: 0.38, recoveryTimeCrouch: 0.28,
+			firstShotSpread: 0.0020, inaccuracyStand: 0.0023, inaccuracyCrouch: 0.0014,
+			inaccuracyMove: 0.054, inaccuracyJump: 0.145, inaccuracyFire: 0.0044, inaccuracyLand: 0.032,
+			maxFireInaccuracy: 0.068,
+			/* Iconic CS2 AK-47 "7 / T" spray: crisp vertical climb shots 1-9,
+			   then hard RIGHT (10-14) -> long sweep LEFT (15-22) -> back RIGHT (23-30) */
+			sprayPattern: [
+				[0.00, 0.00], [0.08, 0.68], [0.16, 1.55], [0.10, 2.48], [-0.12, 3.38],
+				[-0.36, 4.18], [-0.42, 4.82], [-0.15, 5.30], [0.35, 5.62], [1.05, 5.76],
+				[1.72, 5.82], [2.28, 5.84], [2.68, 5.88], [2.88, 5.95], [2.55, 6.02],
+				[1.82, 6.05], [0.90, 6.00], [-0.15, 5.95], [-1.18, 5.98], [-2.08, 6.04],
+				[-2.78, 6.10], [-3.12, 6.12], [-2.85, 6.06], [-2.10, 6.00], [-1.15, 6.02],
+				[-0.12, 6.06], [0.92, 6.10], [1.85, 6.14], [2.52, 6.12], [2.85, 6.08]
+			]
+		},
+		m4a4: {
+			moveSpeed: 225, recoilScale: 2.0, viewPunchScale: 0.44,
+			recoveryTime: 0.34, recoveryTimeCrouch: 0.25,
+			firstShotSpread: 0.0018, inaccuracyStand: 0.0020, inaccuracyCrouch: 0.0013,
+			inaccuracyMove: 0.048, inaccuracyJump: 0.135, inaccuracyFire: 0.0035, inaccuracyLand: 0.028,
+			maxFireInaccuracy: 0.056,
+			/* Tighter CS2 M4A4 climb (shots 1-9) + smooth right -> left -> right "7" */
+			sprayPattern: [
+				[0.00, 0.00], [0.05, 0.52], [0.10, 1.18], [0.04, 1.92], [-0.12, 2.64],
+				[-0.26, 3.28], [-0.18, 3.82], [0.14, 4.22], [0.62, 4.46], [1.18, 4.58],
+				[1.68, 4.64], [2.05, 4.66], [2.25, 4.68], [2.10, 4.72], [1.55, 4.74],
+				[0.82, 4.70], [-0.05, 4.66], [-0.95, 4.68], [-1.72, 4.72], [-2.22, 4.76],
+				[-2.42, 4.78], [-2.15, 4.74], [-1.52, 4.70], [-0.72, 4.72], [0.12, 4.74],
+				[0.92, 4.76], [1.58, 4.78], [1.96, 4.76], [2.12, 4.74], [2.05, 4.72]
+			]
+		},
+		m4a1s: {
+			moveSpeed: 225, recoilScale: 2.0, viewPunchScale: 0.40,
+			recoveryTime: 0.30, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0015, inaccuracyStand: 0.0017, inaccuracyCrouch: 0.0011,
+			inaccuracyMove: 0.044, inaccuracyJump: 0.125, inaccuracyFire: 0.0027, inaccuracyLand: 0.025,
+			maxFireInaccuracy: 0.044,
+			/* Ultra-controllable suppressed 20-round laser curve */
+			sprayPattern: [
+				[0.00, 0.00], [0.03, 0.42], [0.06, 0.96], [0.02, 1.56], [-0.08, 2.16],
+				[-0.18, 2.68], [-0.12, 3.12], [0.10, 3.44], [0.46, 3.64], [0.88, 3.74],
+				[1.24, 3.78], [1.46, 3.80], [1.38, 3.82], [0.95, 3.80], [0.35, 3.78],
+				[-0.38, 3.78], [-1.02, 3.80], [-1.42, 3.82], [-1.50, 3.84], [-1.25, 3.82]
+			]
+		},
+		galil: {
+			moveSpeed: 215, recoilScale: 2.0, viewPunchScale: 0.45,
+			recoveryTime: 0.37, recoveryTimeCrouch: 0.27,
+			firstShotSpread: 0.0030, inaccuracyStand: 0.0034, inaccuracyCrouch: 0.0022,
+			inaccuracyMove: 0.050, inaccuracyJump: 0.140, inaccuracyFire: 0.0044, inaccuracyLand: 0.030,
+			maxFireInaccuracy: 0.065,
+			sprayPattern: [
+				[0.00, 0.00], [0.12, 0.56], [0.28, 1.24], [0.46, 1.98], [0.62, 2.72],
+				[0.72, 3.38], [0.64, 3.92], [0.32, 4.35], [-0.18, 4.62], [-0.82, 4.78],
+				[-1.48, 4.86], [-2.05, 4.90], [-2.42, 4.94], [-2.52, 4.98], [-2.18, 5.00],
+				[-1.46, 4.96], [-0.55, 4.94], [0.42, 4.96], [1.32, 5.00], [2.04, 5.04],
+				[2.48, 5.06], [2.56, 5.04], [2.22, 5.00], [1.56, 4.98], [0.72, 5.00],
+				[-0.22, 5.02], [-1.08, 5.04], [-1.78, 5.06], [-2.18, 5.04], [-2.10, 5.02],
+				[-1.62, 5.00], [-0.90, 5.00], [-0.10, 5.02], [0.68, 5.04], [1.24, 5.04]
+			]
+		},
+		famas: {
+			moveSpeed: 220, recoilScale: 2.0, viewPunchScale: 0.43,
+			recoveryTime: 0.35, recoveryTimeCrouch: 0.26, scopeRecoilMult: 0.78,
+			firstShotSpread: 0.0028, inaccuracyStand: 0.0032, inaccuracyCrouch: 0.0020, inaccuracyScoped: 0.0018,
+			inaccuracyMove: 0.048, inaccuracyJump: 0.132, inaccuracyFire: 0.0040, inaccuracyLand: 0.028,
+			maxFireInaccuracy: 0.060,
+			sprayPattern: [
+				[0.00, 0.00], [-0.10, 0.50], [-0.24, 1.12], [-0.36, 1.82], [-0.32, 2.52],
+				[-0.08, 3.16], [0.34, 3.70], [0.86, 4.10], [1.38, 4.36], [1.82, 4.48],
+				[2.05, 4.54], [1.94, 4.58], [1.46, 4.56], [0.74, 4.54], [-0.12, 4.54],
+				[-0.98, 4.58], [-1.68, 4.62], [-2.08, 4.64], [-2.04, 4.62], [-1.60, 4.60],
+				[-0.86, 4.58], [-0.04, 4.60], [0.76, 4.62], [1.38, 4.64], [1.72, 4.64]
+			]
+		},
+		aug: {
+			moveSpeed: 220, recoilScale: 2.0, viewPunchScale: 0.42,
+			recoveryTime: 0.34, recoveryTimeCrouch: 0.24, scopeRecoilMult: 0.68,
+			firstShotSpread: 0.0019, inaccuracyStand: 0.0022, inaccuracyCrouch: 0.0014, inaccuracyScoped: 0.0009,
+			inaccuracyMove: 0.047, inaccuracyJump: 0.132, inaccuracyFire: 0.0034, inaccuracyLand: 0.027,
+			maxFireInaccuracy: 0.052,
+			sprayPattern: [
+				[0.00, 0.00], [0.06, 0.50], [0.14, 1.14], [0.16, 1.84], [0.05, 2.52],
+				[-0.18, 3.14], [-0.42, 3.68], [-0.52, 4.08], [-0.26, 4.36], [0.22, 4.52],
+				[0.82, 4.60], [1.42, 4.64], [1.86, 4.66], [2.04, 4.68], [1.82, 4.70],
+				[1.24, 4.68], [0.46, 4.66], [-0.38, 4.66], [-1.18, 4.70], [-1.78, 4.72],
+				[-2.06, 4.74], [-1.92, 4.72], [-1.42, 4.70], [-0.70, 4.68], [0.08, 4.70],
+				[0.82, 4.72], [1.40, 4.74], [1.74, 4.74], [1.82, 4.72], [1.65, 4.70]
+			]
+		},
+		sg553: {
+			moveSpeed: 210, recoilScale: 2.0, viewPunchScale: 0.44,
+			recoveryTime: 0.36, recoveryTimeCrouch: 0.26, scopeRecoilMult: 0.68,
+			firstShotSpread: 0.0018, inaccuracyStand: 0.0021, inaccuracyCrouch: 0.0013, inaccuracyScoped: 0.00095,
+			inaccuracyMove: 0.050, inaccuracyJump: 0.138, inaccuracyFire: 0.0038, inaccuracyLand: 0.029,
+			maxFireInaccuracy: 0.058,
+			/* Iconic CS2 SG 553 diagonal up-right climb (shots 1-11) -> hard left sweep */
+			sprayPattern: [
+				[0.00, 0.00], [0.20, 0.56], [0.44, 1.26], [0.70, 2.02], [0.98, 2.78],
+				[1.26, 3.46], [1.54, 4.04], [1.82, 4.52], [2.08, 4.86], [2.26, 5.06],
+				[2.32, 5.14], [2.10, 5.18], [1.52, 5.18], [0.72, 5.16], [-0.22, 5.16],
+				[-1.18, 5.18], [-2.02, 5.20], [-2.62, 5.22], [-2.88, 5.24], [-2.70, 5.22],
+				[-2.14, 5.20], [-1.32, 5.18], [-0.42, 5.18], [0.48, 5.20], [1.28, 5.22],
+				[1.90, 5.24], [2.22, 5.24], [2.18, 5.22], [1.80, 5.20], [1.22, 5.18]
+			]
+		},
+
+		/* ---- SMGs (low running inaccuracy -> authentic close-range run-and-gun!) ---- */
+		mp9: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.36,
+			recoveryTime: 0.28, recoveryTimeCrouch: 0.21,
+			firstShotSpread: 0.0038, inaccuracyStand: 0.0044, inaccuracyCrouch: 0.0030,
+			inaccuracyMove: 0.0125, inaccuracyJump: 0.048, inaccuracyFire: 0.0028, inaccuracyLand: 0.018,
+			maxFireInaccuracy: 0.038,
+			sprayPattern: makeWavePattern(30, 10, 3.85, -1, 1.85, 0.34, 0.2)
+		},
+		mac10: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.38,
+			recoveryTime: 0.29, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0046, inaccuracyStand: 0.0052, inaccuracyCrouch: 0.0036,
+			inaccuracyMove: 0.0115, inaccuracyJump: 0.045, inaccuracyFire: 0.0030, inaccuracyLand: 0.018,
+			maxFireInaccuracy: 0.042,
+			sprayPattern: makeWavePattern(30, 9, 4.15, 1, 2.05, 0.36, 0.2)
+		},
+		ump45: {
+			moveSpeed: 230, recoilScale: 2.0, viewPunchScale: 0.40,
+			recoveryTime: 0.31, recoveryTimeCrouch: 0.23,
+			firstShotSpread: 0.0040, inaccuracyStand: 0.0046, inaccuracyCrouch: 0.0031,
+			inaccuracyMove: 0.0155, inaccuracyJump: 0.062, inaccuracyFire: 0.0032, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.044,
+			sprayPattern: makeWavePattern(25, 9, 4.25, 1, 1.65, 0.38, 0.15)
+		},
+		mp7: {
+			moveSpeed: 220, recoilScale: 2.0, viewPunchScale: 0.37,
+			recoveryTime: 0.29, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0036, inaccuracyStand: 0.0042, inaccuracyCrouch: 0.0028,
+			inaccuracyMove: 0.0135, inaccuracyJump: 0.056, inaccuracyFire: 0.0026, inaccuracyLand: 0.019,
+			maxFireInaccuracy: 0.038,
+			sprayPattern: makeWavePattern(30, 10, 3.65, 1, 1.50, 0.32, 0.15)
+		},
+		mp5sd: {
+			moveSpeed: 235, recoilScale: 2.0, viewPunchScale: 0.35,
+			recoveryTime: 0.28, recoveryTimeCrouch: 0.21,
+			firstShotSpread: 0.0035, inaccuracyStand: 0.0040, inaccuracyCrouch: 0.0027,
+			inaccuracyMove: 0.0130, inaccuracyJump: 0.054, inaccuracyFire: 0.0025, inaccuracyLand: 0.018,
+			maxFireInaccuracy: 0.036,
+			sprayPattern: makeWavePattern(30, 10, 3.45, -1, 1.40, 0.32, 0.12)
+		},
+		p90: {
+			moveSpeed: 230, recoilScale: 2.0, viewPunchScale: 0.36,
+			recoveryTime: 0.32, recoveryTimeCrouch: 0.24,
+			firstShotSpread: 0.0044, inaccuracyStand: 0.0050, inaccuracyCrouch: 0.0034,
+			inaccuracyMove: 0.0145, inaccuracyJump: 0.060, inaccuracyFire: 0.0026, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.042,
+			sprayPattern: makeWavePattern(50, 12, 4.10, 1, 1.95, 0.28, 0.25)
+		},
+		bizon: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.34,
+			recoveryTime: 0.30, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0050, inaccuracyStand: 0.0056, inaccuracyCrouch: 0.0038,
+			inaccuracyMove: 0.0140, inaccuracyJump: 0.058, inaccuracyFire: 0.0024, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.044,
+			sprayPattern: makeWavePattern(64, 12, 3.70, -1, 1.85, 0.26, 0.2)
+		},
+
+		/* ---- PISTOLS (crisp tap accuracy; Deagle massive kick & slow standing reset!) ---- */
+		usp: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.42,
+			recoveryTime: 0.29, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0020, inaccuracyStand: 0.0023, inaccuracyCrouch: 0.0016,
+			inaccuracyMove: 0.016, inaccuracyJump: 0.065, inaccuracyFire: 0.0068, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.044,
+			sprayPattern: [
+				[0.00, 0.00], [0.04, 0.72], [-0.06, 1.48], [0.10, 2.20], [-0.14, 2.86],
+				[0.18, 3.44], [-0.20, 3.92], [0.22, 4.30], [-0.18, 4.58], [0.16, 4.78],
+				[-0.14, 4.92], [0.12, 5.02]
+			]
+		},
+		p2000: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.43,
+			recoveryTime: 0.30, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0022, inaccuracyStand: 0.0025, inaccuracyCrouch: 0.0017,
+			inaccuracyMove: 0.017, inaccuracyJump: 0.068, inaccuracyFire: 0.0072, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.046,
+			sprayPattern: [
+				[0.00, 0.00], [0.05, 0.78], [-0.07, 1.58], [0.12, 2.34], [-0.15, 3.04],
+				[0.18, 3.64], [-0.22, 4.14], [0.24, 4.54], [-0.20, 4.84], [0.18, 5.04],
+				[-0.15, 5.18], [0.14, 5.26], [-0.12, 5.32]
+			]
+		},
+		glock: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.36,
+			recoveryTime: 0.24, recoveryTimeCrouch: 0.19,
+			firstShotSpread: 0.0028, inaccuracyStand: 0.0032, inaccuracyCrouch: 0.0022,
+			inaccuracyMove: 0.013, inaccuracyJump: 0.058, inaccuracyFire: 0.0052, inaccuracyLand: 0.018,
+			maxFireInaccuracy: 0.040,
+			sprayPattern: makeWavePattern(20, 10, 3.40, 1, 0.55, 0.55, 0.25)
+		},
+		p250: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.45,
+			recoveryTime: 0.31, recoveryTimeCrouch: 0.23,
+			firstShotSpread: 0.0026, inaccuracyStand: 0.0030, inaccuracyCrouch: 0.0020,
+			inaccuracyMove: 0.017, inaccuracyJump: 0.072, inaccuracyFire: 0.0085, inaccuracyLand: 0.022,
+			maxFireInaccuracy: 0.052,
+			sprayPattern: [
+				[0.00, 0.00], [0.06, 0.92], [-0.10, 1.88], [0.14, 2.78], [-0.18, 3.58],
+				[0.24, 4.28], [-0.26, 4.86], [0.28, 5.30], [-0.24, 5.62], [0.22, 5.84],
+				[-0.20, 5.98], [0.18, 6.08], [-0.16, 6.14]
+			]
+		},
+		deagle: {
+			moveSpeed: 230, recoilScale: 2.0, viewPunchScale: 0.62,
+			recoveryTime: 0.81, recoveryTimeCrouch: 0.45,
+			firstShotSpread: 0.0018, inaccuracyStand: 0.0020, inaccuracyCrouch: 0.0012,
+			inaccuracyMove: 0.044, inaccuracyJump: 0.145, inaccuracyFire: 0.029, inaccuracyLand: 0.042,
+			maxFireInaccuracy: 0.105,
+			/* Iconic CS2 Desert Eagle massive kick & slow standing reset (~0.81s, crouched ~0.45s!) */
+			sprayPattern: [
+				[0.00, 0.00], [0.18, 2.85], [-0.42, 5.45], [0.65, 7.60],
+				[-0.82, 9.20], [0.90, 10.30], [-0.85, 11.00]
+			]
+		},
+		r8: {
+			moveSpeed: 220, recoilScale: 2.0, viewPunchScale: 0.64,
+			recoveryTime: 0.72, recoveryTimeCrouch: 0.46,
+			firstShotSpread: 0.0016, inaccuracyStand: 0.0018, inaccuracyCrouch: 0.0012,
+			inaccuracyMove: 0.036, inaccuracyJump: 0.130, inaccuracyFire: 0.024, inaccuracyLand: 0.036,
+			maxFireInaccuracy: 0.092,
+			sprayPattern: [
+				[0.00, 0.00], [0.15, 2.60], [-0.35, 4.95], [0.52, 6.90],
+				[-0.68, 8.35], [0.74, 9.40], [-0.70, 10.10], [0.62, 10.60]
+			]
+		},
+		fiveseven: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.40,
+			recoveryTime: 0.28, recoveryTimeCrouch: 0.21,
+			firstShotSpread: 0.0024, inaccuracyStand: 0.0028, inaccuracyCrouch: 0.0019,
+			inaccuracyMove: 0.0145, inaccuracyJump: 0.062, inaccuracyFire: 0.0066, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.046,
+			sprayPattern: makeWavePattern(20, 10, 4.20, 1, 0.65, 0.52, 0.2)
+		},
+		tec9: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.42,
+			recoveryTime: 0.27, recoveryTimeCrouch: 0.21,
+			firstShotSpread: 0.0030, inaccuracyStand: 0.0034, inaccuracyCrouch: 0.0024,
+			inaccuracyMove: 0.0125, inaccuracyJump: 0.056, inaccuracyFire: 0.0095, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.058,
+			sprayPattern: makeWavePattern(18, 9, 4.65, -1, 0.85, 0.55, 0.25)
+		},
+		cz75: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.42,
+			recoveryTime: 0.30, recoveryTimeCrouch: 0.22,
+			firstShotSpread: 0.0034, inaccuracyStand: 0.0040, inaccuracyCrouch: 0.0028,
+			inaccuracyMove: 0.017, inaccuracyJump: 0.068, inaccuracyFire: 0.0056, inaccuracyLand: 0.022,
+			maxFireInaccuracy: 0.052,
+			sprayPattern: makeWavePattern(12, 7, 4.20, 1, 1.35, 0.55, 0.2)
+		},
+		dualies: {
+			moveSpeed: 240, recoilScale: 2.0, viewPunchScale: 0.38,
+			recoveryTime: 0.28, recoveryTimeCrouch: 0.21,
+			firstShotSpread: 0.0036, inaccuracyStand: 0.0042, inaccuracyCrouch: 0.0028,
+			inaccuracyMove: 0.016, inaccuracyJump: 0.068, inaccuracyFire: 0.0062, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.050,
+			sprayPattern: makeWavePattern(30, 12, 4.10, 1, 0.95, 0.95, 0.2)
+		},
+
+		/* ---- SNIPERS (laser when scoped & stationary, brutal movement/unscoped spread!) ---- */
+		awp: {
+			moveSpeed: 200, recoilScale: 2.0, viewPunchScale: 0.68,
+			recoveryTime: 0.46, recoveryTimeCrouch: 0.34,
+			firstShotSpread: 0.00025, inaccuracyStand: 0.044, inaccuracyCrouch: 0.032, inaccuracyScoped: 0.00025,
+			inaccuracyMove: 0.115, inaccuracyJump: 0.220, inaccuracyFire: 0.040, inaccuracyLand: 0.055,
+			maxFireInaccuracy: 0.12,
+			sprayPattern: [[0.00, 0.00], [0.25, 3.60], [-0.30, 6.20]]
+		},
+		ssg08: {
+			moveSpeed: 230, recoilScale: 2.0, viewPunchScale: 0.58,
+			recoveryTime: 0.38, recoveryTimeCrouch: 0.28,
+			firstShotSpread: 0.00045, inaccuracyStand: 0.030, inaccuracyCrouch: 0.020, inaccuracyScoped: 0.00045,
+			inaccuracyMove: 0.068, inaccuracyJump: 0.026, inaccuracyFire: 0.030, inaccuracyLand: 0.028,
+			maxFireInaccuracy: 0.09,
+			sprayPattern: [[0.00, 0.00], [0.16, 2.75], [-0.20, 4.80]]
+		},
+		scar20: {
+			moveSpeed: 215, recoilScale: 2.0, viewPunchScale: 0.50,
+			recoveryTime: 0.36, recoveryTimeCrouch: 0.26, scopeRecoilMult: 0.72,
+			firstShotSpread: 0.0008, inaccuracyStand: 0.036, inaccuracyCrouch: 0.024, inaccuracyScoped: 0.00085,
+			inaccuracyMove: 0.088, inaccuracyJump: 0.185, inaccuracyFire: 0.014, inaccuracyLand: 0.042,
+			maxFireInaccuracy: 0.085,
+			sprayPattern: makeWavePattern(20, 7, 5.20, 1, 0.90, 0.45, 0.3)
+		},
+		g3sg1: {
+			moveSpeed: 215, recoilScale: 2.0, viewPunchScale: 0.50,
+			recoveryTime: 0.37, recoveryTimeCrouch: 0.27, scopeRecoilMult: 0.72,
+			firstShotSpread: 0.00085, inaccuracyStand: 0.038, inaccuracyCrouch: 0.025, inaccuracyScoped: 0.0009,
+			inaccuracyMove: 0.090, inaccuracyJump: 0.190, inaccuracyFire: 0.015, inaccuracyLand: 0.044,
+			maxFireInaccuracy: 0.088,
+			sprayPattern: makeWavePattern(20, 7, 5.35, -1, 0.95, 0.45, 0.3)
+		},
+
+		/* ---- SHOTGUNS (structured multi-pellet buckshot spread pattern) ---- */
+		nova: {
+			moveSpeed: 220, recoilScale: 2.0, viewPunchScale: 0.56,
+			recoveryTime: 0.42, recoveryTimeCrouch: 0.32,
+			firstShotSpread: 0.026, inaccuracyStand: 0.028, inaccuracyCrouch: 0.022,
+			inaccuracyMove: 0.018, inaccuracyJump: 0.068, inaccuracyFire: 0.018, inaccuracyLand: 0.024,
+			maxFireInaccuracy: 0.06, buckshotSpread: 0.034,
+			sprayPattern: [[0.00, 0.00], [0.18, 2.45], [-0.22, 4.40], [0.24, 5.80]]
+		},
+		xm1014: {
+			moveSpeed: 215, recoilScale: 2.0, viewPunchScale: 0.52,
+			recoveryTime: 0.38, recoveryTimeCrouch: 0.28,
+			firstShotSpread: 0.030, inaccuracyStand: 0.033, inaccuracyCrouch: 0.026,
+			inaccuracyMove: 0.020, inaccuracyJump: 0.074, inaccuracyFire: 0.016, inaccuracyLand: 0.024,
+			maxFireInaccuracy: 0.068, buckshotSpread: 0.040,
+			sprayPattern: [[0.00, 0.00], [0.22, 2.15], [-0.28, 4.05], [0.34, 5.60], [-0.36, 6.75], [0.32, 7.50], [-0.28, 8.00]]
+		},
+		mag7: {
+			moveSpeed: 225, recoilScale: 2.0, viewPunchScale: 0.56,
+			recoveryTime: 0.40, recoveryTimeCrouch: 0.30,
+			firstShotSpread: 0.028, inaccuracyStand: 0.030, inaccuracyCrouch: 0.024,
+			inaccuracyMove: 0.016, inaccuracyJump: 0.032, inaccuracyFire: 0.018, inaccuracyLand: 0.020,
+			maxFireInaccuracy: 0.058, buckshotSpread: 0.038,
+			sprayPattern: [[0.00, 0.00], [0.20, 2.55], [-0.24, 4.55], [0.26, 5.95]]
+		},
+		sawedoff: {
+			moveSpeed: 210, recoilScale: 2.0, viewPunchScale: 0.60,
+			recoveryTime: 0.44, recoveryTimeCrouch: 0.34,
+			firstShotSpread: 0.036, inaccuracyStand: 0.038, inaccuracyCrouch: 0.032,
+			inaccuracyMove: 0.020, inaccuracyJump: 0.075, inaccuracyFire: 0.020, inaccuracyLand: 0.025,
+			maxFireInaccuracy: 0.070, buckshotSpread: 0.048,
+			sprayPattern: [[0.00, 0.00], [0.26, 2.75], [-0.30, 4.95], [0.32, 6.50]]
+		},
+
+		/* ---- MACHINE GUNS ---- */
+		m249: {
+			moveSpeed: 195, recoilScale: 2.0, viewPunchScale: 0.46,
+			recoveryTime: 0.44, recoveryTimeCrouch: 0.32,
+			firstShotSpread: 0.0036, inaccuracyStand: 0.0042, inaccuracyCrouch: 0.0028,
+			inaccuracyMove: 0.062, inaccuracyJump: 0.165, inaccuracyFire: 0.0048, inaccuracyLand: 0.038,
+			maxFireInaccuracy: 0.076,
+			sprayPattern: makeWavePattern(45, 11, 5.65, 1, 2.65, 0.32, 0.3)
+		},
+		negev: {
+			moveSpeed: 195, recoilScale: 2.0, viewPunchScale: 0.40,
+			recoveryTime: 0.42, recoveryTimeCrouch: 0.30,
+			firstShotSpread: 0.0045, inaccuracyStand: 0.0055, inaccuracyCrouch: 0.0034,
+			inaccuracyMove: 0.065, inaccuracyJump: 0.170, inaccuracyFire: 0.011, inaccuracyLand: 0.040,
+			maxFireInaccuracy: 0.085, negevBeam: true,
+			/* First 8 shots climb & wobble, then settles into CS2 Negev laser beam! */
+			sprayPattern: (function () {
+				var pts = [[0, 0], [0.45, 0.95], [-0.65, 1.95], [0.85, 2.85], [-0.95, 3.60], [0.80, 4.15], [-0.55, 4.45], [0.30, 4.55], [-0.12, 4.58]];
+				for (var i = 9; i < 45; i++) pts.push([+(Math.sin(i * 0.45) * 0.18).toFixed(2), 4.60]);
+				return pts;
+			})()
+		}
+	};
+
+	Object.keys(WEAPONS).forEach(function (id) {
+		var def = WEAPONS[id];
+		var b = CS2_BALLISTICS[id];
+		if (b) {
+			Object.keys(b).forEach(function (k) { def[k] = b[k]; });
+		} else {
+			/* Fallback defaults (knife / zeus / custom) */
+			def.recoilScale = def.recoilScale != null ? def.recoilScale : 2.0;
+			def.viewPunchScale = def.viewPunchScale != null ? def.viewPunchScale : 0.40;
+			def.recoveryTime = def.recoveryTime || 0.32;
+			def.recoveryTimeCrouch = def.recoveryTimeCrouch || 0.24;
+			def.firstShotSpread = def.firstShotSpread != null ? def.firstShotSpread : (def.spread || 0);
+			def.inaccuracyStand = def.inaccuracyStand != null ? def.inaccuracyStand : (def.spread || 0);
+			def.inaccuracyCrouch = def.inaccuracyCrouch != null ? def.inaccuracyCrouch : (def.spread || 0) * 0.65;
+			def.inaccuracyMove = def.inaccuracyMove != null ? def.inaccuracyMove : (def.moveSpread || 0);
+			def.inaccuracyJump = def.inaccuracyJump != null ? def.inaccuracyJump : (def.airSpread || 0);
+			def.inaccuracyFire = def.inaccuracyFire != null ? def.inaccuracyFire : 0.004;
+			def.inaccuracyLand = def.inaccuracyLand != null ? def.inaccuracyLand : 0.02;
+			def.maxFireInaccuracy = def.maxFireInaccuracy || 0.05;
+			def.sprayPattern = def.sprayPattern || [[0, 0], [0, 0.5]];
+		}
+		if (def.inaccuracyScoped == null && def.scopedSpread != null) {
+			def.inaccuracyScoped = def.scopedSpread;
+		}
+	});
+
+	function resolveWeaponDef(weaponOrId) {
+		if (!weaponOrId) return WEAPONS.usp;
+		if (typeof weaponOrId === 'string') return WEAPONS[weaponOrId] || WEAPONS.usp;
+		return weaponOrId;
+	}
+
+	function getWeaponMaxSpeed(weaponOrId, opts) {
+		var def = resolveWeaponDef(weaponOrId);
+		var csUnits = def.moveSpeed || 225;
+		if (opts && opts.scoped && def.scope) csUnits = Math.min(csUnits, def.category === 'SNIPER' ? 105 : 150);
+		if (opts && opts.crouch) csUnits *= 0.45;
+		else if (opts && opts.walk) csUnits *= 0.52;
+		var maxSpeed = CS2_WORLD_SPEED_BASE * clamp(csUnits / 250, 0.34, 1.0);
+		/* Base standing accurate threshold always derives from weapon standing speed */
+		var standMax = CS2_WORLD_SPEED_BASE * clamp((def.moveSpeed || 225) / 250, 0.72, 1.0);
+		return {
+			csUnits: csUnits,
+			maxSpeed: maxSpeed,
+			standMaxSpeed: standMax,
+			accurateSpeed: standMax * CS2_ACCURATE_SPEED_RATIO
+		};
+	}
+
+	function sampleSprayPattern(weaponOrId, shotIndex) {
+		var def = resolveWeaponDef(weaponOrId);
+		var pat = def.sprayPattern;
+		if (!pat || !pat.length) return [0, 0];
+		var idx = Math.max(0, shotIndex || 0);
+		if (idx <= 0) return [pat[0][0], pat[0][1]];
+		var last = pat.length - 1;
+		if (idx >= last) return [pat[last][0], pat[last][1]];
+		var i0 = Math.floor(idx);
+		var t = idx - i0;
+		var a = pat[i0], b = pat[i0 + 1];
+		return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	}
+
+	function getSprayOffset(weaponOrId, shotIndex, opts) {
+		var def = resolveWeaponDef(weaponOrId);
+		var pt = sampleSprayPattern(def, shotIndex);
+		var crouchMult = (opts && opts.crouch) ? CS2_CROUCH_RECOIL_MULT : 1.0;
+		var scopeMult = (opts && opts.scoped && def.scopeRecoilMult) ? def.scopeRecoilMult : 1.0;
+		var scale = crouchMult * scopeMult;
+		var yawDeg = pt[0] * scale;
+		var pitchDeg = pt[1] * scale;
+		var recoilScale = def.recoilScale != null ? def.recoilScale : 2.0;
+		var aimPunchYaw = yawDeg * DEG2RAD;
+		var aimPunchPitch = pitchDeg * DEG2RAD;
+		return {
+			yawDeg: yawDeg,
+			pitchDeg: pitchDeg,
+			aimPunchYaw: aimPunchYaw,
+			aimPunchPitch: aimPunchPitch,
+			bulletYaw: aimPunchYaw * recoilScale,
+			bulletPitch: aimPunchPitch * recoilScale,
+			recoilScale: recoilScale
+		};
+	}
+
+	function createRecoilState(weaponId) {
+		return {
+			weaponId: weaponId || null,
+			shotsFired: 0,
+			sprayIndex: 0,
+			aimPunchPitch: 0,
+			aimPunchYaw: 0,
+			viewPunchPitch: 0,
+			viewPunchYaw: 0,
+			fireInaccuracy: 0,
+			landInaccuracy: 0,
+			lastShotAt: 0
+		};
+	}
+
+	function resetRecoilState(rs, weaponId) {
+		if (!rs) return createRecoilState(weaponId);
+		rs.weaponId = weaponId || null;
+		rs.shotsFired = 0;
+		rs.sprayIndex = 0;
+		rs.aimPunchPitch = 0;
+		rs.aimPunchYaw = 0;
+		rs.viewPunchPitch = 0;
+		rs.viewPunchYaw = 0;
+		rs.fireInaccuracy = 0;
+		rs.landInaccuracy = 0;
+		rs.lastShotAt = 0;
+		return rs;
+	}
+
+	function getCurrentBulletOffset(rs, weaponOrId) {
+		var def = resolveWeaponDef(weaponOrId);
+		var recoilScale = def.recoilScale != null ? def.recoilScale : 2.0;
+		var apPitch = rs ? (rs.aimPunchPitch || 0) : 0;
+		var apYaw = rs ? (rs.aimPunchYaw || 0) : 0;
+		return {
+			aimPunchPitch: apPitch,
+			aimPunchYaw: apYaw,
+			bulletPitch: apPitch * recoilScale,
+			bulletYaw: apYaw * recoilScale,
+			viewPunchPitch: rs ? (rs.viewPunchPitch || 0) : 0,
+			viewPunchYaw: rs ? (rs.viewPunchYaw || 0) : 0,
+			recoilScale: recoilScale
+		};
+	}
+
+	function stepRecoilState(rs, weaponOrId, dt, now, opts) {
+		if (!rs || !(dt > 0)) return rs;
+		var def = resolveWeaponDef(weaponOrId);
+		if (rs.weaponId !== def.id) {
+			resetRecoilState(rs, def.id);
+			return rs;
+		}
+		var crouch = !!(opts && opts.crouch);
+		var shotIntervalMs = 60000 / Math.max(25, def.rpm || 300);
+		var elapsedMs = now - (rs.lastShotAt || 0);
+		var recTime = crouch ? (def.recoveryTimeCrouch || 0.28) : (def.recoveryTime || 0.38);
+		/* Exponential decay tuned so ~90% recovers by 1.0 * recTime */
+		var decay = Math.exp(-dt / Math.max(0.055, recTime * 0.43));
+
+		/* Landing inaccuracy always decays crisply */
+		if (rs.landInaccuracy > 0) {
+			rs.landInaccuracy *= Math.exp(-dt / 0.14);
+			if (rs.landInaccuracy < 1e-5) rs.landInaccuracy = 0;
+		}
+
+		/* Firing inaccuracy decays once past the shot cadence */
+		if (elapsedMs > shotIntervalMs * 0.85 && rs.fireInaccuracy > 0) {
+			rs.fireInaccuracy *= decay;
+			if (rs.fireInaccuracy < 1e-5) rs.fireInaccuracy = 0;
+		}
+
+		/* Recoil aimPunch & spray index recover smoothly when trigger is released or tapping */
+		if (elapsedMs > shotIntervalMs * 1.18) {
+			rs.aimPunchPitch *= decay;
+			rs.aimPunchYaw *= decay;
+			var idxDecayRate = 1.0 / Math.max(0.05, recTime * 0.15);
+			rs.sprayIndex = Math.max(0, rs.sprayIndex - dt * idxDecayRate);
+			if (Math.abs(rs.aimPunchPitch) < 0.00035 && Math.abs(rs.aimPunchYaw) < 0.00035 && rs.sprayIndex < 0.12) {
+				rs.aimPunchPitch = 0;
+				rs.aimPunchYaw = 0;
+				rs.sprayIndex = 0;
+				rs.shotsFired = 0;
+			}
+		}
+
+		/* Camera viewPunch tracks aimPunch * viewPunchScale with snappy spring damping */
+		var vpScale = def.viewPunchScale != null ? def.viewPunchScale : 0.45;
+		var targetVP = rs.aimPunchPitch * vpScale;
+		var targetVY = rs.aimPunchYaw * vpScale;
+		var vpLambda = (elapsedMs <= shotIntervalMs * 1.18) ? 26 : (10 / Math.max(0.22, recTime));
+		rs.viewPunchPitch = damp(rs.viewPunchPitch, targetVP, vpLambda, dt);
+		rs.viewPunchYaw = damp(rs.viewPunchYaw, targetVY, vpLambda, dt);
+		if (Math.abs(rs.viewPunchPitch) < 1e-5 && targetVP === 0) rs.viewPunchPitch = 0;
+		if (Math.abs(rs.viewPunchYaw) < 1e-5 && targetVY === 0) rs.viewPunchYaw = 0;
+		return rs;
+	}
+
+	function applyRecoilShot(rs, weaponOrId, now, opts) {
+		var def = resolveWeaponDef(weaponOrId);
+		if (!rs) rs = createRecoilState(def.id);
+		if (rs.weaponId !== def.id) resetRecoilState(rs, def.id);
+		var crouch = !!(opts && opts.crouch);
+		var scoped = !!(opts && opts.scoped && def.scope);
+		var preOffset = getCurrentBulletOffset(rs, def);
+
+		var pat = def.sprayPattern || [[0, 0], [0, 0.8]];
+		var lastIdx = pat.length - 1;
+		var curIdx = Math.min(lastIdx, Math.max(0, rs.sprayIndex || 0));
+		var nextIdx = Math.min(lastIdx, curIdx + 1);
+		var dYawDeg, dPitchDeg;
+		if (curIdx < lastIdx) {
+			var p0 = sampleSprayPattern(def, curIdx);
+			var p1 = sampleSprayPattern(def, nextIdx);
+			dYawDeg = p1[0] - p0[0];
+			dPitchDeg = p1[1] - p0[1];
+		} else if (pat.length >= 2) {
+			/* Past end of short pattern (e.g. pistol spam): keep kicking gently with alternating sway */
+			dPitchDeg = (pat[lastIdx][1] - pat[lastIdx - 1][1]) * 0.55;
+			dYawDeg = (rs.shotsFired % 2 === 0 ? 1 : -1) * Math.max(0.25, Math.abs(pat[lastIdx][0] - pat[lastIdx - 1][0]) * 0.65);
+		} else {
+			dYawDeg = 0; dPitchDeg = 0.6;
+		}
+
+		var crouchMult = crouch ? CS2_CROUCH_RECOIL_MULT : 1.0;
+		var scopeMult = (scoped && def.scopeRecoilMult) ? def.scopeRecoilMult : 1.0;
+		var scale = crouchMult * scopeMult;
+		/* ~96% deterministic CS2 pattern with tiny realistic mechanical micro-jitter */
+		var jitterPitch = rand(0.96, 1.04);
+		var jitterYaw = rand(-0.045, 0.045);
+		var dPitchRad = dPitchDeg * jitterPitch * DEG2RAD * scale;
+		var dYawRad = (dYawDeg * scale + jitterYaw * scale) * DEG2RAD;
+
+		var maxPitchRad = (def.category === 'SIDEARM' && def.id === 'deagle') ? 0.24 : 0.20;
+		rs.aimPunchPitch = clamp(rs.aimPunchPitch + dPitchRad, -0.06, maxPitchRad);
+		rs.aimPunchYaw = clamp(rs.aimPunchYaw + dYawRad, -0.15, 0.15);
+
+		/* Crisp instant camera punch kick */
+		var vpScale = def.viewPunchScale != null ? def.viewPunchScale : 0.45;
+		rs.viewPunchPitch = clamp(rs.viewPunchPitch + dPitchRad * vpScale * 1.28, -0.04, 0.18);
+		rs.viewPunchYaw = clamp(rs.viewPunchYaw + dYawRad * vpScale * 1.15, -0.10, 0.10);
+
+		/* Firing inaccuracy bloom (with CS2 Negev laser-beam convergence after shot 8!) */
+		if (def.negevBeam && rs.shotsFired >= 8) {
+			rs.fireInaccuracy = lerp(rs.fireInaccuracy, 0.0028, 0.45);
+		} else {
+			var fireAdd = (def.inaccuracyFire != null ? def.inaccuracyFire : 0.004) * (crouch ? CS2_CROUCH_INACC_MULT : 1.0);
+			if (scoped && def.scopeRecoilMult) fireAdd *= 0.72;
+			rs.fireInaccuracy = clamp(rs.fireInaccuracy + fireAdd, 0, def.maxFireInaccuracy || 0.075);
+		}
+
+		var firedShotIndex = rs.shotsFired;
+		rs.shotsFired++;
+		rs.sprayIndex = Math.min(lastIdx, (rs.sprayIndex || 0) + 1);
+		rs.lastShotAt = now;
+
+		return {
+			shotIndex: firedShotIndex,
+			bulletPitch: preOffset.bulletPitch,
+			bulletYaw: preOffset.bulletYaw,
+			aimPunchPitch: preOffset.aimPunchPitch,
+			aimPunchYaw: preOffset.aimPunchYaw,
+			dPitchRad: dPitchRad,
+			dYawRad: dYawRad
+		};
+	}
+
+	function computeWeaponInaccuracy(weaponOrId, state) {
+		var def = resolveWeaponDef(weaponOrId);
+		state = state || {};
+		var crouch = !!state.crouch;
+		var scoped = !!(state.scoped && def.scope);
+		var onGround = state.onGround !== false;
+		var speed = Math.max(0, state.speed || 0);
+		var spdInfo = getWeaponMaxSpeed(def, { crouch: false, scoped: false });
+		var accurateSpeed = spdInfo.accurateSpeed;
+		var standMax = spdInfo.standMaxSpeed;
+
+		var baseRad;
+		if (scoped && def.inaccuracyScoped != null) {
+			baseRad = def.inaccuracyScoped * (crouch ? 0.85 : 1.0);
+		} else if (crouch) {
+			baseRad = def.inaccuracyCrouch != null ? def.inaccuracyCrouch : (def.inaccuracyStand || 0.003) * CS2_CROUCH_INACC_MULT;
+		} else {
+			baseRad = def.inaccuracyStand != null ? def.inaccuracyStand : (def.spread || 0.003);
+		}
+		if (def.firstShotSpread != null && baseRad < def.firstShotSpread && !scoped) {
+			baseRad = Math.max(baseRad, def.firstShotSpread * (crouch ? 0.75 : 1.0));
+		}
+
+		/* CS2 34% accurate speed threshold: below 34% of standing weapon speed -> ZERO movement penalty! */
+		var moveRatio = 0;
+		var moveRad = 0;
+		if (speed > accurateSpeed) {
+			moveRatio = clamp((speed - accurateSpeed) / Math.max(0.2, standMax - accurateSpeed), 0, 1.15);
+			moveRad = (def.inaccuracyMove || 0) * Math.pow(moveRatio, 1.35);
+			if (scoped && def.category === 'SNIPER') moveRad *= 1.15;
+		}
+
+		var airRad = onGround ? 0 : (def.inaccuracyJump || def.airSpread || 0.12);
+		var fireRad = state.fireInaccuracy != null ? state.fireInaccuracy : (state.recoilState ? (state.recoilState.fireInaccuracy || 0) : 0);
+		var landRad = state.landInaccuracy != null ? state.landInaccuracy : (state.recoilState ? (state.recoilState.landInaccuracy || 0) : 0);
+
+		/* Combine quadrature + linear bloom for authentic CS2 spread cone */
+		var totalRad = baseRad + moveRad + airRad + fireRad + landRad;
+		return {
+			totalRad: totalRad,
+			baseRad: baseRad,
+			moveRad: moveRad,
+			airRad: airRad,
+			fireRad: fireRad,
+			landRad: landRad,
+			speed: speed,
+			maxSpeed: standMax,
+			accurateSpeed: accurateSpeed,
+			moveRatio: moveRatio,
+			isMovingInaccurate: moveRad > 0.0005 || !onGround
+		};
+	}
+
+	function generateBuckshotOffsets(pellets, spreadRad) {
+		var n = Math.max(1, pellets || 8);
+		var out = [];
+		var rot = Math.random() * Math.PI * 2;
+		/* Center pellet with tiny jitter */
+		out.push({ x: (Math.random() - 0.5) * spreadRad * 0.28, y: (Math.random() - 0.5) * spreadRad * 0.28 });
+		/* Structured outer ring so shotgun spread is evenly distributed like CS2 */
+		var ring = n - 1;
+		for (var i = 0; i < ring; i++) {
+			var ang = rot + (i / ring) * Math.PI * 2 + (Math.random() - 0.5) * (Math.PI / ring) * 0.65;
+			var rad = spreadRad * (0.48 + Math.random() * 0.52);
+			out.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad });
+		}
+		return out;
+	}
+
 	var UTILITIES = {
 		he: {
 			id: 'he', name: 'HE GRENADE', slot: 'grenade', price: 300,
@@ -443,84 +1167,69 @@
 		}
 	};
 
+	/* Visual chassis presets (all fair CS2 100 HP / 1.0 scale / uniform speed). */
 	var BOT_TYPES = {
 		scout: {
-			id: 'scout', label: 'SCOUT', hp: 65, speed: 4.35, scale: 0.92,
-			accuracy: 0.5, damage: 8, fireRate: 0.55, reaction: 0.42,
-			preferMin: 4, preferMax: 15, torso: '#8b9690', accent: '#f2a23c',
+			id: 'scout', label: 'ENTRY', hp: 100, speed: 5.0, scale: 1.0,
+			accuracy: 0.7, damage: 12, fireRate: 0.6, reaction: 0.35,
+			preferMin: 4, preferMax: 18, torso: '#8b9690', accent: '#f2a23c',
 			plates: 1, barrel: 0.34,
-			weaponPool: ['mp9', 'ump45', 'galil', 'p250', 'deagle']
+			weaponPool: ['ak47', 'm4a4', 'mp9', 'mac10', 'galil', 'p250', 'deagle']
 		},
 		trooper: {
-			id: 'trooper', label: 'TROOPER', hp: 100, speed: 3.55, scale: 1.0,
-			accuracy: 0.64, damage: 12, fireRate: 0.82, reaction: 0.55,
-			preferMin: 6, preferMax: 22, torso: '#b9b0a0', accent: '#e2603b',
+			id: 'trooper', label: 'RIFLER', hp: 100, speed: 5.0, scale: 1.0,
+			accuracy: 0.75, damage: 12, fireRate: 0.6, reaction: 0.35,
+			preferMin: 6, preferMax: 24, torso: '#b9b0a0', accent: '#e2603b',
 			plates: 2, barrel: 0.45,
-			weaponPool: ['ak47', 'm4a4', 'galil', 'sg553', 'mp9', 'ump45']
+			weaponPool: ['ak47', 'm4a4', 'm4a1s', 'galil', 'famas', 'aug', 'sg553']
 		},
 		heavy: {
-			id: 'heavy', label: 'HEAVY', hp: 175, speed: 2.65, scale: 1.16,
-			accuracy: 0.48, damage: 16, fireRate: 1.08, reaction: 0.72,
+			id: 'heavy', label: 'SUPPORT', hp: 100, speed: 5.0, scale: 1.0,
+			accuracy: 0.72, damage: 12, fireRate: 0.6, reaction: 0.35,
 			preferMin: 7, preferMax: 25, torso: '#6d746d', accent: '#d84b36',
 			plates: 3, barrel: 0.46,
-			weaponPool: ['ak47', 'm4a4', 'galil', 'nova', 'sg553']
+			weaponPool: ['ak47', 'm4a4', 'm4a1s', 'galil', 'famas', 'ump45']
 		},
 		sniper: {
-			id: 'sniper', label: 'SENTINEL', hp: 80, speed: 2.95, scale: 1.02,
-			accuracy: 0.82, damage: 34, fireRate: 2.5, reaction: 1.05,
-			preferMin: 16, preferMax: 40, torso: '#a69783', accent: '#ff5f45',
+			id: 'sniper', label: 'AWPER', hp: 100, speed: 5.0, scale: 1.0,
+			accuracy: 0.85, damage: 34, fireRate: 1.5, reaction: 0.32,
+			preferMin: 16, preferMax: 44, torso: '#a69783', accent: '#ff5f45',
 			plates: 2, barrel: 0.72,
-			weaponPool: ['ssg08', 'awp']
+			weaponPool: ['awp', 'ssg08']
 		}
 	};
 
-		var BOT_LOADOUTS = {
+	var BOT_LOADOUTS = {
 		scout: [
 			['mp9', 'p250'], ['ump45', 'p250'], ['galil', 'deagle'], ['mp9', 'deagle']
 		],
 		trooper: [
-			['ak47', 'mp9'], ['m4a4', 'ump45'], ['galil', 'p250'], ['sg553', 'deagle']
+			['ak47', 'p250'], ['m4a4', 'usp'], ['galil', 'glock'], ['m4a1s', 'p250']
 		],
 		heavy: [
-			['ak47', 'nova'], ['m4a4', 'ump45'], ['galil', 'nova'], ['sg553', 'p250']
+			['ak47', 'p250'], ['m4a4', 'usp'], ['famas', 'usp'], ['galil', 'glock']
 		],
 		sniper: [
-			['awp', 'p250'], ['ssg08', 'deagle'], ['awp', 'p250'], ['ssg08', 'mp9']
+			['awp', 'p250'], ['ssg08', 'deagle'], ['awp', 'deagle'], ['ssg08', 'p250']
 		]
 	};
 
+	/* Canonical 6 CS2 human-like skill tiers (authoritative tuning lives in bot-ai.js;
+	   damage and movement speed are ALWAYS fair 1.0x — no aimbot/stat cheats). */
 	var DIFFICULTY = {
-		/* The old presets were all on the easy side; these values make the top
-		   tier genuinely punishing. accuracy/fire/damage/speed all scale up,
-		   reaction (seconds multiplier) shrinks, sight/hearing/thinking scale
-		   perception. planning controls how strongly a robot trusts its own
-		   accumulated route/death memory. */
-		recruit: {
-			label: 'RECRUIT', accuracy: 0.85, reaction: 0.85, damage: 1.0,
-			fire: 0.95, speed: 0.98, missChance: 0.18,
-			sight: 0.95, think: 1.0, hearing: 7, planning: 0.4
-		},
-		regular: {
-			label: 'REGULAR', accuracy: 1.08, reaction: 0.52, damage: 1.35,
-			fire: 0.72, speed: 1.1, missChance: 0.065,
-			sight: 1.15, think: 0.65, hearing: 12, planning: 0.65
-		},
-		veteran: {
-			label: 'VETERAN', accuracy: 1.28, reaction: 0.32, damage: 1.7,
-			fire: 0.54, speed: 1.2, missChance: 0.025,
-			sight: 1.35, think: 0.48, hearing: 19, planning: 0.85
-		},
-		elite: {
-			label: 'ELITE', accuracy: 1.5, reaction: 0.18, damage: 2.05,
-			fire: 0.4, speed: 1.32, missChance: 0.005,
-			sight: 1.6, think: 0.34, hearing: 27, planning: 1.1
-		},
-		ace: {
-			label: 'ACE', accuracy: 1.8, reaction: 0.1, damage: 2.6,
-			fire: 0.3, speed: 1.42, missChance: 0.001,
-			sight: 1.85, think: 0.25, hearing: 34, planning: 1.3
-		}
+		silver: { id: 'silver', label: 'SILVER', rank: 1, color: '#8e9aa6', damage: 1.0, speed: 1.0, reaction: 0.56, accuracy: 0.55, hearing: 12, planning: 0.25 },
+		nova:   { id: 'nova',   label: 'GOLD NOVA', rank: 2, color: '#d4a64a', damage: 1.0, speed: 1.0, reaction: 0.42, accuracy: 0.70, hearing: 18, planning: 0.45 },
+		mg:     { id: 'mg',     label: 'MASTER GUARDIAN', rank: 3, color: '#4ea8de', damage: 1.0, speed: 1.0, reaction: 0.31, accuracy: 0.82, hearing: 24, planning: 0.65 },
+		le:     { id: 'le',     label: 'LEGENDARY EAGLE', rank: 4, color: '#7b6cf6', damage: 1.0, speed: 1.0, reaction: 0.24, accuracy: 0.90, hearing: 30, planning: 0.82 },
+		global: { id: 'global', label: 'GLOBAL ELITE', rank: 5, color: '#f06543', damage: 1.0, speed: 1.0, reaction: 0.19, accuracy: 0.95, hearing: 36, planning: 0.94 },
+		pro:    { id: 'pro',    label: 'PRO', rank: 6, color: '#f4c430', damage: 1.0, speed: 1.0, reaction: 0.15, accuracy: 1.0,  hearing: 42, planning: 1.0 }
 	};
+	/* Legacy aliases for backwards compatibility */
+	DIFFICULTY.recruit = DIFFICULTY.silver;
+	DIFFICULTY.regular = DIFFICULTY.mg;
+	DIFFICULTY.veteran = DIFFICULTY.le;
+	DIFFICULTY.elite = DIFFICULTY.global;
+	DIFFICULTY.ace = DIFFICULTY.pro;
 
 	var BOT_NAMES = [
 		'VEX', 'MUTT', 'SABLE', 'NOVA', 'BRUTE', 'HEX', 'RUST', 'ECHO', 'PYRO',
@@ -1076,1183 +1785,106 @@
 	   courtyard corner matches the retail map instead of a hand-waved box.
 	   Perimeter walls are generated around that footprint.
 	   ====================================================================== */
+	/* ======================================================================
+	   the map 鈥?delegates to dedicated CS2 de_dust2 module (map-dust2.js)
+	   ====================================================================== */
 	function createMap(scene, tex, renderer) {
-		var BOUNDS = 40;
-		var world = {
-			bounds: BOUNDS,
-			colliders: [],
-			meshes: [],
-			deco: [],
-			ground: null,
-			areas: [],
-			callouts: [],
-			sites: [],
-			spawns: { ct: [], t: [] },
-			routes: { A: {}, B: {}, ct: {} },
-			holds: { ctA: [], ctB: [], tA: [], tB: [] },
-			plantSpots: { A: [], B: [] },
-			spawn: null,
-			grid: null
+		var mod = global.CSRangeMapDust2;
+		var helpers = {
+			THREE: THREE,
+			boxGeo: boxGeo,
+			scaleBoxUV: scaleBoxUV,
+			shadeColor: shadeColor,
+			rand: rand,
+			randi: randi,
+			clamp: clamp,
+			lerp: lerp
 		};
-
-		/* ----------------------------------------------------------------
-		   footprint rows, south (T spawn) at the bottom. Each string is a
-		   comma-separated list of [x0,x1) 1 m runs measured from -37.5 m;
-		   row 0 is z = -40 m, row 79 is z = 39..40 m.
-		   ---------------------------------------------------------------- */
-		var MAP_ROWS = [
-			'2-5',
-			'2-6,61-70',
-			'2-6,61-71',
-			'2-6,61-71',
-			'2-6,61-71',
-			'2-14,61-71',
-			'2-16,60-71',
-			'2-16,49-71',
-			'2-16,18-21,47-71',
-			'2-16,18-22,47-71',
-			'2-16,18-22,47-71',
-			'2-16,18-30,43-71',
-			'2-16,18-30,43-71',
-			'1-16,18-35,43-71',
-			'1-16,18-35,42-71',
-			'1-16,18-36,41-71',
-			'1-75',
-			'1-75',
-			'1-75',
-			'1-16,18-75',
-			'1-16,31-43,47-51,58-75',
-			'1-16,31-36,47-50,65-75',
-			'1-16,30-35,47-51,65-75',
-			'1-15,30-35,46-51,65-75',
-			'1-14,30-35,46-51,65-75',
-			'3-6,9-13,30-35,46-50,64-72',
-			'3-6,9-12,31-35,46-51,64-72',
-			'3-6,9-12,32-35,46-51,64-71',
-			'3-6,32-35,46-51,64-71',
-			'3-6,32-35,39-43,46-51,64-71',
-			'3-6,19-51,65-71',
-			'3-6,19-51,65-71',
-			'1-10,19-51,65-71',
-			'1-11,19-31,32-40,43-45,64-71',
-			'1-16,18-22,32-39,64-71',
-			'1-22,32-39,60-62,64-71',
-			'1-22,32-39,51-71',
-			'1-22,32-39,51-71',
-			'1-21,31-39,51-71',
-			'7-13,31-39,51-74',
-			'9-12,31-39,51-75',
-			'9-12,32-39,51-75',
-			'9-12,32-39,51-75',
-			'9-12,32-39,52-55,57-75',
-			'9-12,32-39,52-55,59-75',
-			'6-15,30-39,51-55,59-74',
-			'6-15,30-39,51-55,59-74',
-			'3-16,29-39,51-55,59-74',
-			'3-16,29-39,51-55,59-74',
-			'3-17,28-45,46-50,51-55,59-74',
-			'3-17,28-50,51-55,59-74',
-			'3-17,28-50,51-55,59-74',
-			'3-18,28-50,52-55,59-71,72-74',
-			'3-18,29-35,44-50,52-55,59-64,65-71',
-			'3-18,32-34,44-55,65-70',
-			'3-18,32-34,44-55',
-			'3-18,32-34,44-55',
-			'3-16,32-34,44-55',
-			'3-15,32-34,44-55',
-			'3-15,32-34,44-55',
-			'3-15,32-34,44-55',
-			'3-15,21-23,32-34,44-56',
-			'3-16,20-23,32-34,44-56',
-			'3-23,32-34,43-56',
-			'3-23,32-34,43-56',
-			'3-23,32-35,43-48,52-54',
-			'3-23,32-36,43-49',
-			'3-23,32-49',
-			'2-23,32-48',
-			'1-23,32-48',
-			'0-23,25-50',
-			'0-50',
-			'0-50',
-			'0-50',
-			'0-50',
-			'0-50',
-			'0-50',
-			'8-45',
-			'35-45',
-			'36-45'
-		];
-		var MAP_X0 = -37.5, MAP_Z0 = -40;
-		var GRID = { min: -BOUNDS, size: BOUNDS * 2, cells: new Uint8Array(BOUNDS * BOUNDS * 4) };
-		function gridAt(x, z) {
-			var gx = Math.floor(x + BOUNDS), gz = Math.floor(z + BOUNDS);
-			if (gx < 0 || gz < 0 || gx >= BOUNDS * 2 || gz >= BOUNDS * 2) return 0;
-			return GRID.cells[gz * GRID.size + gx];
+		var world = null;
+		if (mod) {
+			var builder = typeof mod.createMap === 'function' ? mod.createMap : (typeof mod.build === 'function' ? mod.build : null);
+			if (builder) world = builder.call(mod, scene, tex, renderer, helpers);
 		}
-		var AREAS = [];
-		MAP_ROWS.forEach(function (row, z) {
-			if (!row) return;
-			var z0 = MAP_Z0 + z, z1 = z0 + 1;
-			row.split(',').forEach(function (run, i) {
-				var ab = run.split('-');
-				var x0 = parseInt(ab[0], 10), x1 = parseInt(ab[1], 10);
-				if (!(x1 > x0)) return;
-				AREAS.push({
-					id: 'f' + z + '_' + i, name: '',
-					x0: MAP_X0 + x0, x1: MAP_X0 + x1, z0: z0, z1: z1
-				});
-				/* fill the collider/nav sampling grid (cell centres at -39.5..) */
-				for (var gx = x0 + 3; gx < x1 + 3; gx++) {
-					var cell = z * GRID.size + gx;
-					if (cell >= 0 && cell < GRID.cells.length) GRID.cells[cell] = 1;
+		if (!world) {
+			console.warn('[dust range] CSRangeMapDust2 missing 鈥?creating minimal fallback arena');
+			world = createFallbackArena(scene, tex);
+		}
+		if (typeof world.getFloorY !== 'function') {
+			world.getFloorY = function () { return 0; };
+		}
+		if (typeof world.getSurfacesAt !== 'function') {
+			world.getSurfacesAt = function (x, z) { return [world.getFloorY(x, z)]; };
+		}
+		if (typeof world.walkableAt !== 'function') {
+			world.walkableAt = function (x, z) {
+				var bd = (world.bounds || 40) - 1;
+				return Math.abs(x) <= bd && Math.abs(z) <= bd;
+			};
+		}
+		if (typeof world.calloutAt !== 'function' && typeof world.getCallout === 'function') {
+			world.calloutAt = world.getCallout;
+		}
+		if (typeof world.getCallout !== 'function' && typeof world.calloutAt === 'function') {
+			world.getCallout = world.calloutAt;
+		}
+		if (typeof world.getCallout !== 'function') {
+			world.getCallout = world.calloutAt = function (x, z) {
+				var list = world.callouts || [];
+				var best = null, bestD = 1e9;
+				for (var i = 0; i < list.length; i++) {
+					var d = Math.hypot(x - list[i].x, z - list[i].z);
+					if (d < bestD) { bestD = d; best = list[i]; }
 				}
-			});
-		});
-		world.areas = AREAS;
-		world.grid = GRID;
-		function walkableAt(x, z) { return !!gridAt(x, z); }
-		world.walkableAt = walkableAt;
+				return best ? best.name : 'MID';
+			};
+		}
+		if (world.practiceSpawn) global.CSRangeContent.PRACTICE_SPAWN = world.practiceSpawn;
+		if (world.practiceTargets && world.practiceTargets.length) global.CSRangeContent.PRACTICE_TARGETS = world.practiceTargets;
+		if (world.chickenSpawns && world.chickenSpawns.length) global.CSRangeContent.CHICKEN_SPAWNS = world.chickenSpawns;
+		if (world.spawns && world.spawns.ct && world.spawns.ct[0]) global.CSRangeContent.PLAYER_SPAWN = world.spawns.ct[0];
+		if (world.spawns && world.spawns.t && world.spawns.t.length) global.CSRangeContent.BOT_SPAWNS = world.spawns.t;
+		return world;
+	}
 
-		/* bomb sites — red bombsite tints on the radar put them here */
-		var SITE_A = { id: 'A', x: 24.5, z: -28.5, r: 5.9 };
-		var SITE_B = { id: 'B', x: -25.5, z: -31.0, r: 5.9 };
-		SITE_A.plantSpots = [
-			{ x: 23.5, z: -28.5, name: 'DEFAULT' },
-			{ x: 26.5, z: -31.0, name: 'NINJA' },
-			{ x: 20.5, z: -26.0, name: 'SHORT' },
-			{ x: 28.5, z: -24.5, name: 'LONG' }
-		];
-		SITE_B.plantSpots = [
-			{ x: -25.0, z: -31.0, name: 'DEFAULT' },
-			{ x: -33.0, z: -36.0, name: 'BACK PLAT' },
-			{ x: -19.5, z: -27.5, name: 'B DOORS' },
-			{ x: -31.5, z: -29.0, name: 'BOX' }
-		];
-		world.sites = [SITE_A, SITE_B];
-		world.plantSpots.A = SITE_A.plantSpots;
-		world.plantSpots.B = SITE_B.plantSpots;
-
-		/* Spawns. Bot yaw faces +z at 0; the player yaw is offset by PI. */
-		world.spawns.ct = [
-			{ x: 12, z: -24, yaw: Math.PI / 2 },
-			{ x: 6,  z: -23, yaw: 0 },
-			{ x: 18, z: -22, yaw: 0 },
-			{ x: 4,  z: -23, yaw: 0 },
-			{ x: 20, z: -26, yaw: 0 }
-		];
-		world.spawns.t = [
-			{ x: -4, z: 36, yaw: Math.PI },
-			{ x: -10, z: 36, yaw: Math.PI },
-			{ x: -16, z: 36, yaw: Math.PI },
-			{ x: -21, z: 35, yaw: Math.PI },
-			{ x: 4,   z: 36, yaw: Math.PI }
-		];
-		world.spawn = world.spawns.ct[0];
-
-		/* Attack routes: real lanes, sampled from the footprint's A* mesh. */
-		world.routes.A = {
-			main: [
-				{ x: -4, z: 34 }, { x: 5, z: 35 }, { x: 10, z: 35 }, { x: 10, z: 30 },
-				{ x: 13, z: 25 }, { x: 17, z: 23 }, { x: 17, z: 18 }, { x: 17, z: 13 },
-				{ x: 17, z: 8 }, { x: 17, z: 3 }, { x: 21, z: 2 }, { x: 26, z: 2 },
-				{ x: 26, z: 8 }, { x: 29, z: 5 }, { x: 29, z: 0 }, { x: 29, z: -6 },
-				{ x: 28, z: -12 }, { x: 26, z: -19 }, { x: 24, z: -23 }, { x: 24, z: -27 }
-			],
-			flank: [
-				{ x: -4, z: 34 }, { x: -4, z: 27 }, { x: -4, z: 21 }, { x: -4, z: 15 },
-				{ x: -1, z: 12 }, { x: 1, z: 8 }, { x: 1, z: 2 }, { x: 1, z: -4 },
-				{ x: 4, z: -7 }, { x: 9, z: -7 }, { x: 12, z: -10 }, { x: 12, z: -15 },
-				{ x: 13, z: -19 }, { x: 18, z: -20 }, { x: 22, z: -20 }, { x: 24, z: -23 },
-				{ x: 24, z: -27 }
-			]
-		};
-		world.routes.B = {
-			main: [
-				{ x: -15, z: 35 }, { x: -20, z: 35 }, { x: -25, z: 35 }, { x: -28, z: 32 },
-				{ x: -28, z: 27 }, { x: -28, z: 22 }, { x: -28, z: 17 }, { x: -28, z: 12 },
-				{ x: -28, z: 7 }, { x: -28, z: 2 }, { x: -29, z: -1 }, { x: -32, z: -4 },
-				{ x: -32, z: -9 }, { x: -32, z: -13 }, { x: -30, z: -15 }, { x: -25, z: -16 },
-				{ x: -25, z: -21 }, { x: -25, z: -26 }, { x: -25, z: -30 }
-			],
-			flank: [
-				{ x: -4, z: 34 }, { x: -5, z: 28 }, { x: -5, z: 22 }, { x: -5, z: 16 },
-				{ x: -5, z: 10 }, { x: -5, z: 4 }, { x: -5, z: -2 }, { x: -5, z: -8 },
-				{ x: -5, z: -13 }, { x: -6, z: -17 }, { x: -9, z: -20 }, { x: -15, z: -21 },
-				{ x: -20, z: -21 }, { x: -25, z: -22 }, { x: -25, z: -27 }, { x: -25, z: -30 }
-			]
-		};
-		world.routes.ct = {
-			A: [
-				{ x: 12, z: -24 }, { x: 16, z: -24 }, { x: 20, z: -24 },
-				{ x: 24, z: -24 }, { x: 24, z: -27 }
-			],
-			B: [
-				{ x: 12, z: -24 }, { x: 8, z: -24 }, { x: 4, z: -24 }, { x: 0, z: -23 },
-				{ x: -4, z: -23 }, { x: -8, z: -23 }, { x: -12, z: -23 }, { x: -16, z: -23 },
-				{ x: -20, z: -23 }, { x: -23, z: -24 }, { x: -25, z: -27 }
-			],
-			mid: [
-				{ x: 12, z: -23 }, { x: 10, z: -20 }, { x: 9, z: -16 }, { x: 9, z: -11 },
-				{ x: 6, z: -9 }, { x: 1, z: -9 }, { x: 1, z: -4 }, { x: 1, z: 0 },
-				{ x: 2, z: 9 }
-			]
-		};
-
-		/* Defensive spots; lx/lz is what the bot watches while holding. */
-		world.holds.ctA = [
-			{ x: 24.0, z: -28.0, lx: 24.0, lz: -22.0 },
-			{ x: 29.0, z: -24.0, lx: 33.0, lz: -18.0 },
-			{ x: 20.0, z: -31.0, lx: 14.0, lz: -26.0 },
-			{ x: 31.0, z: -31.0, lx: 36.0, lz: -26.0 }
-		];
-		world.holds.ctB = [
-			{ x: -25.0, z: -28.0, lx: -25.0, lz: -22.0 },
-			{ x: -32.0, z: -27.0, lx: -35.0, lz: -22.0 },
-			{ x: -29.0, z: -35.0, lx: -22.0, lz: -32.0 },
-			{ x: -20.0, z: -25.0, lx: -18.0, lz: -20.0 }
-		];
-		world.holds.tA = [
-			{ x: 24.0, z: -26.0, lx: 18.0, lz: -24.0 },
-			{ x: 29.0, z: -25.0, lx: 35.0, lz: -20.0 },
-			{ x: 27.0, z: -31.0, lx: 20.0, lz: -29.0 },
-			{ x: 21.0, z: -30.0, lx: 14.0, lz: -25.0 }
-		];
-		world.holds.tB = [
-			{ x: -25.0, z: -28.0, lx: -19.0, lz: -24.0 },
-			{ x: -31.0, z: -26.0, lx: -35.0, lz: -21.0 },
-			{ x: -28.0, z: -35.0, lx: -22.0, lz: -31.0 },
-			{ x: -21.0, z: -31.0, lx: -15.0, lz: -28.0 }
-		];
-
-		world.callouts = [
-			{ name: 'T SPAWN', x: -10, z: 36, big: true },
-			{ name: 'CT SPAWN', x: 12, z: -24, big: true },
-			{ name: 'A SITE', x: 24.5, z: -28.5, big: true },
-			{ name: 'B SITE', x: -25.5, z: -31, big: true },
-			{ name: 'MID', x: 1, z: 8 },
-			{ name: 'TOP MID', x: -2, z: 25 },
-			{ name: 'MID DOORS', x: 1, z: -16 },
-			{ name: 'XBOX', x: 0, z: -7 },
-			{ name: 'CATWALK', x: 8, z: -6 },
-			{ name: 'SHORT', x: 12, z: -14 },
-			{ name: 'LONG A', x: 33, z: 1 },
-			{ name: 'LONG DOORS', x: 26, z: 8 },
-			{ name: 'OUTSIDE LONG', x: 18, z: 24 },
-			{ name: 'PIT', x: 35, z: 9 },
-			{ name: 'LONG CORNER', x: 29, z: -7 },
-			{ name: 'B DOORS', x: -21, z: -19 },
-			{ name: 'UPPER TUNNELS', x: -30, z: -2 },
-			{ name: 'OUTSIDE TUNNELS', x: -29, z: 15 },
-			{ name: 'B TUNNELS', x: -27, z: 3 },
-			{ name: 'A RAMP', x: 17, z: -25 },
-			{ name: 'GOOSE', x: 31, z: -32 },
-			{ name: 'CT MID', x: 6, z: -21 }
-		];
-
-		var mats = {
-			sand: new THREE.MeshStandardMaterial({ map: tex.sand, color: 0xffffff, roughness: 0.98, metalness: 0 }),
-			brick: new THREE.MeshStandardMaterial({ map: tex.brick, color: 0xffffff, roughness: 0.94, metalness: 0 }),
-			brickDark: new THREE.MeshStandardMaterial({ map: tex.brickDark, color: 0xffffff, roughness: 0.95, metalness: 0 }),
-			crate: new THREE.MeshStandardMaterial({ map: tex.crate, color: 0xffffff, roughness: 0.82, metalness: 0.02 }),
-			plywood: new THREE.MeshStandardMaterial({ map: tex.plywood, color: 0xffffff, roughness: 0.9, metalness: 0.01 }),
-			gold: new THREE.MeshStandardMaterial({ color: 0xd7a24a, roughness: 0.56, metalness: 0.28 }),
-			container: new THREE.MeshStandardMaterial({ map: tex.container, color: 0xffffff, roughness: 0.56, metalness: 0.34 }),
-			containerRust: new THREE.MeshStandardMaterial({ map: tex.containerRust, color: 0xffffff, roughness: 0.62, metalness: 0.3 }),
-			metal: new THREE.MeshStandardMaterial({ map: tex.metal, color: 0xffffff, roughness: 0.52, metalness: 0.55 }),
-			niche: new THREE.MeshStandardMaterial({ color: 0x33434e, roughness: 0.82, metalness: 0.08 }),
-			barrel: new THREE.MeshStandardMaterial({ map: tex.barrel, color: 0xffffff, roughness: 0.64, metalness: 0.3 }),
-			sandbag: new THREE.MeshStandardMaterial({ color: 0xa8916b, roughness: 1, metalness: 0 }),
-			wood: new THREE.MeshStandardMaterial({ color: 0x7f5b36, roughness: 0.9, metalness: 0 }),
-			woodDark: new THREE.MeshStandardMaterial({ color: 0x5c3f25, roughness: 0.94, metalness: 0 }),
-			concrete: new THREE.MeshStandardMaterial({ color: 0x9a907d, roughness: 0.95, metalness: 0 }),
-			roof: new THREE.MeshStandardMaterial({ color: 0x8c7c64, roughness: 0.98, metalness: 0 }),
-			dark: new THREE.MeshStandardMaterial({ color: 0x262421, roughness: 0.9, metalness: 0.1 })
-		};
-
-		/* ---- ground ---- */
+	function createFallbackArena(scene, tex) {
+		var B = 36;
 		var gTex = tex.sand.clone();
 		gTex.needsUpdate = true;
-		gTex.repeat.set(18, 18);
+		gTex.repeat.set(16, 16);
 		var ground = new THREE.Mesh(
-			new THREE.PlaneGeometry(96, 96, 1, 1),
-			new THREE.MeshStandardMaterial({ map: gTex, color: 0xffffff, roughness: 1, metalness: 0 })
+			new THREE.PlaneGeometry(B * 2, B * 2),
+			new THREE.MeshStandardMaterial({ map: gTex, roughness: 1, metalness: 0 })
 		);
 		ground.rotation.x = -Math.PI / 2;
 		ground.receiveShadow = true;
 		scene.add(ground);
-		world.ground = ground;
-		world.meshes.push(ground);
-
-		/* ---- helpers ---- */
-		function addCollider(x, z, w, d, y0, y1, rotY) {
-			var hw = w / 2, hd = d / 2;
-			if (rotY) {
-				var c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
-				hw = (w * c + d * s) / 2;
-				hd = (w * s + d * c) / 2;
-			}
-			world.colliders.push({
-				minX: x - hw, maxX: x + hw,
-				minZ: z - hd, maxZ: z + hd,
-				minY: y0, maxY: y1
-			});
-		}
-
-		/* Static boxes are collected here and merged into one mesh per
-		   material at the end of map construction. This keeps the detailed
-		   Dust 2 geometry at ~40 draw calls instead of thousands. */
-		var boxBatch = {};
-		function addBox(w, h, d, x, z, mat, opts) {
-			opts = opts || {};
-			var collide = opts.collide !== false;
-			var key = mat.uuid + (collide ? '_c' : '_d');
-			var batch = boxBatch[key];
-			if (!batch) {
-				batch = boxBatch[key] = { mat: mat, collide: collide, items: [] };
-			}
-			batch.items.push({
-				w: w, h: h, d: d, x: x, z: z,
-				y: opts.y || 0, rotY: opts.rotY || 0, unit: opts.unit || 2
-			});
-			if (collide) addCollider(x, z, w, d, opts.y || 0, (opts.y || 0) + h, opts.rotY || 0);
-			return null;
-		}
-
-		function mergeBoxBatches() {
-			Object.keys(boxBatch).forEach(function (key) {
-				var batch = boxBatch[key];
-				if (!batch.items.length) return;
-				var positions = [], normals = [], uvs = [], indices = [];
-				var vertOffset = 0;
-				for (var i = 0; i < batch.items.length; i++) {
-					var it = batch.items[i];
-					var geo = boxGeo(it.w, it.h, it.d, it.unit);
-					var mtx = new THREE.Matrix4().makeRotationY(it.rotY || 0);
-					mtx.setPosition(it.x, it.y + it.h / 2, it.z);
-					geo.applyMatrix4(mtx);
-					var pa = geo.attributes.position.array;
-					var na = geo.attributes.normal.array;
-					var ua = geo.attributes.uv.array;
-					var ia = geo.index.array;
-					for (var p = 0; p < pa.length; p++) positions.push(pa[p]);
-					for (var n = 0; n < na.length; n++) normals.push(na[n]);
-					for (var u = 0; u < ua.length; u++) uvs.push(ua[u]);
-					for (var k = 0; k < ia.length; k++) indices.push(ia[k] + vertOffset);
-					vertOffset += pa.length / 3;
-					geo.dispose();
-				}
-				var merged = new THREE.BufferGeometry();
-				merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-				merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-				merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-				merged.setIndex(indices);
-				merged.computeBoundingSphere();
-				var mesh = new THREE.Mesh(merged, batch.mat);
-				mesh.castShadow = batch.collide;
-				mesh.receiveShadow = true;
-				scene.add(mesh);
-				if (batch.collide) world.meshes.push(mesh);
-				else world.deco.push(mesh);
-			});
-			boxBatch = {};
-		}
-
-		function addCylinder(rt, rb, h, x, z, mat, opts) {
-			opts = opts || {};
-			var geo = new THREE.CylinderGeometry(rt, rb, h, opts.segments || 14);
-			var mesh = new THREE.Mesh(geo, mat);
-			mesh.position.set(x, (opts.y || 0) + h / 2, z);
-			mesh.castShadow = opts.cast !== false && opts.collide !== false;
-			mesh.receiveShadow = true;
-			scene.add(mesh);
-			if (opts.collide !== false) {
-				world.meshes.push(mesh);
-				addCollider(x, z, Math.max(rt, rb) * 2, Math.max(rt, rb) * 2, opts.y || 0, (opts.y || 0) + h, 0);
-			} else {
-				world.deco.push(mesh);
-			}
-			return mesh;
-		}
-
-		function addDecal(tex2, x, z, size, rot) {
-			var mat = new THREE.MeshBasicMaterial({
-				map: tex2, transparent: true, opacity: 0.9, depthWrite: false,
-				polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-			});
-			var m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-			m.rotation.x = -Math.PI / 2;
-			m.rotation.z = rot || 0;
-			m.position.set(x, 0.021, z);
-			scene.add(m);
-			world.deco.push(m);
-			return m;
-		}
-
-		function addSign(letter, x, y, z, rotY, size) {
-			var t = letter === 'A' ? tex.signA : tex.signB;
-			var group = new THREE.Group();
-			var mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide });
-			var m = new THREE.Mesh(new THREE.PlaneGeometry(size || 3, size || 3), mat);
-			m.position.y = y;
-			group.add(m);
-			var frame = new THREE.Mesh(new THREE.BoxGeometry((size || 3) + 0.35, (size || 3) + 0.35, 0.16), mats.woodDark);
-			frame.position.set(0, y, -0.1);
-			group.add(frame);
-			for (var s = -1; s <= 1; s += 2) {
-				var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, y + 0.4, 6), mats.metal);
-				pole.position.set(s * (size || 3) * 0.38, (y + 0.4) / 2 - 0.2, -0.12);
-				group.add(pole);
-			}
-			group.position.set(x, 0, z);
-			group.rotation.y = rotY;
-			scene.add(group);
-			world.deco.push(group);
-			return group;
-		}
-
-		/* thin plywood boards: bullets pass, bodies do not */
-		function addThinPanel(w, h, d, x, z) {
-			addBox(w, h, d, x, z, mats.plywood, { unit: 2.4 });
-			addBox(w + 0.12, 0.08, d + 0.08, x, z, mats.metal, { y: h - 0.02, collide: false });
-			var alongX = w >= d;
-			if (alongX) {
-				addBox(0.1, h, d + 0.08, x - w / 2, z, mats.metal, { collide: false });
-				addBox(0.1, h, d + 0.08, x + w / 2, z, mats.metal, { collide: false });
-				addBox(w - 0.12, 0.07, 0.02, x, z + d / 2 + 0.011, mats.gold, { y: h * 0.53, collide: false });
-			} else {
-				addBox(w + 0.08, h, 0.1, x, z - d / 2, mats.metal, { collide: false });
-				addBox(w + 0.08, h, 0.1, x, z + d / 2, mats.metal, { collide: false });
-				addBox(0.02, 0.07, d - 0.12, x + w / 2 + 0.011, z, mats.gold, { y: h * 0.53, collide: false });
-			}
-		}
-
-		/* ----------------------------------------------------------------
-		   perimeter walls. The wall box is offset *outward* so the
-		   playable side of the footprint keeps its full width: this is
-		   what lets the narrow 1–2 m Dust 2 elbows stay walkable.
-		   ---------------------------------------------------------------- */
-		function wallRunX(x0, x1, z, outward, dark) {
-			var len = x1 - x0;
-			if (len < 0.05) return;
-			var h = (len > 14 ? 5.5 : 4.5) + ((Math.abs(Math.round(x0 * 5 + z * 7)) % 3) * 0.28);
-			var cx = (x0 + x1) / 2;
-			var cz = z + outward * 0.37;
-			addBox(len + 0.02, h, 0.74, cx, cz, dark ? mats.brickDark : mats.brick, { unit: 2.35 });
-			addBox(len + 0.06, 0.28, 1.04, cx, cz, mats.concrete, { y: h - 0.14, collide: false, unit: 2.6 });
-			addBox(len, 0.55, 0.94, cx, cz, mats.brickDark, { y: 0, collide: false, unit: 2.4 });
-			addBox(len, 0.12, 0.9, cx, cz, mats.concrete, { y: 2.2, collide: false, unit: 2.4 });
-			if (len > 4) {
-				for (var nx = x0 + 2.2; nx < x1 - 1.6; nx += 9.2) {
-					addBox(1.15, 1.7, 0.05, nx, z - outward * 0.06, mats.niche, { y: 1.4, collide: false, unit: 1.4 });
-					addBox(1.5, 0.1, 0.16, nx, z - outward * 0.08, mats.concrete, { y: 1.3, collide: false, unit: 1.4 });
-					addBox(1.45, 0.14, 0.14, nx, z - outward * 0.08, mats.concrete, { y: 3.12, collide: false, unit: 1.4 });
-					addBox(0.1, 2.35, 0.08, nx - 0.75, z - outward * 0.1, mats.wood, { y: 1.05, collide: false, unit: 1.2 });
-					addBox(0.1, 2.35, 0.08, nx + 0.75, z - outward * 0.1, mats.wood, { y: 1.05, collide: false, unit: 1.2 });
-				}
-			}
-			if (len > 7) {
-				for (var px = x0 + 3.2; px < x1 - 1.6; px += 6.5) {
-					addBox(0.85, h + 0.34, 1.08, px, cz, mats.brickDark, { unit: 2.4 });
-					addBox(1.1, 0.2, 1.3, px, cz, mats.concrete, { y: h + 0.14, collide: false, unit: 2.4 });
-				}
-			}
-		}
-		function wallRunZ(x, z0, z1, outward, dark) {
-			var len = z1 - z0;
-			if (len < 0.05) return;
-			var h = (len > 14 ? 5.5 : 4.5) + ((Math.abs(Math.round(z0 * 5 + x * 7)) % 3) * 0.28);
-			var cz = (z0 + z1) / 2;
-			var cx = x + outward * 0.37;
-			addBox(0.74, h, len + 0.02, cx, cz, dark ? mats.brickDark : mats.brick, { unit: 2.35 });
-			addBox(1.04, 0.28, len + 0.06, cx, cz, mats.concrete, { y: h - 0.14, collide: false, unit: 2.6 });
-			addBox(0.94, 0.55, len, cx, cz, mats.brickDark, { y: 0, collide: false, unit: 2.4 });
-			addBox(0.9, 0.12, len, cx, cz, mats.concrete, { y: 2.2, collide: false, unit: 2.4 });
-			if (len > 4) {
-				for (var nz = z0 + 2.2; nz < z1 - 1.6; nz += 9.2) {
-					addBox(0.05, 1.7, 1.15, x - outward * 0.06, nz, mats.niche, { y: 1.4, collide: false, unit: 1.4 });
-					addBox(0.16, 0.1, 1.5, x - outward * 0.08, nz, mats.concrete, { y: 1.3, collide: false, unit: 1.4 });
-					addBox(0.14, 0.14, 1.45, x - outward * 0.08, nz, mats.concrete, { y: 3.12, collide: false, unit: 1.4 });
-					addBox(0.08, 2.35, 0.1, x - outward * 0.1, nz - 0.75, mats.wood, { y: 1.05, collide: false, unit: 1.2 });
-					addBox(0.08, 2.35, 0.1, x - outward * 0.1, nz + 0.75, mats.wood, { y: 1.05, collide: false, unit: 1.2 });
-				}
-			}
-			if (len > 7) {
-				for (var pz = z0 + 3.2; pz < z1 - 1.6; pz += 6.5) {
-					addBox(1.08, h + 0.34, 0.85, cx, pz, mats.brickDark, { unit: 2.4 });
-					addBox(1.3, 0.2, 1.1, cx, pz, mats.concrete, { y: h + 0.14, collide: false, unit: 2.4 });
-				}
-			}
-		}
-
-		function buildBoundaryWalls() {
-			var z, x, run;
-			for (z = -BOUNDS; z < BOUNDS; z++) {
-				/* north face */
-				run = null;
-				for (x = -BOUNDS; x < BOUNDS; x++) {
-					var w = walkableAt(x + 0.5, z + 0.5);
-					var n = walkableAt(x + 0.5, z - 0.5);
-					if (w && !n) { if (run === null) run = x; }
-					else if (run !== null) { wallRunX(run, x, z, -1, (run + z) % 3 === 0); run = null; }
-				}
-				if (run !== null) wallRunX(run, BOUNDS, z, -1, (run + z) % 3 === 0);
-				/* south face */
-				run = null;
-				for (x = -BOUNDS; x < BOUNDS; x++) {
-					var w2 = walkableAt(x + 0.5, z + 0.5);
-					var s2 = walkableAt(x + 0.5, z + 1.5);
-					if (w2 && !s2) { if (run === null) run = x; }
-					else if (run !== null) { wallRunX(run, x, z + 1, 1, (run + z) % 4 === 0); run = null; }
-				}
-				if (run !== null) wallRunX(run, BOUNDS, z + 1, 1, (run + z) % 4 === 0);
-			}
-			for (x = -BOUNDS; x < BOUNDS; x++) {
-				/* west face */
-				run = null;
-				for (z = -BOUNDS; z < BOUNDS; z++) {
-					var w3 = walkableAt(x + 0.5, z + 0.5);
-					var ww = walkableAt(x - 0.5, z + 0.5);
-					if (w3 && !ww) { if (run === null) run = z; }
-					else if (run !== null) { wallRunZ(x, run, z, -1, (x + run) % 3 === 0); run = null; }
-				}
-				if (run !== null) wallRunZ(x, run, BOUNDS, -1, (x + BOUNDS) % 3 === 0);
-				/* east face */
-				run = null;
-				for (z = -BOUNDS; z < BOUNDS; z++) {
-					var w4 = walkableAt(x + 0.5, z + 0.5);
-					var ee = walkableAt(x + 1.5, z + 0.5);
-					if (w4 && !ee) { if (run === null) run = z; }
-					else if (run !== null) { wallRunZ(x + 1, run, z, 1, (x + z) % 4 === 0); run = null; }
-				}
-				if (run !== null) wallRunZ(x + 1, run, BOUNDS, 1, (x + BOUNDS) % 4 === 0);
-			}
-		}
-		buildBoundaryWalls();
-
-		/* Large enclosed non-walkable blocks are building volumes, not thin
-		   walls. Fill them with real solid boxes so a round that passes a thin
-		   board cannot cross the whole block and emerge in the courtyard.
-		   Small wall corners keep their thin collider and remain wallbangable. */
-		function buildSolidBlocks() {
-			world.solidBlocks = [];
-			var W = BOUNDS * 2, H = BOUNDS * 2;
-			var outside = new Uint8Array(W * H);
-			var stack = [];
-			for (var x = 0; x < W; x++) {
-				for (var z = 0; z < H; z++) {
-					var edge = (x === 0 || z === 0 || x === W - 1 || z === H - 1);
-					if (!edge) continue;
-					var ix = z * W + x;
-					if (!walkableAt(x - BOUNDS + 0.5, z - BOUNDS + 0.5)) { outside[ix] = 1; stack.push(ix); }
-				}
-			}
-			while (stack.length) {
-				var ci = stack.pop();
-				var cx = ci % W, cz = (ci / W) | 0;
-				var nb = [ci - 1, ci + 1, ci - W, ci + W];
-				for (var n = 0; n < 4; n++) {
-					var ni = nb[n];
-					if (ni < 0 || ni >= W * H) continue;
-					var nx = ni % W, nz = (ni / W) | 0;
-					if (Math.abs(nx - cx) + Math.abs(nz - cz) !== 1) continue;
-					if (outside[ni]) continue;
-					if (walkableAt(nx - BOUNDS + 0.5, nz - BOUNDS + 0.5)) continue;
-					outside[ni] = 1; stack.push(ni);
-				}
-			}
-			var seen = new Uint8Array(W * H);
-			for (var sx = 0; sx < W; sx++) {
-				for (var sz = 0; sz < H; sz++) {
-					var si = sz * W + sx;
-					if (seen[si] || outside[si] || walkableAt(sx - BOUNDS + 0.5, sz - BOUNDS + 0.5)) continue;
-					var comp = [si], head = 0;
-					seen[si] = 1;
-					while (head < comp.length) {
-						var pi = comp[head++];
-						var px = pi % W, pz = (pi / W) | 0;
-						var pnb = [pi - 1, pi + 1, pi - W, pi + W];
-						for (var pn = 0; pn < 4; pn++) {
-							var qi = pnb[pn];
-							if (qi < 0 || qi >= W * H) continue;
-							var qx = qi % W, qz = (qi / W) | 0;
-							if (Math.abs(qx - px) + Math.abs(qz - pz) !== 1) continue;
-							if (seen[qi] || outside[qi] || walkableAt(qx - BOUNDS + 0.5, qz - BOUNDS + 0.5)) continue;
-							seen[qi] = 1; comp.push(qi);
-						}
-					}
-					if (comp.length < 12) continue;
-					var bminX = 1e9, bmaxX = -1e9, bminZ = 1e9, bmaxZ = -1e9;
-					for (var bi = 0; bi < comp.length; bi++) {
-						var bcx = comp[bi] % W, bcz = (comp[bi] / W) | 0;
-						if (bcx < bminX) bminX = bcx; if (bcx > bmaxX) bmaxX = bcx;
-						if (bcz < bminZ) bminZ = bcz; if (bcz > bmaxZ) bmaxZ = bcz;
-					}
-					world.solidBlocks.push({
-						area: comp.length,
-						x0: bminX - BOUNDS, x1: bmaxX - BOUNDS + 1,
-						z0: bminZ - BOUNDS, z1: bmaxZ - BOUNDS + 1,
-						cx: (bminX + bmaxX) / 2 - BOUNDS + 0.5,
-						cz: (bminZ + bmaxZ) / 2 - BOUNDS + 0.5
-					});
-					/* one solid box per horizontal run; this preserves doors and
-					   keeps the collider count low enough for ray tests */
-					var rows = {};
-					for (var k = 0; k < comp.length; k++) {
-						var cell = comp[k];
-						var cxx = cell % W, czz = (cell / W) | 0;
-						if (!rows[czz]) rows[czz] = [];
-						rows[czz].push(cxx);
-					}
-					Object.keys(rows).forEach(function (rz) {
-						var xs = rows[rz].sort(function (a, b) { return a - b; });
-						var run = 1;
-						for (var q = 0; q <= xs.length; q++) {
-							if (q < xs.length && q > 0 && xs[q] === xs[q - 1] + 1) { run++; continue; }
-							if (q > 0) {
-								var end = xs[q - 1], start = end - run + 1;
-								var runLen = run;
-								addBox(runLen, 5.2, 1.0,
-									start - BOUNDS + runLen / 2,
-									+rz - BOUNDS + 0.5,
-									mats.brickDark, { collide: true, unit: 2.6 });
-							}
-							run = 1;
-						}
-					});
-				}
-			}
-		}
-		/* ---- door frames, arches and windows at the real chokepoints ---- */
-		function addDoorFrame(x, z, width, alongX, wood) {
-			var post = 0.62, h = 3.6;
-			if (alongX) {
-				addBox(post, h, 0.92, x - width / 2 - post / 2, z, mats.brickDark, { unit: 2 });
-				addBox(post, h, 0.92, x + width / 2 + post / 2, z, mats.brickDark, { unit: 2 });
-				addBox(width + post * 2, 0.58, 1.02, x, z, mats.brickDark, { y: h, unit: 2 });
-				addBox(width + post * 2, 0.16, 1.14, x, z, mats.concrete, { y: h + 0.58, unit: 2, collide: false });
-				if (wood) {
-					addBox(0.16, 2.55, width / 2 - 0.33, x - width / 2 + 0.38, z + 0.66, mats.wood, { y: 0, rotY: 0.42, collide: false });
-					addBox(0.16, 2.55, width / 2 - 0.33, x + width / 2 - 0.38, z + 0.66, mats.wood, { y: 0, rotY: -0.42, collide: false });
-					addBox(0.1, 2.55, 0.1, x - width / 2 + 0.22, z + 0.98, mats.gold, { y: 0.1, collide: false });
-					addBox(0.1, 2.55, 0.1, x + width / 2 - 0.22, z + 0.98, mats.gold, { y: 0.1, collide: false });
-				}
-			} else {
-				addBox(0.92, h, post, x, z - width / 2 - post / 2, mats.brickDark, { unit: 2 });
-				addBox(0.92, h, post, x, z + width / 2 + post / 2, mats.brickDark, { unit: 2 });
-				addBox(1.02, 0.58, width + post * 2, x, z, mats.brickDark, { y: h, unit: 2 });
-				addBox(1.14, 0.16, width + post * 2, x, z, mats.concrete, { y: h + 0.58, unit: 2, collide: false });
-				if (wood) {
-					addBox(width / 2 - 0.33, 2.55, 0.16, x + 0.66, z - width / 2 + 0.38, mats.wood, { y: 0, rotY: 0.42, collide: false });
-					addBox(width / 2 - 0.33, 2.55, 0.16, x + 0.66, z + width / 2 - 0.38, mats.wood, { y: 0, rotY: -0.42, collide: false });
-				}
-			}
-		}
-		function addArch(x, z, width, alongX) {
-			var post = 0.72, h = 4.15;
-			if (alongX) {
-				addBox(post, h, 0.86, x - width / 2 - post / 2, z, mats.brickDark, { unit: 2 });
-				addBox(post, h, 0.86, x + width / 2 + post / 2, z, mats.brickDark, { unit: 2 });
-				addBox(width + post * 2, 0.56, 0.96, x, z, mats.brickDark, { y: h, unit: 2 });
-				addBox(width + post * 2, 0.2, 1.1, x, z, mats.concrete, { y: h + 0.56, collide: false, unit: 2 });
-			} else {
-				addBox(0.86, h, post, x, z - width / 2 - post / 2, mats.brickDark, { unit: 2 });
-				addBox(0.86, h, post, x, z + width / 2 + post / 2, mats.brickDark, { unit: 2 });
-				addBox(0.96, 0.56, width + post * 2, x, z, mats.brickDark, { y: h, unit: 2 });
-				addBox(1.1, 0.2, width + post * 2, x, z, mats.concrete, { y: h + 0.56, collide: false, unit: 2 });
-			}
-		}
-		function addWindow(x, z, rotY, width, height) {
-			var group = new THREE.Group();
-			var frame = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, height + 0.3, 0.22), mats.woodDark);
-			group.add(frame);
-			var pane = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.1), mats.dark);
-			pane.position.z = 0.08;
-			group.add(pane);
-			var bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, height, 0.14), mats.wood);
-			group.add(bar1);
-			var bar2 = new THREE.Mesh(new THREE.BoxGeometry(width, 0.1, 0.14), mats.wood);
-			group.add(bar2);
-			group.position.set(x, height / 2 + 1.2, z);
-			group.rotation.y = rotY || 0;
-			scene.add(group);
-			world.deco.push(group);
-			return group;
-		}
-
-		/* mid doors, long doors, B doors, tunnel arches */
-		addDoorFrame(1.0, -16.0, 5.6, true, true);
-		addDoorFrame(26.0, 8.0, 5.2, true, true);
-		addDoorFrame(-22.0, -19.0, 6.0, true, true);
-		addDoorFrame(-21.0, -31.0, 3.8, false, false);
-		addArch(-28.0, 16.0, 5.2, true);
-		addArch(-28.0, 6.0, 4.6, true);
-		addArch(-29.0, -3.0, 4.4, true);
-		addArch(-2.0, 27.0, 5.2, true);
-		addArch(12.0, -33.0, 4.4, true);
-		/* tunnel roof ribs: the left-hand tunnels read as covered passages */
-		addBox(7.0, 0.42, 1.4, -28.0, 16.0, mats.brickDark, { y: 4.25, collide: false, unit: 2.4 });
-		addBox(6.4, 0.42, 1.4, -28.0, 6.0, mats.brickDark, { y: 4.25, collide: false, unit: 2.4 });
-		addBox(6.2, 0.42, 1.4, -29.0, -3.0, mats.brickDark, { y: 4.25, collide: false, unit: 2.4 });
-		addBox(7.0, 0.42, 1.4, -2.0, 27.0, mats.brickDark, { y: 4.25, collide: false, unit: 2.4 });
-		addBox(6.0, 0.42, 1.4, 12.0, -33.0, mats.brickDark, { y: 4.25, collide: false, unit: 2.4 });
-		wallLamp(-31.0, 10.0, Math.PI / 2);
-		wallLamp(-30.0, -5.0, Math.PI / 2);
-		pipeRun(-25.8, 12.0, 18.0, false, 3.6);
-
-		/* ---- cover helpers ---- */
-		function crate(x, z, s, stack, rot) {
-			s = s || 1.7;
-			stack = stack || 1;
-			for (var i = 0; i < stack; i++) {
-				addBox(s, s, s, x + (i ? rand(-0.18, 0.18) : 0), z + (i ? rand(-0.18, 0.18) : 0), mats.crate, {
-					y: i * s, rotY: rot || 0, unit: 1.7
-				});
-			}
-		}
-		function barrel(x, z) {
-			addCylinder(0.48, 0.48, 1.15, x, z, mats.barrel, { unit: 1.2 });
-		}
-	function container(x, z, w, h, d, mat, rot) {
-			addBox(w, h, d, x, z, mat, { unit: 2.7, rotY: rot || 0 });
-			var along = w >= d;
-			var len = along ? w : d;
-			for (var i = 0; i < Math.floor(len / 1.4); i++) {
-				var off = -len / 2 + 0.7 + i * 1.4;
-				addBox(along ? 0.12 : w + 0.08, h - 0.15, along ? d + 0.08 : 0.12,
-					along ? x + off : x, along ? z : z + off, mats.metal,
-					{ y: 0.05, collide: false, unit: 2.2, rotY: rot || 0 });
-			}
-		}
-		function car(x, z, rot) {
-			addBox(4.2, 0.85, 1.9, x, z, mats.container, { unit: 2.2, rotY: rot || 0 });
-			addBox(2.3, 0.72, 1.7, x - 0.2, z, mats.containerRust, { unit: 2.2, rotY: rot || 0, y: 0.85 });
-			var sx = Math.cos(rot || 0), sz = -Math.sin(rot || 0);
-			[[-1.35, -0.95], [1.35, -0.95], [-1.35, 0.95], [1.35, 0.95]].forEach(function (o) {
-				var wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), mats.dark);
-				wheel.rotation.z = Math.PI / 2;
-				wheel.position.set(x + o[0] * sx + o[1] * sz, 0.44, z + o[0] * sz - o[1] * sx);
-				wheel.castShadow = true;
-				scene.add(wheel);
-				world.deco.push(wheel);
-			});
-		}
-		function planter(x, z) {
-			addBox(1.7, 0.4, 0.9, x, z, mats.concrete, { unit: 1.6 });
-			addBox(1.45, 0.18, 0.7, x, z, mats.sandbag, { y: 0.4, collide: false, unit: 1.6 });
-			for (var i = 0; i < 3; i++) {
-				var bush = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 5), new THREE.MeshStandardMaterial({ color: 0x526b39, roughness: 1 }));
-				bush.position.set(x + (i - 1) * 0.45, 0.72, z + rand(-0.1, 0.1));
-				bush.scale.y = 0.72;
-				bush.castShadow = true;
-				scene.add(bush);
-				world.deco.push(bush);
-			}
-		}
-		function lampPost(x, z) {
-			addCylinder(0.07, 0.09, 4.2, x, z, mats.metal, { unit: 1.2 });
-			addBox(0.85, 0.12, 0.12, x + 0.4, z, mats.metal, { y: 4.0, collide: false });
-			addBox(0.34, 0.24, 0.34, x + 0.8, z, mats.gold, { y: 3.78, collide: false });
-		}
-		function pallet(x, z, rot) {
-			addBox(1.5, 0.18, 1.1, x, z, mats.wood, { unit: 1.2, rotY: rot || 0 });
-			addBox(1.3, 0.5, 0.9, x, z, mats.crate, { y: 0.18, rotY: rot || 0 });
-		}
-		function acUnit(x, z, y) {
-			addBox(1.15, 0.82, 0.95, x, z, mats.metal, { y: y || 0, unit: 1.6 });
-			addBox(0.9, 0.1, 0.7, x, z, mats.dark, { y: (y || 0) + 0.84, collide: false, unit: 1.6 });
-		}
-
-		function awning(x, z, w, d, color, rot) {
-			var cloth = new THREE.MeshStandardMaterial({ color: color || 0x9b6b4a, roughness: 0.92, side: THREE.DoubleSide });
-			var roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, d), cloth);
-			roof.position.set(x, 3.15, z);
-			roof.rotation.y = rot || 0;
-			roof.rotation.x = 0.1;
-			roof.castShadow = true;
-			scene.add(roof);
-			world.deco.push(roof);
-			for (var sx = -1; sx <= 1; sx += 2) {
-				for (var sz = -1; sz <= 1; sz += 2) {
-					var post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.1, 5), mats.metal);
-					post.position.set(x + sx * (w / 2 - 0.25), 1.55, z + sz * (d / 2 - 0.2));
-					post.castShadow = true;
-					scene.add(post);
-					world.deco.push(post);
-				}
-			}
-		}
-
-		function pipeRun(x, z, len, alongX, h) {
-			var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, len, 6), mats.metal);
-			pipe.rotation.z = alongX ? Math.PI / 2 : 0;
-			if (!alongX) pipe.rotation.x = Math.PI / 2;
-			pipe.position.set(x, h || 2.9, z);
-			pipe.castShadow = true;
-			scene.add(pipe);
-			world.deco.push(pipe);
-			for (var i = -1; i <= 1; i++) {
-				var band = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 5, 8), mats.dark);
-				band.rotation.y = alongX ? Math.PI / 2 : 0;
-				if (!alongX) band.rotation.x = Math.PI / 2;
-				band.position.set(alongX ? x + i * len * 0.3 : x, h || 2.9, alongX ? z : z + i * len * 0.3);
-				scene.add(band);
-				world.deco.push(band);
-			}
-		}
-
-		function hangingCloth(x, z, w, h, color, rot) {
-			var cloth = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({
-				color: color || 0x8f3f30, roughness: 0.96, side: THREE.DoubleSide
-			}));
-			cloth.position.set(x, 2.6, z);
-			cloth.rotation.y = rot || 0;
-			cloth.castShadow = true;
-			scene.add(cloth);
-			world.deco.push(cloth);
-		}
-
-		function roofTank(x, z, y) {
-			addCylinder(0.65, 0.65, 1.25, x, z, mats.metal, { y: y || 0, collide: false, unit: 1.4 });
-			addBox(1.5, 0.18, 1.5, x, z, mats.dark, { y: (y || 0) + 1.25, collide: false, unit: 1.4 });
-		}
-
-		function wallLamp(x, z, rot) {
-			var arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.08), mats.metal);
-			arm.position.set(x, 3.1, z);
-			arm.rotation.y = rot || 0;
-			scene.add(arm);
-			world.deco.push(arm);
-			var lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.3), mats.gold);
-			lamp.position.set(x + Math.cos(rot || 0) * 0.32, 3.0, z - Math.sin(rot || 0) * 0.32);
-			scene.add(lamp);
-			world.deco.push(lamp);
-		}
-
-		/* ---- buildings over the non-walkable blocks (visual skyline) ---- */
-		/* A rejected skyline footprint (its corners clip a playable lane) still
-		   gets a solid inner core. Only non-walkable cells are filled, so the
-		   lane stays open while the building body stops bullets. */
-		function solidFillRect(x, z, w, d) {
-			var gx0 = Math.floor(x - w / 2 + BOUNDS);
-			var gx1 = Math.floor(x + w / 2 - 0.001 + BOUNDS);
-			var gz0 = Math.floor(z - d / 2 + BOUNDS);
-			var gz1 = Math.floor(z + d / 2 - 0.001 + BOUNDS);
-			var cells = 0;
-			for (var gz = gz0; gz <= gz1; gz++) {
-				var run = 0;
-				for (var gx = gx0; gx <= gx1 + 1; gx++) {
-					var solid = false;
-					if (gx <= gx1) {
-						var wx = gx - BOUNDS + 0.5, wz = gz - BOUNDS + 0.5;
-						solid = !walkableAt(wx, wz);
-					}
-					if (solid) { run++; cells++; }
-					else if (run > 0) {
-						var end = gx - 1;
-						addBox(run, 5.2, 1.0,
-							end - run + 1 - BOUNDS + run / 2,
-							gz - BOUNDS + 0.5,
-							mats.brickDark, { collide: true, unit: 2.6 });
-						run = 0;
-					}
-				}
-			}
-			if (cells >= 6) return true;
-			return cells > 0;
-		}
-
-		function building(x, z, w, d, h, roofM) {
-			var clipsLane = walkableAt(x - w / 2 + 0.6, z - d / 2 + 0.6) || walkableAt(x + w / 2 - 0.6, z - d / 2 + 0.6) ||
-				walkableAt(x - w / 2 + 0.6, z + d / 2 - 0.6) || walkableAt(x + w / 2 - 0.6, z + d / 2 - 0.6) ||
-				walkableAt(x, z);
-			if (clipsLane) return null;
-			addBox(w, h, d, x, z, mats.brick, { collide: false, unit: 3.8 });
-			addBox(w + 0.35, 0.5, d + 0.35, x, z, mats.concrete, { y: h, collide: false, unit: 3.8 });
-			addBox(w - 0.9, 0.34, d - 0.9, x, z, roofM || mats.roof, { y: h + 0.5, collide: false, unit: 3.8 });
-			/* windows on the south face */
-			for (var i = -1; i <= 1; i++) {
-				addBox(0.82, 1.0, 0.12, x + i * (w / 3.2), z + d / 2 + 0.03, mats.dark, { y: h * 0.55, collide: false, unit: 1.6 });
-				addBox(0.94, 1.12, 0.06, x + i * (w / 3.2), z + d / 2 + 0.09, mats.woodDark, { y: h * 0.55 - 0.06, collide: false, unit: 1.6 });
-			}
-			acUnit(x + w / 4, z - d / 4, h + 0.84);
-			if (Math.abs(Math.round(x + z)) % 3 === 0) roofTank(x - w / 4, z + d / 4, h + 0.5);
-			return true;
-		}
-		building(-15, -6, 9, 7, 7.2);
-		building(-6, 0, 6, 7, 6.0);
-		building(12, -1, 8, 8, 7.6);
-		building(24, -15, 10, 7, 8.0);
-		building(-6, -31, 9, 8, 7.0);
-		building(3, 15, 9, 8, 6.4);
-		building(-16, 18, 9, 8, 7.4);
-		building(22, 12, 8, 7, 6.8);
-		building(-34, -21, 5, 6, 5.4);
-		building(33, -39, 8, 6, 6.2);
-		building(-33, 41, 9, 5, 5.2);
-		building(14, 41, 10, 5, 5.6);
-
-		/* ---- thin penetrable boards: wallbang lanes ---- */
-		addThinPanel(3.6, 2.3, 0.24, 30.5, -3.2);
-		addThinPanel(0.24, 2.3, 3.8, -19.6, -27.0);
-		addThinPanel(3.8, 2.3, 0.24, -8.0, -12.0);
-
-		/* ---- T spawn ---- */
-		crate(-20.0, 37.2, 1.7, 1, 0.1);
-		crate(2.5, 37.0, 1.6, 1, -0.12);
-		barrel(-22.5, 34.0);
-		barrel(5.0, 34.5);
-		planter(-6.0, 32.0);
-		planter(8.0, 33.5);
-		lampPost(-24.0, 31.0);
-		lampPost(10.0, 31.0);
-		addDecal(tex.spawnT, -10, 37.5, 9, Math.PI);
-		awning(-18.0, 33.0, 6.5, 3.0, 0x9b6b4a, 0);
-		awning(7.0, 32.5, 6.0, 2.8, 0x50606b, 0);
-		wallLamp(-27.0, 31.5, 0);
-		wallLamp(9.0, 34.0, Math.PI);
-		pipeRun(-26.0, 30.0, 9.0, false, 3.4);
-		pipeRun(8.0, 33.0, 7.0, true, 3.3);
-
-		/* ---- T ramp / outside long ---- */
-		crate(13.0, 31.0, 1.6, 1, 0.08);
-		crate(17.0, 28.0, 1.5, 1);
-		crate(20.0, 24.0, 1.7, 1, -0.06);
-		container(23.0, 27.5, 2.6, 2.2, 2.0, mats.containerRust, 0.04);
-		barrel(18.0, 19.5);
-		barrel(19.1, 19.0);
-		pallet(26.0, 22.0, 0.15);
-		lampPost(28.0, 26.0);
-		awning(20.0, 27.5, 5.5, 2.6, 0x7d5f45, 0.2);
-		pipeRun(15.0, 19.0, 10.0, false, 3.5);
-		wallLamp(31.0, 21.0, Math.PI);
-
-		/* ---- vertical mid / suicide ---- */
-		crate(-2.0, 24.0, 1.4, 1, 0.06);
-		crate(-2.2, 18.0, 1.3, 1);
-		crate(0.0, 12.0, 1.35, 1, -0.05);
-		barrel(2.6, 15.0);
-		crate(2.6, 5.0, 1.4, 1, 0.04);
-		crate(-1.8, 1.5, 1.45, 1);
-		/* xbox */
-		crate(0.0, -7.0, 1.75, 1, 0.03);
-		crate(0.2, -5.2, 1.2, 1, -0.1);
-		crate(4.0, -16.0, 1.4, 1);
-		addThinPanel(0.24, 2.2, 3.0, -2.2, 3.0);
-		awning(-4.5, 12.5, 2.0, 4.2, 0x51616d, Math.PI / 2);
-		wallLamp(-4.0, 20.0, -Math.PI / 2);
-		pipeRun(-4.0, 6.0, 12.0, false, 3.6);
-
-		/* ---- catwalk / short ---- */
-		crate(7.0, -7.0, 1.45, 1, 0.1);
-		crate(9.5, -9.0, 1.3, 1);
-		crate(12.0, -15.0, 1.5, 1, -0.04);
-		container(14.0, -10.0, 2.2, 2.0, 1.8, mats.containerRust, 0.02);
-		barrel(10.0, -4.5);
-		crate(13.0, -20.0, 1.4, 1);
-
-		/* ---- CT spawn ---- */
-		container(18.0, -27.0, 4.2, 2.3, 2.2, mats.containerRust, 0.02);
-		crate(6.0, -22.0, 1.5, 1);
-		crate(18.0, -22.0, 1.4, 1, 0.03);
-		addDecal(tex.spawnCT, 12, -23.0, 9, 0);
-		lampPost(20.0, -27.0);
-		planter(4.0, -27.0);
-		pipeRun(2.0, -22.0, 12.0, true, 3.6);
-		wallLamp(21.0, -22.0, Math.PI);
-
-		/* ---- A site ---- */
-		crate(22.0, -30.0, 1.7, 1, 0.06);
-		crate(27.0, -32.0, 1.6, 1);
-		crate(29.0, -26.0, 1.5, 2, -0.05);
-		barrel(31.5, -24.5);
-		barrel(30.2, -24.0);
-		crate(20.5, -26.5, 1.35, 1, 0.1);
-		car(34.0, -18.0, 0.04);                     /* A car */
-		addDecal(tex.siteA, 24.5, -28.5, 11, 0.06);
-		addSign('A', 18.0, 2.9, -33.0, Math.PI / 2, 3.2);
-		addSign('A', 32.0, 2.7, -25.0, -Math.PI / 2, 3.2);
-		addSign('A', 24.0, 2.4, -22.4, Math.PI, 2.8);
-		pallet(26.0, -24.0, 0.2);
-		planter(21.0, -35.0);
-
-		/* ---- long A / pit ---- */
-		container(29.4, -4.0, 2.2, 2.4, 4.4, mats.container, 0.02);  /* blue */
-		crate(33.0, 3.0, 1.55, 1, 0.06);
-		crate(29.0, 5.0, 1.45, 1);
-		crate(35.0, -1.5, 1.4, 2, -0.04);
-		crate(28.5, 12.0, 1.35, 1);
-		barrel(36.8, 11.2);
-		barrel(35.9, 12.0);
-		crate(24.0, 16.0, 1.55, 1);
-		crate(21.0, 13.0, 1.5, 2);
-		pallet(33.0, -8.0, -0.1);
-		lampPost(27.0, 10.0);
-
-		/* ---- tunnels ---- */
-		crate(-30.0, 22.0, 1.55, 1);
-		crate(-32.0, 18.0, 1.5, 2, 0.04);
-		crate(-26.0, 12.0, 1.35, 1);
-		crate(-31.0, 8.0, 1.35, 1);
-		barrel(-31.6, 20.5);
-		barrel(-26.0, 6.0);
-		crate(-26.5, -6.0, 1.4, 1);
-		crate(-32.0, -9.0, 1.45, 2);
-		container(-29.0, -16.0, 3.4, 2.2, 2.2, mats.container, 0.03);  /* B car */
-		crate(-18.5, -4.0, 1.4, 1);
-		crate(-20.0, -11.0, 1.4, 1);
-		pallet(-29.0, 24.0, 0.2);
-
-		/* ---- B site ---- */
-		crate(-24.0, -33.0, 1.7, 2, 0.04);
-		crate(-28.0, -36.0, 1.6, 1);
-		crate(-34.0, -32.0, 1.5, 2);
-		barrel(-31.0, -33.5);
-		barrel(-32.0, -32.8);
-		crate(-31.5, -28.5, 1.5, 1);
-		crate(-18.5, -35.0, 1.4, 1);
-		crate(-19.0, -24.0, 1.3, 1);
-		addDecal(tex.siteB, -25.5, -31, 11, -0.05);
-		addSign('B', -18.0, 2.8, -33.0, -Math.PI / 2, 3.2);
-		addSign('B', -35.0, 2.6, -27.0, Math.PI / 2, 3.2);
-		addSign('B', -22.0, 2.3, -19.6, Math.PI, 2.8);
-		planter(-20.0, -36.0);
-
-		/* ---- lower mid / CT rotation ---- */
-		container(-9.6, -10.4, 3.4, 2.2, 2.2, mats.container, 0.03);  /* truck */
-		crate(-16.4, -8.4, 1.4, 1);
-		crate(-3.4, -17.4, 1.35, 1);
-		crate(-12.0, -23.0, 1.4, 1);
-		container(2.0, -21.5, 2.6, 2.0, 1.9, mats.containerRust, -0.02);
-
-		/* ---- distant city / skyline (visual only) ---- */
-		var distantMat = new THREE.MeshStandardMaterial({ color: 0xb9a181, roughness: 1, metalness: 0 });
-		var distantDark = new THREE.MeshStandardMaterial({ color: 0x9a8164, roughness: 1, metalness: 0 });
-		for (var i = 0; i < 30; i++) {
-			var ang = (i / 30) * Math.PI * 2 + rand(-0.08, 0.08);
-			var dist = rand(58, 100);
-			var bw = rand(4, 13), bh = rand(5, 20), bd = rand(4, 12);
-			var bmesh = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), i % 3 ? distantMat : distantDark);
-			bmesh.position.set(Math.cos(ang) * dist, bh / 2 - 1, Math.sin(ang) * dist);
-			bmesh.rotation.y = ang + rand(-0.5, 0.5);
-			scene.add(bmesh);
-			world.deco.push(bmesh);
-		}
-		for (var dI = 0; dI < 4; dI++) {
-			var angle = rand(0, Math.PI * 2), dist2 = rand(62, 92);
-			var dome = new THREE.Mesh(new THREE.SphereGeometry(rand(3, 6), 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), distantMat);
-			dome.position.set(Math.cos(angle) * dist2, rand(8, 14), Math.sin(angle) * dist2);
-			scene.add(dome);
-			world.deco.push(dome);
-		}
-		function palm(x, z, scale) {
-			scale = scale || 1;
-			var trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4c2e, roughness: 1 });
-			var leafMat = new THREE.MeshStandardMaterial({ color: 0x526b39, roughness: 1, side: THREE.DoubleSide });
-			var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13 * scale, 0.23 * scale, 5.4 * scale, 6), trunkMat);
-			trunk.position.set(x, 2.7 * scale, z);
-			trunk.rotation.z = rand(-0.08, 0.08);
-			trunk.castShadow = true;
-			scene.add(trunk);
-			world.deco.push(trunk);
-			for (var l = 0; l < 7; l++) {
-				var leaf = new THREE.Mesh(new THREE.ConeGeometry(0.32 * scale, 2.4 * scale, 4), leafMat);
-				var a = (l / 7) * Math.PI * 2;
-				leaf.position.set(x + Math.cos(a) * 0.8 * scale, 5.25 * scale, z + Math.sin(a) * 0.8 * scale);
-				leaf.rotation.set(rand(0.9, 1.25), a, 0);
-				leaf.castShadow = true;
-				scene.add(leaf);
-				world.deco.push(leaf);
-			}
-		}
-		palm(-42, 34, 1.1);
-		palm(42, -35, 1.0);
-		palm(-43, -37, 0.9);
-		palm(43, 36, 1.0);
-		palm(-28, 43, 0.8);
-		palm(31, 43, 0.85);
-
-		/* ---- lighting ---- */
 		var hemi = new THREE.HemisphereLight(0xdce7f2, 0x7d6547, 0.85);
 		scene.add(hemi);
-		var sun = new THREE.DirectionalLight(0xffe6c0, 2.4);
-		sun.position.set(-42, 60, 30);
+		var sun = new THREE.DirectionalLight(0xffe6c0, 2.2);
+		sun.position.set(-40, 58, 28);
 		sun.castShadow = true;
-		sun.shadow.mapSize.set(2048, 2048);
-		sun.shadow.camera.left = -56;
-		sun.shadow.camera.right = 56;
-		sun.shadow.camera.top = 56;
-		sun.shadow.camera.bottom = -56;
-		sun.shadow.camera.near = 1;
-		sun.shadow.camera.far = 200;
-		sun.shadow.bias = -0.0006;
-		sun.shadow.normalBias = 0.025;
 		scene.add(sun);
-		scene.add(sun.target);
-		sun.target.position.set(0, 0, 0);
 		var fill = new THREE.DirectionalLight(0x9fc0e0, 0.35);
-		fill.position.set(32, 22, -38);
+		fill.position.set(30, 20, -35);
 		scene.add(fill);
-		world.lights = { hemi: hemi, sun: sun, fill: fill };
-
-		/* sky */
-		var skyMat = new THREE.ShaderMaterial({
-			uniforms: {
-				top: { value: new THREE.Color(0x5f87ac) },
-				mid: { value: new THREE.Color(0xb9c6ca) },
-				horizon: { value: new THREE.Color(0xe8d8b8) },
-				sunDir: { value: new THREE.Vector3(-0.55, 0.58, 0.42).normalize() }
-			},
-			vertexShader: [
-				'varying vec3 vDir;',
-				'void main() {',
-				'  vDir = normalize(position);',
-				'  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-				'}'
-			].join('\n'),
-			fragmentShader: [
-				'varying vec3 vDir;',
-				'uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; uniform vec3 sunDir;',
-				'void main() {',
-				'  float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);',
-				'  vec3 col = mix(horizon, mid, smoothstep(0.46, 0.56, h));',
-				'  col = mix(col, top, smoothstep(0.56, 0.92, h));',
-				'  float sd = max(dot(normalize(vDir), sunDir), 0.0);',
-				'  col += vec3(1.0, 0.82, 0.55) * pow(sd, 90.0) * 1.4;',
-				'  col += vec3(1.0, 0.78, 0.5) * pow(sd, 8.0) * 0.14;',
-				'  gl_FragColor = vec4(col, 1.0);',
-				'}'
-			].join('\n'),
-			side: THREE.BackSide,
-			depthWrite: false,
-			fog: false
-		});
-		var sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 18), skyMat);
-		scene.add(sky);
-		world.sky = sky;
-
-		scene.fog = new THREE.Fog(0xd8c5a4, 62, 200);
 		scene.background = new THREE.Color(0xd8c5a4);
-
-		/* ---- ambient dust motes ---- */
-		var dustCount = 260;
-		var dustPos = new Float32Array(dustCount * 3);
-		for (var d2 = 0; d2 < dustCount; d2++) {
-			dustPos[d2 * 3] = rand(-46, 46);
-			dustPos[d2 * 3 + 1] = rand(0.3, 5.5);
-			dustPos[d2 * 3 + 2] = rand(-46, 46);
-		}
-		var dustGeo = new THREE.BufferGeometry();
-		dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-		var dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
-			color: 0xffe8c0, size: 0.028, transparent: true, opacity: 0.2,
-			depthWrite: false, sizeAttenuation: true
-		}));
-		scene.add(dust);
-		world.dust = dust;
-
-		mergeBoxBatches();
-		world.materials = mats;
-		return world;
+		scene.fog = new THREE.Fog(0xd8c5a4, 62, 200);
+		var siteA = { id: 'A', x: 20, y: 0, z: -20, r: 6, plantSpots: [{ x: 20, y: 0, z: -20, name: 'DEFAULT' }] };
+		var siteB = { id: 'B', x: -20, y: 0, z: -20, r: 6, plantSpots: [{ x: -20, y: 0, z: -20, name: 'DEFAULT' }] };
+		return {
+			bounds: B, colliders: [], meshes: [ground], deco: [], ground: ground,
+			areas: [], callouts: [{ name: 'A SITE', x: 20, z: -20, big: true }, { name: 'B SITE', x: -20, z: -20, big: true }],
+			sites: [siteA, siteB], plantSpots: { A: siteA.plantSpots, B: siteB.plantSpots },
+			spawns: {
+				ct: [{ x: 0, y: 0, z: -26, yaw: 0 }, { x: 4, y: 0, z: -26, yaw: 0 }, { x: -4, y: 0, z: -26, yaw: 0 }, { x: 8, y: 0, z: -26, yaw: 0 }, { x: -8, y: 0, z: -26, yaw: 0 }],
+				t: [{ x: 0, y: 0, z: 26, yaw: Math.PI }, { x: 4, y: 0, z: 26, yaw: Math.PI }, { x: -4, y: 0, z: 26, yaw: Math.PI }, { x: 8, y: 0, z: 26, yaw: Math.PI }, { x: -8, y: 0, z: 26, yaw: Math.PI }]
+			},
+			routes: { A: { main: [{ x: 20, z: -20 }], flank: [{ x: 20, z: -20 }] }, B: { main: [{ x: -20, z: -20 }], flank: [{ x: -20, z: -20 }] }, ct: { A: [{ x: 20, z: -20 }], B: [{ x: -20, z: -20 }], mid: [{ x: 0, z: 0 }] } },
+			holds: { ctA: [{ x: 20, z: -20, lx: 20, lz: 0 }], ctB: [{ x: -20, z: -20, lx: -20, lz: 0 }], tA: [{ x: 20, z: -20, lx: 0, lz: -20 }], tB: [{ x: -20, z: -20, lx: 0, lz: -20 }] },
+			spawn: { x: 0, y: 0, z: -26, yaw: 0 }, lights: { hemi: hemi, sun: sun, fill: fill },
+			walkableAt: function (x, z) { return Math.abs(x) < B - 1 && Math.abs(z) < B - 1; },
+			getFloorY: function () { return 0; }
+		};
 	}
 
 	/* ======================================================================
@@ -2306,31 +1938,45 @@
 	   navigation grid + A*
 	   ====================================================================== */
 
-	function buildNav(colliders, bounds, radius) {
+	function buildNav(worldOrColliders, bounds, radius) {
+		var world = (worldOrColliders && !Array.isArray(worldOrColliders) && worldOrColliders.colliders) ? worldOrColliders : null;
+		var colliders = world ? world.colliders : (worldOrColliders || []);
+		bounds = world ? (world.bounds || bounds || 44) : (bounds || 40);
+		radius = radius || 0.42;
 		var min = -(bounds - 1);
 		var size = Math.floor((bounds - 1) * 2);
 		var cell = 1;
 		var blocked = new Uint8Array(size * size);
+		var heights = new Float32Array(size * size);
+		var getY = world && typeof world.getFloorY === 'function' ? world.getFloorY : null;
+		var walkAt = world && typeof world.walkableAt === 'function' ? world.walkableAt : null;
 		for (var z = 0; z < size; z++) {
 			for (var x = 0; x < size; x++) {
 				var wx = min + x * cell + cell / 2;
 				var wz = min + z * cell + cell / 2;
+				var fy = getY ? getY(wx, wz) : 0;
+				heights[z * size + x] = fy;
 				var hit = false;
-				for (var i = 0; i < colliders.length; i++) {
-					var c = colliders[i];
-					if (c.maxY < 0.25 || c.minY > 1.7) continue;
-					var nx = wx < c.minX ? c.minX : (wx > c.maxX ? c.maxX : wx);
-					var nz = wz < c.minZ ? c.minZ : (wz > c.maxZ ? c.maxZ : wz);
-					var ddx = wx - nx, ddz = wz - nz;
-					if (ddx * ddx + ddz * ddz < radius * radius) {
-						hit = true;
-						break;
+				if (walkAt && !walkAt(wx, wz, fy)) {
+					hit = true;
+				} else {
+					for (var i = 0; i < colliders.length; i++) {
+						var c = colliders[i];
+						/* Only block if collider intersects body capsule [fy+0.44, fy+1.70] */
+						if (c.maxY <= fy + 0.44 || c.minY >= fy + 1.70) continue;
+						var nx = wx < c.minX ? c.minX : (wx > c.maxX ? c.maxX : wx);
+						var nz = wz < c.minZ ? c.minZ : (wz > c.maxZ ? c.maxZ : wz);
+						var ddx = wx - nx, ddz = wz - nz;
+						if (ddx * ddx + ddz * ddz < radius * radius) {
+							hit = true;
+							break;
+						}
 					}
 				}
 				blocked[z * size + x] = hit ? 1 : 0;
 			}
 		}
-		return { min: min, size: size, cell: cell, blocked: blocked, radius: radius };
+		return { min: min, size: size, cell: cell, blocked: blocked, heights: heights, radius: radius, world: world };
 	}
 
 	function toCell(nav, x, z) {
@@ -2341,6 +1987,17 @@
 	function cellFree(nav, x, z) {
 		if (x < 0 || z < 0 || x >= nav.size || z >= nav.size) return false;
 		return nav.blocked[z * nav.size + x] === 0;
+	}
+	function cellHeight(nav, x, z) {
+		if (!nav.heights || x < 0 || z < 0 || x >= nav.size || z >= nav.size) return 0;
+		return nav.heights[z * nav.size + x];
+	}
+	function stepAllowed(nav, x1, z1, x2, z2) {
+		if (!cellFree(nav, x2, z2)) return false;
+		if (!nav.heights) return true;
+		var dh = nav.heights[z2 * nav.size + x2] - nav.heights[z1 * nav.size + x1];
+		/* Allow walking up ramps/stairs up to 0.78m per cell, dropping down up to 1.8m */
+		return dh <= 0.78 && dh >= -1.85;
 	}
 	function nearestFree(nav, x, z) {
 		var c = toCell(nav, x, z);
@@ -2356,15 +2013,24 @@
 		return c;
 	}
 	function cellCenter(nav, c) {
-		return { x: nav.min + c.x * nav.cell + nav.cell / 2, z: nav.min + c.z * nav.cell + nav.cell / 2 };
+		var cx = nav.min + c.x * nav.cell + nav.cell / 2;
+		var cz = nav.min + c.z * nav.cell + nav.cell / 2;
+		return { x: cx, y: cellHeight(nav, c.x, c.z), z: cz };
 	}
 	function navLineFree(nav, ax, az, bx, bz) {
 		var dist = Math.hypot(bx - ax, bz - az);
-		var steps = Math.ceil(dist / 0.32);
-		for (var i = 0; i <= steps; i++) {
+		var steps = Math.max(1, Math.ceil(dist / 0.34));
+		var prev = toCell(nav, ax, az);
+		if (!cellFree(nav, prev.x, prev.z)) return false;
+		for (var i = 1; i <= steps; i++) {
 			var t = i / steps;
 			var p = toCell(nav, lerp(ax, bx, t), lerp(az, bz, t));
 			if (!cellFree(nav, p.x, p.z)) return false;
+			if (nav.heights && (p.x !== prev.x || p.z !== prev.z)) {
+				var dh = nav.heights[p.z * nav.size + p.x] - nav.heights[prev.z * nav.size + prev.x];
+				if (dh > 0.78 || dh < -1.85) return false;
+			}
+			prev = p;
 		}
 		return true;
 	}
@@ -2434,14 +2100,16 @@
 			if (nk === goalKey) { found = true; break; }
 			for (var d = 0; d < 8; d++) {
 				var nx = node.x + dirs[d][0], nz = node.z + dirs[d][1];
-				if (!cellFree(nav, nx, nz)) continue;
+				if (!stepAllowed(nav, node.x, node.z, nx, nz)) continue;
 				/* no diagonal corner cutting */
 				if (dirs[d][0] && dirs[d][1]) {
-					if (!cellFree(nav, node.x + dirs[d][0], node.z) || !cellFree(nav, node.x, node.z + dirs[d][1])) continue;
+					if (!stepAllowed(nav, node.x, node.z, node.x + dirs[d][0], node.z) ||
+						!stepAllowed(nav, node.x, node.z, node.x, node.z + dirs[d][1])) continue;
 				}
 				var nk2 = nz * size + nx;
 				if (closed[nk2]) continue;
-				var ng = g[nk] + dirs[d][2];
+				var dhCost = nav.heights ? Math.abs(nav.heights[nk2] - nav.heights[nk]) * 0.45 : 0;
+				var ng = g[nk] + dirs[d][2] + dhCost;
 				if (ng < g[nk2]) {
 					g[nk2] = ng;
 					came[nk2] = nk;
@@ -2479,10 +2147,157 @@
 			/* Only finish on the exact target when it is free and line-of-sight
 			   from the last path cell; otherwise stop on the free cell centre. */
 			if (cellFree(nav, tcell.x, tcell.z) && navLineFree(nav, last.x, last.z, tx, tz)) {
-				out[out.length - 1] = { x: tx, z: tz };
+				out[out.length - 1] = { x: tx, y: cellHeight(nav, tcell.x, tcell.z), z: tz };
 			}
 		}
 		return out;
+	}
+
+	/* 3D-aware A* pathfinder combining map-dust2 navGraph (handles Short-over-CT
+	   overpass, Xbox self-boost jump, Suicide drop, B Window) with local grid A*. */
+	function buildGraphAdj(graph) {
+		if (!graph || !graph.nodes || !graph.edges) return null;
+		if (graph._adj) return graph._adj;
+		var byId = {};
+		for (var i = 0; i < graph.nodes.length; i++) byId[graph.nodes[i].id] = i;
+		var adj = graph.nodes.map(function () { return []; });
+		for (var e = 0; e < graph.edges.length; e++) {
+			var ed = graph.edges[e];
+			var u = typeof ed.from === 'number' ? ed.from : byId[ed.from];
+			var v = typeof ed.to === 'number' ? ed.to : byId[ed.to];
+			if (u == null || v == null || !graph.nodes[u] || !graph.nodes[v]) continue;
+			var nu = graph.nodes[u], nv = graph.nodes[v];
+			var baseDist = Math.hypot(nv.x - nu.x, nv.z - nu.z) + Math.abs((nv.y || 0) - (nu.y || 0)) * 0.8;
+			var c = ed.cost != null ? ed.cost : baseDist;
+			var isJump = ed.jump || ed.type === 'jump';
+			var isDrop = ed.drop || ed.type === 'drop';
+			var isCrouch = ed.crouch || ed.type === 'crouch';
+			adj[u].push({ to: v, cost: c, jump: isJump, drop: isDrop, crouch: isCrouch, type: ed.type || 'walk' });
+			if (!ed.oneWay && !isDrop) {
+				adj[v].push({ to: u, cost: c, jump: isJump, drop: false, crouch: isCrouch, type: ed.type || 'walk' });
+			}
+		}
+		graph._adj = adj;
+		graph._byId = byId;
+		return adj;
+	}
+
+	function nearestGraphNode(graph, x, y, z) {
+		var nodes = graph.nodes;
+		var best = -1, bestScore = Infinity;
+		for (var i = 0; i < nodes.length; i++) {
+			var n = nodes[i];
+			var dy = Math.abs((n.y || 0) - y);
+			/* Strongly prefer nodes on the same elevation layer (e.g. CT Spawn vs Short overpass) */
+			var score = Math.hypot(n.x - x, n.z - z) + dy * 3.8;
+			if (score < bestScore) { bestScore = score; best = i; }
+		}
+		return best;
+	}
+
+	function findPath3D(world, nav, sx, sy, sz, tx, ty, tz) {
+		var getY = world && typeof world.getFloorY === 'function' ? world.getFloorY : null;
+		if (sy == null) sy = getY ? getY(sx, sz) : 0;
+		if (ty == null) ty = getY ? getY(tx, tz) : 0;
+		var directDist = Math.hypot(tx - sx, tz - sz);
+		var dyTotal = Math.abs(ty - sy);
+
+		/* Fast local path when close and on compatible elevation */
+		if (nav && directDist < 12 && dyTotal < 1.1) {
+			var localPath = findPath(nav, sx, sz, tx, tz);
+			if (localPath && localPath.length) {
+				/* Ensure no waypoint jumps vertically across an overpass */
+				var ok = true;
+				var prevY = sy;
+				for (var li = 0; li < localPath.length; li++) {
+					var lp = localPath[li];
+					var ly = getY ? getY(lp.x, lp.z, prevY) : (lp.y || 0);
+					if (Math.abs(ly - prevY) > 1.8) { ok = false; break; }
+					lp.y = ly;
+					prevY = ly;
+				}
+				if (ok && Math.abs(prevY - ty) < 1.4) return localPath;
+			}
+		}
+
+		var graph = world && world.navGraph;
+		var adj = graph ? buildGraphAdj(graph) : null;
+		if (adj && graph.nodes.length) {
+			var startIdx = nearestGraphNode(graph, sx, sy, sz);
+			var goalIdx = nearestGraphNode(graph, tx, ty, tz);
+			if (startIdx >= 0 && goalIdx >= 0) {
+				if (startIdx === goalIdx) {
+					return [{ x: tx, y: ty, z: tz }];
+				}
+				var N = graph.nodes.length;
+				var g = new Float32Array(N);
+				var came = new Int32Array(N);
+				var cameEdge = new Array(N);
+				var closed = new Uint8Array(N);
+				for (var i = 0; i < N; i++) { g[i] = Infinity; came[i] = -1; }
+				var open = new Heap();
+				g[startIdx] = 0;
+				open.push({ idx: startIdx, f: 0 });
+				var found = false;
+				var gNode = graph.nodes[goalIdx];
+				while (!open.empty()) {
+					var cur = open.pop();
+					var u = cur.idx;
+					if (closed[u]) continue;
+					closed[u] = 1;
+					if (u === goalIdx) { found = true; break; }
+					var edges = adj[u];
+					for (var ei = 0; ei < edges.length; ei++) {
+						var ed = edges[ei];
+						var v = ed.to;
+						if (closed[v]) continue;
+						var ng = g[u] + ed.cost;
+						if (ng < g[v]) {
+							g[v] = ng;
+							came[v] = u;
+							cameEdge[v] = ed;
+							var nv = graph.nodes[v];
+							var h = Math.hypot(gNode.x - nv.x, gNode.z - nv.z) + Math.abs((gNode.y || 0) - (nv.y || 0)) * 0.5;
+							open.push({ idx: v, f: ng + h });
+						}
+					}
+				}
+				if (found) {
+					var chain = [];
+					var k = goalIdx;
+					while (k !== startIdx && k >= 0) {
+						var nd = graph.nodes[k];
+						var ce = cameEdge[k];
+						chain.push({
+							x: nd.x, y: nd.y || 0, z: nd.z,
+							jump: !!(ce && ce.jump),
+							drop: !!(ce && ce.drop),
+							crouch: !!(ce && ce.crouch),
+							callout: nd.callout || ''
+						});
+						k = came[k];
+					}
+					chain.reverse();
+					/* Drop first waypoint if we're already closer to the second */
+					if (chain.length >= 2) {
+						var d0 = Math.hypot(chain[0].x - sx, chain[0].z - sz);
+						var d1 = Math.hypot(chain[1].x - sx, chain[1].z - sz);
+						var d01 = Math.hypot(chain[1].x - chain[0].x, chain[1].z - chain[0].z);
+						if (!chain[0].jump && !chain[1].jump && d1 < d01 && d0 < 4.5 && Math.abs(chain[1].y - sy) < 1.2) {
+							chain.shift();
+						}
+					}
+					/* Append exact goal if different from last node */
+					if (!chain.length || Math.hypot(chain[chain.length - 1].x - tx, chain[chain.length - 1].z - tz) > 0.6) {
+						chain.push({ x: tx, y: ty, z: tz });
+					}
+					return chain;
+				}
+			}
+		}
+
+		/* Fallback to 2D elevation-aware grid A* */
+		return nav ? findPath(nav, sx, sz, tx, tz) : [{ x: tx, y: ty, z: tz }];
 	}
 
 	/* ======================================================================
@@ -4003,13 +3818,24 @@
 	SoundEngine.prototype.switchWeapon = function () {
 		this.burst({ dur: 0.07, type: 'bandpass', freq: 1400, q: 1.1, gain: 0.12 });
 	};
-	SoundEngine.prototype.hit = function (head) {
+	SoundEngine.prototype.hit = function (head, kill) {
 		if (head) {
-			this.tone({ freq: 1900, to: 2400, dur: 0.05, gain: 0.18, type: 'square' });
-			this.tone({ freq: 2600, to: 3100, dur: 0.05, gain: 0.1, type: 'sine', delay: 0.02 });
-			this.tone({ freq: 160, to: 90, dur: 0.08, gain: 0.12, type: 'triangle' });
+			/* Iconic CS2 metallic helmet dink + meaty crunch */
+			this.tone({ freq: 2250, to: 2950, dur: 0.055, gain: 0.24, type: 'square' });
+			this.tone({ freq: 3400, to: 4100, dur: 0.048, gain: 0.14, type: 'sine', delay: 0.012 });
+			this.burst({ dur: 0.055, type: 'bandpass', freq: 2800, q: 2.2, gain: 0.22, wet: 0.15 });
+			this.tone({ freq: 175, to: 72, dur: 0.095, gain: 0.18, type: 'triangle' });
+			if (kill) {
+				this.tone({ freq: 1480, to: 1960, dur: 0.07, gain: 0.11, type: 'triangle', delay: 0.035 });
+			}
 		} else {
-			this.tone({ freq: 1350, to: 1000, dur: 0.035, gain: 0.14, type: 'square' });
+			/* Crisp kevlar/body thud */
+			this.burst({ dur: 0.045, type: 'lowpass', freq: 950, q: 0.9, gain: 0.18 });
+			this.tone({ freq: 1180, to: 820, dur: 0.038, gain: 0.14, type: 'triangle' });
+			this.tone({ freq: 150, to: 75, dur: 0.055, gain: 0.14, type: 'sine' });
+			if (kill) {
+				this.tone({ freq: 920, to: 1240, dur: 0.055, gain: 0.09, type: 'triangle', delay: 0.028 });
+			}
 		}
 	};
 	SoundEngine.prototype.target = function (center) {
@@ -4092,6 +3918,19 @@
 		clamp: clamp, lerp: lerp, damp: damp, rand: rand, randi: randi,
 		choice: choice, shuffle: shuffle, angleDelta: angleDelta,
 		WEAPONS: WEAPONS, UTILITIES: UTILITIES, UTIL_ORDER: UTIL_ORDER,
+		CS2_ACCURATE_SPEED_RATIO: CS2_ACCURATE_SPEED_RATIO,
+		CS2_CROUCH_RECOIL_MULT: CS2_CROUCH_RECOIL_MULT,
+		CS2_CROUCH_INACC_MULT: CS2_CROUCH_INACC_MULT,
+		getWeaponMaxSpeed: getWeaponMaxSpeed,
+		sampleSprayPattern: sampleSprayPattern,
+		getSprayOffset: getSprayOffset,
+		createRecoilState: createRecoilState,
+		resetRecoilState: resetRecoilState,
+		getCurrentBulletOffset: getCurrentBulletOffset,
+		stepRecoilState: stepRecoilState,
+		applyRecoilShot: applyRecoilShot,
+		computeWeaponInaccuracy: computeWeaponInaccuracy,
+		generateBuckshotOffsets: generateBuckshotOffsets,
 		BUY_ITEMS: BUY_ITEMS, BUY_SECTION_ORDER: BUY_SECTION_ORDER,
 		WEAPON_TEAM_LOCK: WEAPON_TEAM_LOCK, BOT_TYPES: BOT_TYPES,
 		DIFFICULTY: DIFFICULTY, BOT_LOADOUTS: BOT_LOADOUTS, BOT_NAMES: BOT_NAMES, BOT_SPAWNS: BOT_SPAWNS,
@@ -4100,9 +3939,13 @@
 		PLAYER_SPAWN: PLAYER_SPAWN, PRACTICE_SPAWN: PRACTICE_SPAWN,
 		PRACTICE_TARGETS: PRACTICE_TARGETS, CHICKEN_SPAWNS: CHICKEN_SPAWNS,
 		makeTextures: makeTextures,
+		boxGeo: boxGeo,
+		scaleBoxUV: scaleBoxUV,
+		shadeColor: shadeColor,
 		createMap: createMap,
 		buildNav: buildNav,
 		findPath: findPath,
+		findPath3D: findPath3D,
 		navLineFree: navLineFree,
 		cellFree: cellFree,
 		toCell: toCell,

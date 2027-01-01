@@ -566,6 +566,13 @@
 				"open": "開啟這台機器",
 				"dos": "DOS 主控台"
 			}
+		},
+		"isa": {
+			"card": {
+				"title": "ISA Studio 指令集工坊",
+				"desc": "瀏覽器裡的自訂指令集工作台：定義定長或變長編碼規則，設定底層硬體、匯流排、連接埠與暫存器參數，檢視完整操作碼矩陣、用即時編解碼器驗證每一條指令，並一鍵匯出 SystemVerilog、SystemRDL、SLEIGH 與 JSON。",
+				"open": "開啟工作台"
+			}
 		}
 	},
 	"links": {

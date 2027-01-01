@@ -95,39 +95,49 @@ chosen side. A spectator match is five robots against five robots.
   the next round begins after roughly three seconds (Space advances early in a
   normal match; Enter advances in spectator mode, where Space flies up).
 
-## The Dust 2 map
+## The CS2 Dust 2 map (`map-dust2.js`)
 
-The playable footprint is traced at **1 m resolution from the real de_dust2
-radar** and rebuilt as a 75 × 80 m blockout, so the corridors, doorways,
-elbows, courtyards and site corners follow the retail map rather than a
-hand-waved box. Walls are generated around that footprint and offset
-*outward*, which keeps even the narrow Dust 2 elbows walkable.
+The Dust 2 layout lives in its own dedicated module (`views/cs-range/map-dust2.js`,
+exposing `window.CSRangeMapDust2`) and faithfully reconstructs CS2's **de_dust2**
+as an **88 × 88 m** multi-level arena with real vertical elevation, sloped ramps,
+stairs, jumpable ledges, wallbangable doors and a complete 3D navigation + tactical
+metadata graph:
 
-- **T Spawn** (south) with the outside-long exit and the tunnel route, plus
-  awnings, planters, crates and lamp posts. The old sandbag barricades that
-  sat across the main lanes, and the two low concrete blocks on the site
-  edges, have been removed so every necessary path is open.
-- **CT Spawn** (north) with short, A ramp, CT mid and B rotation connections.
-- **A site** with default, ninja, short and long plant spots, goose platform,
-  A car, stacked crates, barrels and readable A signboards.
-- **B site** with default, back plat, B doors and box plant spots, back-plat
-  platform, window frame, crates and the B car in the tunnels.
-- **Mid**: top mid, mid, xbox, catwalk, short, mid doors with wooden door
-  leaves and a wallbang lane.
-- **Long A**: outside long, long doors, blue container, long A, pit, long
-  corner and the A site entrance.
-- **Tunnels**: outside tunnels, upper tunnels, lower tunnels, the tunnel arch
-  ribs, B doors, dog/closet cover and the B site.
-- Lower mid and the CT-to-B rotation connect the two halves, with the
-  north-side CT street making rotations possible.
+- **Real multi-level elevation (`getFloorY(x, z, currentY)`)**:
+  - **Pit** sinks to `-1.0 m` with a sloped ramp and head-glitch sidewalk (`+1.6 m`).
+  - **CT Spawn / CT Mid / Mid Doors** sit at `0.0 m`, with **CT Spawn** passing
+    directly under the **Short Overpass** (`+3.0 m`, `2.65 m` headroom,
+    disambiguated by `getFloorY(x, z, refY)` and `getSurfacesAt(x, z)`).
+  - **Lower Tunnels** (`+0.2 m`) and **Mid / Xbox base** (`+0.4 m`) climb
+    toward **Upper Tunnels** (`+1.2 m`) and **Top Mid** (`+1.6 m`).
+  - **B Site** (`+1.0 m`) features raised **B Plat / Back Plat** (`+1.9 m`),
+    arched **B Window** with a jump-box, and wallbangable **B Doors**.
+  - **Catwalk** (`+2.0 m`) is directly reachable via CS2 self-boostable **Xbox**
+    (`+0.4 m → +1.55 m → +2.0 m`) and ascends **Short Stairs** to **A Site**.
+  - **A Site & Goose** sit at `+3.0 m`, accessed via **A Ramp**
+    (`+2.0 m → +3.0 m`) from **A Cross / A Car** (`+2.0 m`), **Short**, or
+    **Elevator** boost from CT Spawn.
+  - **T Spawn** sits on the elevated southern terrace (`+3.4 m`) with the iconic
+    CS2 Mid-blocking wall, drop ledge into **Suicide** (`+1.6 m`), west path to
+    **Outside Tunnels**, and east path to **Outside Long**.
+- **Authentic CS2 areas & 41 canonical callouts**: T Spawn, T Ramp, Suicide,
+  Outside Long, Long Doors, Blue, Long Corner, Pit, Long A, A Car, A Cross,
+  A Ramp, A Site, Goose, Barrels, Ninja, Elevator, CT Spawn, CT Mid, Top Mid,
+  Palm, Mid, Xbox, Mid Doors (wallbangable double wooden doors with the classic
+  mid crack), Catwalk, Short, Short Stairs, Outside Tunnels, Upper Tunnels,
+  Tunnel Stairs, Lower Tunnels, B Tunnels, B Site, B Plat, Back Plat, B Car,
+  B Closet, B Fence, B Doors, B Window and B Default.
+- **Tactical map intelligence**: `map-dust2.js` exports connected 3D nav nodes and
+  edges (`walk`, `ramp`, `stair`, `jump`, `drop`, `door`), head-height pre-aim
+  threat angles per junction, CT anchor/off-angle/crossfire holds, T post-plant
+  spots, CT retake staging points, CS2 Dust 2 utility lineup targets (Xbox smoke,
+  CT cross smoke, Long corner flash, B tunnel smoke/molotov, retake flashes), and
+  2D radar floor/elevation metadata so the minimap matches the 3D geometry 1:1.
 
-Perimeter walls carry pilasters, stone trim courses, shuttered wall niches and
-concrete caps; the empty blocks are filled with low-rise buildings, rooftop
-tanks and AC units so the skyline reads as Dust 2 from every angle. Those
-skyline blocks are visual volumes, not extra playable fill; thin boards, narrow
-corners and ordinary wall segments keep their wallbang behaviour. All static
-boxes are merged per material at load time, keeping the detailed geometry at a
-few hundred draw calls.
+Perimeter walls carry pilasters, Moroccan sandstone trim courses, shuttered wall
+niches, arches and wooden double doors, surrounded by a North African skyline of
+low-rise buildings, domes and rooftop units. Static geometry is merged per
+material at load time to keep draw calls low.
 
 ## Teams and AI
 
@@ -203,104 +213,53 @@ few hundred draw calls.
   abandons a plant, a defuse or C4 recovery, and it is suppressed when team
   fear is very high.
 
-## Robot skill and memory
+## Human-like 6-tier Bot AI (`bot-ai.js`)
 
-- **Independent skill for each side.** The setup panel has separate
-  **ALLY ROBOT SKILL** and **ENEMY ROBOT SKILL** selectors (Recruit, Regular,
-  Veteran, Elite, Ace). Changing the ally skill never moves the enemy skill, and
-  vice versa. Both are stored in localStorage.
-- Skill controls reaction time, first-shot delay, sight range, perception
-  tick rate, accuracy, deliberate miss chance, damage, fire cadence, movement
-  speed, footstep hearing and planning:
-  - higher skill sees farther and processes targets more often;
-  - on acquiring a target, a high-skill robot snaps onto it and fires much
-    sooner (Ace is around a tenth of a second, Elite slightly slower, versus
-    about half a second for Recruit);
-  - higher skill is more accurate, fires faster and takes fewer deliberate
-    misses.
-- **Top end is much harder.** The new **Ace** tier uses 1.85× sight, a 0.25×
-  perception interval, a 0.1 reaction multiplier, 2.6× damage, 0.3× fire
-  interval, 1.8× accuracy, a 0.1% deliberate-miss chance and 34 m hearing.
-  Elite was raised to 1.6× sight, 0.34× perception, 0.18 reaction, 2.05×
-  damage, 0.4× fire, 1.5× accuracy and 27 m hearing. Regular and Veteran were
-  raised as well.
-- **Footsteps.** Robots with hearing range on their skill tier can hear an
-  enemy's running footsteps through geometry. Walking (Shift) and crouching
-  make the player quieter. Hearing records a sound contact in the robot's
-  memory; Veteran, Elite and Ace also raise a team callout, and the robot will walk
-  toward the sound and scan it. Recruit hears only very close steps.
-- **Self-learning route memory.** Deaths are written to a local
-  `hayneko.range.ai.v1` record containing the route, site, position, number
-  of nearby allies/enemies, round and bomb state. At the start of each round
-  T robots weigh the death/use ratio of the main and flank routes and pick the
-  safer lane (high-skill robots exploit the memory more; low-skill robots
-  explore more). CT deaths by site are recorded too; if one site is clearly deadlier, the
-  next round sends more CT anchors there and leaves the other site lighter.
-- **When to group.** Isolated or outnumbered deaths raise that team's group
-  bias. When the bias is high enough (sooner for high-skill robots), a robot
-  that has drifted more than ~7 m from its nearest teammate paths back to the
-  squad instead of continuing alone. A kept-together squad is therefore a
-  learned response to previous lonely deaths, not a fixed formation.
-- The memory is per browser, capped to the last 40 deaths, and survives page
-  reloads.
-- **Twitch penalty / stall watchdog.** A robot that keeps trying to move but
-  gains less than a few centimetres, or oscillates around the same spot, is
-  treated as stalled after about a second. Its path is cancelled and it is
-  forced into a short wander for up to 2.6 s. If at least three living robots
-  are stalled at once, every non-critical robot has its path cleared and is
-  forced to wander, breaking a squad-wide freeze even when all four teammates
-  are wedged on the same corner.
-- **First-person spectating.** After death the camera goes inside the selected
-  teammate's head (the robot model is hidden), not behind it. The HUD and the
-  spectate card show that robot's live HP and current magazine ammo; LMB cycles
-  teammates.
-- **Spectator robot view.** A spectator can enter any living robot's head with
-  E or a click and cycle with LMB. The followed robot is hidden from its own
-  camera, the spectator card shows its HP, weapon and magazine/reserve ammo, and
-  the radar marks the followed robot with a gold ring. If that robot dies or the
-  round ends, the camera returns to free flight at its last position.
-- **Chickens.** Robots collide with chickens. If a chicken sits in their path
-  they steer around it; at close range there is a chance they simply kill it,
-  so a chicken can no longer pin a robot against a doorway.
-- **No backpedal fire.** A robot holding a firing solution never moves away
-  from its target while shooting; it strafes or advances instead. Retreating
-  while shooting forward is no longer possible.
-- **Late-round gamble.** With 30 seconds or less on the clock, at least three
-  teammates alive and the C4 still carried, one robot per team (a lurk/support
-  when possible) starts a deliberate full-map gamble: it patrols callout to
-  callout until it finds an enemy, then rejoins normal combat. The C4 carrier,
-  defuser and planting robots are excluded.
-- **Route fear.** Repeated deaths on a lane raise that lane's fear value. The
-  fear cools down with time (roughly half every two minutes) and is reduced
-  when a robot — or the player — kills an enemy on that same lane. A wipe adds
-  fear to every lane the losing team used, while a feared lane is strongly
-  avoided when the next round picks a route.
-- **Team morale and panic.** Team fear is separate from lane fear and is stored
-  with the local AI memory. Two teammates dying within five seconds raises it
-  sharply and shakes the survivors for eight seconds; a third or fourth rapid
-  death escalates it further. While shaken, non-carrier survivors pull toward
-  the nearest teammate, stop pushing alone, suppress aggressive hunts and
-  gambles, and hold instead. Fear decays over time.
-- **No panic stare loop.** Panic is a short, intermittent rally (roughly 1.2–2.2 s
-  every 6–9 s), not a permanent override. The rally point is offset to the side
-  of the teammate instead of on top of them, and the robot faces the threat or
-  the map rather than locking eyes with its ally. This fixes the old failure
-  where, at very high team fear (>0.8) with the player dead, two robots drifted
-  into each other and then stood motionless or stared face-to-face until the
-  round ended. Idle relocation also waits until the round has been live for
-  five seconds, so robots take their real posts before starting a patrol.
-- **Round-start grace.** The stall watchdog ignores the first 1.6 s of a live
-  round. This stops the whole squad from being flagged as stuck on the first
-  frame after freeze time and forced into a pointless opening wander.
-- **4K / 5K confidence.** A round kill counter is kept for the player and every
-  robot. The fourth kill by an ally cuts team fear by 0.18 and the fifth by
-  0.35, clears the shaken timer and shows a confidence toast. Kills of the
-  player by an enemy robot count toward that robot's 4K/5K too.
-- **Re-plan after a death.** Every teammate or robot death (rate-limited to
-  about 1.2 s so a burst of deaths is one revision) triggers a short 0.9 s
-  tactical regroup. T survivors re-pick their main/flank lane from the nearest
-  waypoint using the current fear memory; CT survivors redistribute an anchor
-  to the under-defended site. This is a real re-plan, not just a visual pause.
+The bot AI is implemented as a dedicated modular brain (`views/cs-range/bot-ai.js`,
+exposing `window.CSRangeBotAI`) built around fair CS2 gunplay physics — bots use
+the **exact same weapon damage, recoil, movement inaccuracy, smoke occlusion and
+directional flash blindness** as the human player, with zero aimbot snapping or
+damage hacks. Higher tiers win through human CS2 skill.
+
+- **Independent 6-tier rank selectors.** The setup panel lets you choose **ALLY
+  ROBOT SKILL** and **ENEMY ROBOT SKILL** independently across six CS2 ranks
+  (stored in localStorage, with automatic migration from legacy Recruit–Ace keys):
+
+| Tier | Rank | Human-like behaviour profile |
+| --- | --- | --- |
+| I | **Silver** | Slow reactions (~480–650 ms), low crosshair placement, shoots while moving, uncompensated sprays, minimal utility/economy sense. |
+| II | **Gold Nova** | Basic angle holding, occasional short bursts and crouching, simple buys, reacts to obvious footsteps and throws basic flashes/HE. |
+| III | **Master Guardian** *(default)* | Head-level pre-aim on main lanes, intermittent counter-strafing, standard Dust 2 defaults, sensible rifle+armour+utility buys and trade attempts. |
+| IV | **Legendary Eagle** | Disciplined counter-strafing before firing, consistent head-height crosshair placement, jiggle/shoulder peeks for info, purposeful smokes/flashes/mollies, shift-walk flanks and eco discipline. |
+| V | **Global Elite** | Crisp human reactions (~175–230 ms), tight angle clearing ("slicing the pie"), strong recoil compensation, anti-flash turning, fast crossfires and fake-defuse mind games. |
+| VI | **Pro** | Realistic top-human reactions (~135–180 ms), surgical head-height pre-aim, near-perfect counter-strafing and peek timing, AWP quick-peek discipline, full Dust 2 stratbook, synchronized pop-flashes/smokes, instant refragging, trigger discipline and 1vX clutch IQ. |
+
+- **Human perception & audio.** Bots perceive enemies through a foveal/peripheral
+  FOV cone with log-normal human reaction jitter and surprise penalties when caught
+  off-angle. Smokes block bot vision; flashbangs apply directional blindness so
+  high-tier bots that turn away from an incoming flash minimize blind time. Bots
+  hear footsteps, shots, reloads, scope clicks, grenade bounces and plant/defuse
+  beeps, sharing callouts with realistic tier-scaled comms latency.
+- **Human movement & gunplay.** Bots actively pre-aim head height along Dust 2's
+  threat vectors while moving, decelerate (counter-strafe) before accurate rifle
+  shots, jiggle-peek or wide-swing by range, shift-walk while lurking or clutching,
+  and compensate recoil over bursts and sprays according to their skill tier.
+- **IGL stratbook, team economy & utility.** Each round an in-game leader chooses
+  authentic Dust 2 T strats (`DEFAULT MID`, `A LONG EXEC`, `A SPLIT`, `B SPLIT`,
+  `FAST B RUSH`, `FAKE A -> B`) or CT setups (`2-1-2 STANDARD`, `3A LONG CONTROL`,
+  `MID AGGRO`, `B HEAVY`), coordinates team `PISTOL` / `ECO` / `HALF BUY` /
+  `FORCE BUY` / `FULL BUY` decisions and freeze-time weapon drops, throws 16
+  map-defined utility lineups (Xbox smoke, CT cross smoke, Long pop-flash, B
+  tunnel smoke/molotov, post-plant molly, retake flash), and executes
+  coordinated trade-fragging, post-plant crossfires, multi-man retakes and
+  fake-defuse/stick-defuse decisions.
+- **Live HUD & spectator telemetry.** The HUD shows your current Dust 2 callout
+  under the radar (`data-csr-callout`). In Spectator Mode and dead-teammate
+  first-person spectating, the overlay displays the followed bot's rank tier
+  badge, tactical role (Entry, AWPer, Lurker, Anchor, Support, Carrier, IGL),
+  active team strat, real-time human-like action (e.g. counter-strafing, slicing
+  an angle, throwing smoke, fake defusing), utility inventory and economy; the
+  scoreboard also displays rank badges, roles and money.
 
 ## Weapon feel and feedback
 
@@ -405,16 +364,18 @@ few hundred draw calls.
 
 | File | Purpose |
 | --- | --- |
-| index.html | The route partial (menu, HUD, overlays, touch controls). |
-| game.css | All game styling, scoped under .csr; the Games-page card skin also lives here. |
-| bootstrap.js | Tiny lazy loader loaded by the root page. Fetches the heavy assets only when #/range opens. |
-| content.js | Full weapon + utility catalogue, bot catalogue, procedural textures, the Dust 2 map, nav grid/A*, the procedural gun foundry, robot models with category-specific guns, grenade models, the C4 model and the sound synthesiser. |
-| i18n.js | Game-specific translation dictionaries and the static/dynamic translation helper for five locales. |
-| game.js | Match state machine, player controller, free-fly spectator/robot-view camera, shared-kill contribution tracking, combat, robot economy/loadouts, team AI and revenge, thrown-utility simulation, C4/defuse logic, grouped buy menu, HUD, radar and rendering loop. |
+| index.html | The route partial (menu with 6-tier rank selectors, HUD with live callout, spectator telemetry cards, scoreboard, overlays, touch controls). |
+| game.css | All game styling, scoped under `.csr` (including 6-tier rank colors/badges, spectator telemetry HUD, radar callout bar and Games-page card skin). |
+| bootstrap.js | Tiny lazy loader loaded by the root page. Fetches the heavy assets only when `#/range` opens. |
+| map-dust2.js | Dedicated CS2 `de_dust2` module (`window.CSRangeMapDust2`): multi-level 3D geometry, `getFloorY` ramps/stairs/underpass, wallbangable doors/crates, 41 canonical callouts, 3D nav graph, tactical metadata (pre-aim angles, holds, crossfires, utility lineups) and 2D radar layout. |
+| content.js | Full CS2 weapon & utility catalogue, bot catalogue, procedural textures, procedural gun foundry, robot models with category-specific guns, grenade & C4 models, Practice Range assets and Web Audio synthesiser; delegates Dust 2 world creation to `CSRangeMapDust2`. |
+| i18n.js | Five-locale (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`) translation dictionaries and helper covering all 41 Dust 2 callouts, 6 AI skill tiers, roles, strats and spectator telemetry. |
+| bot-ai.js | Dedicated 6-tier human-like CS2 Bot AI (`window.CSRangeBotAI`): Silver→Pro skill profiles, human perception/reaction/anti-flash, counter-strafing, head-height pre-aim & recoil control, IGL Dust 2 stratbook, team economy, utility lineups, trade-fragging, retakes, fake-defusing and live spectator telemetry. |
+| game.js | Match state machine, multi-level player & bot physics, fair weapon gunplay & recoil/spread, audio event bus, free-fly/FP spectator camera, thrown-utility simulation, C4/defuse logic, grouped buy menu, HUD, 2D radar and Three.js render loop. |
 | vendor/three.min.js | Vendored Three.js r158 (MIT, license header preserved). |
 
-The loader order is three.min.js -> content.js -> i18n.js -> game.js; the route is
-registered in scripts/router.js and the entry card in views/games.html.
+The loader order is `three.min.js` → `map-dust2.js` → `content.js` → `i18n.js` → `bot-ai.js` → `game.js`; the route is
+registered in `scripts/router.js` and the entry card in `views/games.html`.
 
 ## Notes
 
@@ -436,8 +397,10 @@ registered in scripts/router.js and the entry card in views/games.html.
 - The default quality is Balanced; Low disables shadows, High raises the shadow
   map and device pixel ratio. The menu still exposes both robot-skill
   selectors, sensitivity and volume.
-- The two robot-skill selectors change reaction, accuracy, sight, hearing,
-  speed and planning independently for your side and the enemy side. Ace is
-  the hardest of the five tiers; Recruit is the most forgiving.
+- The two robot-skill selectors change reaction timing, crosshair placement,
+  counter-strafing, recoil control, utility usage, audio deduction and team
+  tactics independently for your side and the enemy side across six human-like
+  CS2 tiers (**Silver** through **Pro**). Legacy Recruit–Ace localStorage keys
+  automatically migrate to the new tiers.
 - Everything is generated in the browser. Three.js is the only third-party
   dependency; its MIT license is retained in the vendored file.
